@@ -19,13 +19,19 @@ QUICKJS_COMMIT = "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
 MIN_MACOS = "13.0"
 
 
-def compile_native(work: Path, stage: Path) -> Path:
+def target_arches(arch: str) -> tuple[str, ...]:
+    return ("x86_64", "arm64") if arch == "universal2" else (arch,)
+
+
+def compile_native(work: Path, stage: Path, arch: str) -> Path:
     source = work / "quickjs"
     build = work / "quickjs-build"
     run(["git", "init", "--quiet", source])
     run(["git", "-C", source, "fetch", "--depth=1", "https://github.com/quickjs-ng/quickjs.git", QUICKJS_COMMIT])
     run(["git", "-C", source, "checkout", "--quiet", "--detach", "FETCH_HEAD"])
-    run(["cmake", "-S", source, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DQJS_BUILD_LIBC=ON"])
+    arches = target_arches(arch)
+    run(["cmake", "-S", source, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DQJS_BUILD_LIBC=ON",
+         "-DCMAKE_OSX_ARCHITECTURES=" + ";".join(arches)])
     run(["cmake", "--build", build, "--config", "Release", "--target", "qjsc", "--parallel", "3"])
 
     sources = [(ROOT / "static" / name).read_text("utf-8") for name in ("engine.js", "advanced_engine.js")]
@@ -34,7 +40,9 @@ def compile_native(work: Path, stage: Path) -> Path:
     generated = work / "msas_engine.c"
     run([build / "qjsc", "-e", "-s", "-s", "-n", "msas_engine", "-o", generated, module])
     engine = stage / "msas_engine"
-    run(["cc", "-Os", "-I", source, generated, build / "libqjs.a", "-lm", "-lpthread", "-o", engine])
+    compiler_arches = [value for target in arches for value in ("-arch", target)]
+    run(["cc", *compiler_arches, "-Os", "-I", source, generated, build / "libqjs.a",
+         "-lm", "-lpthread", "-o", engine])
     subprocess.run(["strip", "-x" if sys.platform == "darwin" else "--strip-all", engine], check=True)
     binary = engine.read_bytes()
     assert all(js.encode("utf-8") not in binary for js in sources)
@@ -74,7 +82,7 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
     run(["codesign", "--force", "--sign", "-", app])
     run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", app])
     for path in (app / "Contents" / "MacOS" / "MSAS", app / "Contents" / "Frameworks" / "msas_engine"):
-        run(["lipo", path, "-verify_arch", arch])
+        run(["lipo", path, "-verify_arch", *target_arches(arch)])
     return app
 
 
@@ -125,9 +133,12 @@ def create_and_test_dmg(app: Path, work: Path, release: Path, arch: str) -> Path
 
 
 def main() -> None:
-    arch = platform.machine()
-    if sys.platform != "darwin" or arch not in ("arm64", "x86_64"):
+    host_arch = platform.machine()
+    if sys.platform != "darwin" or host_arch not in ("arm64", "x86_64"):
         raise SystemExit("Build on a native arm64 or x86_64 Mac with Xcode Command Line Tools.")
+    arch = os.environ.get("MSAS_MACOS_ARCH", host_arch)
+    if arch not in (host_arch, "universal2"):
+        raise SystemExit(f"Unsupported build architecture {arch} on {host_arch}")
     os.environ["MACOSX_DEPLOYMENT_TARGET"] = MIN_MACOS
     release = ROOT / "desktop-macos-release"
     release.mkdir()
@@ -136,7 +147,7 @@ def main() -> None:
         work = Path(directory)
         stage = work / "stage"
         stage_payload(stage)
-        engine = compile_native(work, stage)
+        engine = compile_native(work, stage, arch)
         parity(engine, work, stage, release)
         app = bundle_app(work, stage, engine, arch)
         dmg = create_and_test_dmg(app, work, release, arch)

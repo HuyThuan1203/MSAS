@@ -1,7 +1,7 @@
 name: MSAS macOS desktop
 on:
   push:
-    branches: ['desktop-build/msas-1.0.0-macos']
+    branches: ['desktop-build/msas-1.0.0-universal']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-26
-            arch: arm64
           - runner: macos-15-intel
-            arch: x86_64
+            arch: universal2
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -24,10 +22,21 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.12.10'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Select a universal Python runtime
+        run: |
+          python_bin="$(python -c 'import os,sys; print(os.path.realpath(sys.executable))')"
+          if ! lipo "$python_bin" -verify_arch x86_64 arm64; then
+            pkg="$RUNNER_TEMP/python-3.12.10-macos11.pkg"
+            curl -fsSL https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg -o "$pkg"
+            pkgutil --check-signature "$pkg" | tee "$RUNNER_TEMP/msas-python-signature.txt"
+            grep -F 'Developer ID Installer: Python Software Foundation (DJ3H93M7VJ)' "$RUNNER_TEMP/msas-python-signature.txt"
+            sudo installer -pkg "$pkg" -target /
+            echo "/Library/Frameworks/Python.framework/Versions/3.12/bin" >> "$GITHUB_PATH"
+          fi
       - name: Baseline regression
         run: python scripts/qa_gate.py --require-node
       - name: Set up desktop packaging dependencies
@@ -37,6 +46,8 @@ jobs:
             pyobjc-framework-WebKit==11.1 pyobjc-framework-Security==11.1 \
             pyobjc-framework-UniformTypeIdentifiers==11.1
       - name: Build DMG and smoke-test a clean copy
+        env:
+          MSAS_MACOS_ARCH: universal2
         run: python scripts/build_desktop_macos.py
       - name: Upload installable macOS build
         uses: actions/upload-artifact@v4
