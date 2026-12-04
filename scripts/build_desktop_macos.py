@@ -74,7 +74,7 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
     run(["codesign", "--force", "--sign", "-", app])
     run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", app])
     for path in (app / "Contents" / "MacOS" / "MSAS", app / "Contents" / "Frameworks" / "msas_engine"):
-        run(["lipo", "-verify_arch", arch, path])
+        run(["lipo", path, "-verify_arch", arch])
     return app
 
 
