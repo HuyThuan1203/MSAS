@@ -1,0 +1,47 @@
+name: MSAS macOS desktop
+on:
+  push:
+    branches: ['desktop-build/msas-1.0.0-macos']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Baseline regression
+        run: python scripts/qa_gate.py --require-node
+      - name: Set up desktop packaging dependencies
+        run: |
+          python -m pip install pyinstaller==6.16.0 pywebview==6.1 certifi==2025.11.12 \
+            pyobjc-core==11.1 pyobjc-framework-Cocoa==11.1 pyobjc-framework-Quartz==11.1 \
+            pyobjc-framework-WebKit==11.1 pyobjc-framework-Security==11.1 \
+            pyobjc-framework-UniformTypeIdentifiers==11.1
+      - name: Build DMG and smoke-test a clean copy
+        run: python scripts/build_desktop_macos.py
+      - name: Upload installable macOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSAS_1.0.0_macOS_${{ matrix.arch }}
+          path: desktop-macos-release/
+          if-no-files-found: error
+          retention-days: 30

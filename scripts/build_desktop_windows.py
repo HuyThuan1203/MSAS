@@ -195,9 +195,9 @@ def run(args, **kw):
     print("+",str(args[0])," ".join(map(str,args[1:4])),flush=True)
     return subprocess.run(list(map(str,args)),check=True,**kw)
 
-def stage():
-    STAGE.mkdir(parents=True)
-    static=STAGE/"static";static.mkdir()
+def stage_payload(destination):
+    destination.mkdir(parents=True)
+    static=destination/"static";static.mkdir()
     for name in ("chart-theme.js","i18n.js","live_controller.js","studio.css","index.html","studio.js"):
         shutil.copy2(ROOT/"static"/name,static/name)
     html=(static/"index.html").read_text("utf-8")
@@ -214,11 +214,14 @@ def stage():
     end=js.index("function setError(",start)
     js=js[:start]+BRIDGE+js[end:]
     (static/"studio.js").write_text(js,encoding="utf-8")
-    samples=STAGE/"samples"
+    samples=destination/"samples"
     for name in ("BTCUSD_M15_sample.csv","XAUUSD_M15_10Hours.csv",
                  "raw/BTCUSD_M15_12h_2025-06-18_UTC.csv","raw/XAUUSD_M15_12h_2025-06-18_UTC.csv"):
         dest=samples/name;dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/"samples"/name,dest)
+
+def stage():
+    stage_payload(STAGE)
     (STAGE/"desktop_entry.py").write_text(ENTRY,encoding="utf-8")
     (ROOT/"desktop-build.iss").write_text(INNO,encoding="utf-8")
 
@@ -240,14 +243,14 @@ def compile_engine():
     urllib.request.urlretrieve("https://raw.githubusercontent.com/quickjs-ng/quickjs/v0.18.0/LICENSE",STAGE/"QUICKJS-LICENSE.txt")
     return engine
 
-def parity(engine):
+def parity(engine, work=WORK, stage_dir=STAGE, release=RELEASE):
     sys.path.insert(0,str(ROOT/"app"))
     from importer import normalize
-    node=WORK/"oracle.cjs"
+    node=work/"oracle.cjs"
     imports="\n".join("require("+json.dumps(str(ROOT/"static"/f))+");" for f in ("engine.js","advanced_engine.js"))
     node.write_text(imports+"\n"+BASE_JS+NODE_TAIL,encoding="utf-8")
     groups=[]
-    for file in sorted((STAGE/"samples").rglob("*.csv")):
+    for file in sorted((stage_dir/"samples").rglob("*.csv")):
         groups.append((file.name,normalize(file.read_bytes(),file.name)["candles"]))
     rng=random.Random(20261125)
     for i in range(16):
@@ -273,7 +276,7 @@ def parity(engine):
             assert x==y,(label,i,"native result differs from baseline")
             count+=1
     report={"status":"PASS","baseline":BASELINE,"engine":"QuickJS-NG 0.18.0 stripped bytecode","datasets":len(groups),"prefixes":count,"scope":"exact JSON parity, not independent trading ground truth"}
-    (RELEASE/"engine-parity.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+    (release/"engine-parity.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(report,flush=True)
 
 def main():
