@@ -1,22 +1,14 @@
-name: MSAS macOS desktop
+name: MSAS macOS Gatekeeper validation
 on:
   push:
-    branches: ['desktop-build/msas-1.0.0-macos']
+    branches: ['desktop-build/msas-macos-notarization']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   package:
-    name: macOS ${{ matrix.arch }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-    runs-on: ${{ matrix.runner }}
+    name: Verify Gatekeeper rejects an ad-hoc build
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -36,12 +28,15 @@ jobs:
             pyobjc-core==11.1 pyobjc-framework-Cocoa==11.1 pyobjc-framework-Quartz==11.1 \
             pyobjc-framework-WebKit==11.1 pyobjc-framework-Security==11.1 \
             pyobjc-framework-UniformTypeIdentifiers==11.1
-      - name: Build DMG and smoke-test a clean copy
-        run: python scripts/build_desktop_macos.py
-      - name: Upload installable macOS build
+      - name: Mount the test image and assess the app with Gatekeeper
+        run: python scripts/build_desktop_macos.py --verify-gatekeeper-rejection
+      - name: Upload assessment and runtime evidence
         uses: actions/upload-artifact@v4
         with:
-          name: MSAS_1.0.0_macOS_${{ matrix.arch }}
-          path: desktop-macos-release/
+          name: MSAS-macOS-Gatekeeper-QA
+          path: |
+            desktop-macos-release/gatekeeper.txt
+            desktop-macos-release/engine-parity.json
+            desktop-macos-release/*-test.json
           if-no-files-found: error
           retention-days: 30
