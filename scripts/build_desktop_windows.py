@@ -213,6 +213,14 @@ def stage_payload(destination):
     start=js.index("function getAnalysis(i){")
     end=js.index("function setError(",start)
     js=js[:start]+BRIDGE+js[end:]
+    # Live head: the browser has no JS engine here, so the head is the native
+    # cold prefix (same result the incremental stream is tested to equal).
+    for old,new in (("stream=ADV.createStream();\n for(const candle of candles)stream.append(candle);\n headAnalysis=stream.current();\n",""),
+                    ("headAnalysis=stream.append(c);","headAnalysis=null;")):
+        assert js.count(old)==1,old
+        js=js.replace(old,new)
+    for name in ("ADV.","E.analyzePrefix","window.AdvancedStructureEngine","window.MarketStructureEngine"):
+        assert name not in js,name+" left in staged studio.js"
     (static/"studio.js").write_text(js,encoding="utf-8")
     samples=destination/"samples"
     for name in ("BTCUSD_M15_sample.csv","XAUUSD_M15_10Hours.csv",
