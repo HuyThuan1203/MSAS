@@ -24,8 +24,24 @@ const earlierOpposite=(pivots,p)=>{for(let i=pivots.length-1;i>=0;i--){const q=p
 // "wide body": FVG_MIN_BODY_RATIO is a PROVISIONAL policy (body/range of c3).
 const FVG_MIN_BODY_RATIO=0.6;
 const body=c=>Math.abs(c.close-c.open);
+// Gateway close_ms is the exclusive interval end. For legacy input with
+// no interval metadata, reject irregular spacing when UTC times are present.
+// Equally spaced missing intervals cannot be detected without the timeframe.
+function contiguous(a,b){
+ if(a.lineage_id!==b.lineage_id || a.series_key!==b.series_key)return false;
+ if(a.close_ms!==undefined || b.close_ms!==undefined)
+  return Number.isSafeInteger(a.close_ms)&&a.close_ms===b.open_ms;
+ return true;
+}
+function consecutive(c1,c2,c3){
+ if(!contiguous(c1,c2)||!contiguous(c2,c3))return false;
+ if(c1.close_ms!==undefined)return true;
+ const times=[c1,c2,c3].map(c=>c.open_ms??Date.parse(c.time));
+ return !times.every(Number.isFinite)||(times[1]>times[0]&&times[2]-times[1]===times[1]-times[0]);
+}
 function classifyFVG(c1,c2,c3,at){
  if(![c1,c2,c3].every(c=>c&&[c.open,c.high,c.low,c.close].every(Number.isFinite)))return null;
+ if(!consecutive(c1,c2,c3))return null;
  const direction=c3.low>c1.high?'up':c3.high<c1.low?'down':null;
  if(!direction)return null;
  const withGap=c=>direction==='up'?c.close>c.open:c.close<c.open;
@@ -38,8 +54,17 @@ function classifyFVG(c1,c2,c3,at){
 }
 // Strongest FVG in `direction` whose 3rd candle closed in [at-2, at] (causal).
 function reversalFVG(s,at,direction){
- const c=s.fvgs.filter(f=>f.direction===direction&&f.at>=at-2&&f.at<=at);
- return c.find(f=>f.strength==='strong')||c.at(-1)||null;
+ // Preserve earliest strong / latest weak tie-breaking. The ledger is ordered.
+ let chosen=null;
+ for(let i=s.fvgs.length-1;i>=0;i--){
+  const f=s.fvgs[i];
+  if(f.at<at-2)break;
+  if(f.direction!==direction||f.at>at)continue;
+  let ok=true;
+  for(let t=at;t>f.at;t--)if(!consecutive(s.closed[t-2],s.closed[t-1],s.closed[t]))ok=false;
+  if(ok&&(!chosen||f.strength==='strong'))chosen=f;
+ }
+ return chosen;
 }
 function pairTrend(pivots){
  const hs=pivots.filter(p=>p.type==='SH'),ls=pivots.filter(p=>p.type==='SL');
@@ -64,12 +89,20 @@ function log(s,at,kind,layer,title,detail,refs=[],source='ADV:S14',severity='inf
  s.events.push(ev);return ev;
 }
 function changeRole(s,at,p,from,to,reason){if(!p)return; s.roleChanges.push({at,pivot_id:p.id,pivot_index:p.index,from,to,reason});}
-function clearInternal(s){s.internal={trend:'unknown',phase:'collecting',internalHigh:null,internalLow:null,protectedHigh:null,protectedLow:null,pendingDirection:null,pendingBreakAt:null,confirmed:false};}
+function clearInternal(s,at){
+ // End active Internal roles when the parent range is retired (ADV 8–11).
+ changeRole(s,at,s.internal.internalHigh,'internal_sh','historical_swing','internal_reset');
+ changeRole(s,at,s.internal.internalLow,'internal_sl','historical_swing','internal_reset');
+ s.internal={trend:'unknown',phase:'collecting',internalHigh:null,internalLow:null,protectedHigh:null,protectedLow:null,pendingDirection:null,pendingBreakAt:null,confirmed:false};}
 function validInternalPivots(s){
  const ext=s.external;
  if(!ext.majorHigh||!ext.majorLow)return [];
  const lo=ext.majorLow.price,hi=ext.majorHigh.price;
- return s.history.filter(p=>p.index>s.segmentStart && p.price>=lo && p.price<=hi);
+ // Production accepted pivots are ordered by center. The lower bound
+ // avoids rescanning every previous Major segment on each closed candle.
+ let start=s.history.length;
+ while(start&&s.history[start-1].index>s.segmentStart)start--;
+ return s.history.slice(start).filter(p=>p.price>=lo && p.price<=hi);
 }
 function protectedLevel(pivots,direction){
  // A local downtrend reverses against the HIGH preceding the latest genuine LL.
@@ -129,11 +162,11 @@ function setMajor(s,at,trend,high,low,reason){
  if(e.majorHigh&&e.majorHigh.id!==high?.id)changeRole(s,at,e.majorHigh,'major_high','historical_major','major_rolled');
  if(e.majorLow&&e.majorLow.id!==low?.id)changeRole(s,at,e.majorLow,'major_low','historical_major','major_rolled');
  e.trend=trend;e.phase='confirmed';e.majorHigh=level(high);e.majorLow=level(low);e.breakAt=null;e.breakLevel=null;
+ clearInternal(s,at);
  if(high&&high.id!==oldHighId)changeRole(s,at,high,'confirmed_swing','major_high',reason);
  if(low&&low.id!==oldLowId)changeRole(s,at,low,'confirmed_swing','major_low',reason);
  s.segmentStart=trend==='up'?high.index:low.index;
  s.majorRoleAt=at;
- clearInternal(s);
 }
 function initialize(s,at){
  if(s.external.phase!=='uninitialized')return;
@@ -163,7 +196,7 @@ function rollMajorOnSwing(s,at,p){
  const edge=up?(e.majorHigh?e.majorHigh.price:e.breakLevel):(e.majorLow?e.majorLow.price:e.breakLevel);
  if(edge===null||edge===undefined)return false;
  if(!(up?p.price>edge+MSS_TOLERANCE:p.price<edge-MSS_TOLERANCE))return false;
- const opposite=s.history.filter(q=>q.type!==p.type&&q.index<p.index).at(-1);
+ const opposite=earlierOpposite(s.history,p);
  const keep=up?e.majorLow:e.majorHigh;
  if(!opposite&&!keep)return false;
  const high=up?p:(opposite||keep),low=up?(opposite||keep):p;
@@ -185,7 +218,7 @@ function rollMajorOnSwing(s,at,p){
 function lastOldDirectionCluster(s,at,trend){
  const oldBearish=trend==='down';
  const oppositeType=oldBearish?'SH':'SL';
- const opposite=s.history.filter(p=>p.type===oppositeType).at(-1);
+ const opposite=latest(s.history,oppositeType);
  const waveStart=Math.max(0,s.segmentStart,opposite?.index??0);
  const oldDirection=c=>c && Number.isFinite(c.open)&&
     (oldBearish?c.close<c.open:c.close>c.open);
@@ -254,7 +287,7 @@ function strictReversal(s,at,close){
   changeRole(s,at,l,'major_low','broken_major_low','external_reversal');
   external.trend='down';external.phase='awaiting_major_low';external.majorLow=null;
   external.breakAt=at;external.breakLevel=oldLow.price;
-  s.segmentStart=at;clearInternal(s);
+  s.segmentStart=at;clearInternal(s,at);
   log(s,at,'major_reversal','external','Cấu trúc chính đảo chiều TĂNG → GIẢM',
       `Giá đóng ${close} thấp hơn Major Low ${oldLow.price}; giữ Major High ${h?.price??'chưa có'}, Major Low mới chờ xác nhận.`,
       [h?.id,oldLow.id].filter(Boolean),'ADV:S3,S7,S13-14;REV:S3,S8','error',
@@ -267,7 +300,7 @@ function strictReversal(s,at,close){
   changeRole(s,at,h,'major_high','broken_major_high','external_reversal');
   external.trend='up';external.phase='awaiting_major_high';external.majorHigh=null;
   external.breakAt=at;external.breakLevel=oldHigh.price;
-  s.segmentStart=at;clearInternal(s);
+  s.segmentStart=at;clearInternal(s,at);
   log(s,at,'major_reversal','external','Cấu trúc chính đảo chiều GIẢM → TĂNG',
       `Giá đóng ${close} cao hơn Major High ${oldHigh.price}; giữ Major Low ${l?.price??'chưa có'}, Major High mới chờ xác nhận.`,
       [oldHigh.id,l?.id].filter(Boolean),'ADV:S3,S7,S14;REV:S3,S8','success',
@@ -281,6 +314,8 @@ function cross(prev,now,threshold,direction){
  if(threshold===null||threshold===undefined)return false;
  return direction==='up'?(now>threshold&&(prev===null||prev<=threshold)):(now<threshold&&(prev===null||prev>=threshold));
 }
+// Derived indexes are not serialized. Rebuild on first use of restored state.
+const pivotIds=new WeakMap();
 function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  // Numeric close-only synthetic fixtures are supported for structural tests.
  // They cannot generate candle-shape (C) or Open/Close (B) labels.
@@ -292,14 +327,19 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
             low:Number.isFinite(raw.low)?raw.low:null,close};
  if(at!==s.at+1)throw Error('Phải xử lý từng nến đã đóng theo thứ tự, không bỏ qua hoặc quay ngược.');
  // Validate every input BEFORE any state mutation (state stays reusable on error).
+ for(const field of ['open_ms','close_ms','lineage_id','series_key','time']){
+  if(raw[field]!==undefined)bar[field]=raw[field];
+ }
  const superseded=new Set(supersededIds);
- for(const id of superseded)if(!s.history.some(x=>x.id===id))throw Error(`Swing ${id} bị thay thế nhưng chưa từng được chấp nhận.`);
+ let ids=pivotIds.get(s);
+ if(!ids){ids=new Set(s.history.map(p=>p.id));pivotIds.set(s,ids);}
+ for(const id of superseded)if(!ids.has(id))throw Error(`Swing ${id} bị thay thế nhưng chưa từng được chấp nhận.`);
  const seen=new Set();
  for(const p of newlyConfirmed){
   if(p.structConfirmedAt!==at)throw Error(`Swing ${p.id} được cung cấp sai thời điểm xác nhận.`);
   if(p.index>=at)throw Error('Swing chỉ hợp lệ khi nến phía sau đã đóng.');
   if(!['SH','SL'].includes(p.type)||!Number.isFinite(p.price))throw Error('Swing không hợp lệ.');
-  if(seen.has(p.id)||(s.history.some(x=>x.id===p.id)&&!superseded.has(p.id)))throw Error('Pivot ID đã tồn tại.');
+  if(seen.has(p.id)||(ids.has(p.id)&&!superseded.has(p.id)))throw Error('Pivot ID đã tồn tại.');
   seen.add(p.id);
  }
  s.closed.push(bar);
@@ -313,12 +353,12 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
   }else if(external.phase==='confirmed'&&h&&l){
    if(external.trend==='up'&&cross(prev,close,h.price,'up')){
     external.phase='awaiting_major_high';external.breakAt=at;external.breakLevel=h.price;
-    clearInternal(s);
+    clearInternal(s,at);
     log(s,at,'major_continuation','external','Cấu trúc chính tiếp diễn TĂNG',
         `Close ${close} > Major High ${h.price}. Chờ Swing High mới hợp lệ để cập nhật cặp Major.`,[h.id],'ADV:S7,S11,S14','success',{direction:'up',close,brokenLevel:h.price});
    }else if(external.trend==='down'&&cross(prev,close,l.price,'down')){
     external.phase='awaiting_major_low';external.breakAt=at;external.breakLevel=l.price;
-    clearInternal(s);
+    clearInternal(s,at);
     log(s,at,'major_continuation','external','Cấu trúc chính tiếp diễn GIẢM',
         `Close ${close} < Major Low ${l.price}. Chờ Swing Low mới hợp lệ để cập nhật cặp Major.`,[l.id],'ADV:S7,S14','success',{direction:'down',close,brokenLevel:l.price});
    }else if(internal.confirmed && internal.internalHigh && internal.internalLow){
@@ -341,7 +381,7 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  // A confirmed S+ takes priority over weak C / early B on this same candle.
  // C and B never switch external.trend and never create Major pivots.
  if(majorBefore.trend!=='unknown'&&external.trend!==majorBefore.trend){
-  const ev=s.events.find(e=>e.at===at&&e.kind==='major_reversal');
+  const ev=s.events.at(-1);
   s.mss.last={at,label:'S+',direction:external.trend,eventId:ev?.id??null,
               brokenLevel:ev?.data?.brokenLevel??null};
   s.mss.weakAttempt=null;s.cisd.reference=null;
@@ -350,12 +390,16 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  }
  // Same-leg replacements known at THIS candle (engine.js alternation): the
  // superseded pivot leaves the ledger now, never retroactively.
- for(const id of superseded)s.history.splice(s.history.findIndex(x=>x.id===id),1);
+ for(const id of superseded){
+  ids.delete(id);
+  if(s.history.at(-1).id===id)s.history.pop();
+  else s.history.splice(s.history.findIndex(x=>x.id===id),1);
+ }
  // Only pivots which are structurally confirmed by THIS closed candle may enter the ledger.
  const added=[];
  for(const p of newlyConfirmed){
   const q={id:p.id,index:p.index,type:p.type,price:p.price,structConfirmedAt:at};
-  s.history.push(q);added.push(q);
+  ids.add(q.id);s.history.push(q);added.push(q);
  }
  // Init when the local accepted swing history is sufficient.
  initialize(s,at);
@@ -400,7 +444,10 @@ function analysisFromAccepted(candles,accepted,upto){
  }
  const state=makeState();
  for(let t=0;t<=end;t++)advance(state,t,candles[t],grouped.get(t)||[],removed.get(t)||[]);
- return {end,external:state.external,internal:state.internal,
+ return snapshot(state);
+}
+function snapshot(state){
+ return {end:state.at,external:state.external,internal:state.internal,
          mss:{tolerance:MSS_TOLERANCE,last:state.mss.last,lastWeak:state.mss.lastWeak},
          cisd:{reference:state.cisd.reference,last:state.cisd.last},
          events:state.events,roleChanges:state.roleChanges,fvgs:state.fvgs,
@@ -428,6 +475,21 @@ function analyzeAdvancedPrefix(candles,upto,base){
  }
  return analysisFromAccepted(candles,base.accepted,end);
 }
-return {makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
+// Append-only LIVE head. The result is a borrowed view, not a historical
+// snapshot. Rebuild the stream from durable source on correction or reset.
+function createStream(){
+ const basic=(typeof require==='function'?require('./engine.js'):globalThis.MarketStructureEngine).createCursor();
+ const state=makeState(),events=[];
+ let head=null;
+ return {current:()=>head,append(candle){
+  if(!candle||!['open','high','low','close'].every(k=>Number.isFinite(candle[k])))throw Error('Invalid closed OHLC');
+  const step=basic.append(candle),offset=state.events.length;
+  advance(state,step.result.end,candle,step.added,step.removed);
+  events.push(...step.events,...state.events.slice(offset));
+  head={...step.result,advanced:snapshot(state),events};
+  return head;
+ }};
+}
+return {createStream,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
 });
 
