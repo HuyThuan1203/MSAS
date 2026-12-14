@@ -73,3 +73,11 @@ its mirrored bullish corrective pair is implementation policy (I)**.
 - `U`: how to delimit nested waves after ambiguous/multiple swing confirmations; time-of-day market sessions; same-candle open outside then close inside/at boundary; arbitrary number of substructures; how to choose strongest eligible Major candidate after competing swings. No unsupported blanket PASS for these edge cases.
 
 **Changes require** a source slide or approved interpretation, unit/prefix fixture, schema check, EN/VI test, and green Linux+Windows+Docker+Chromium workflow before claiming a release.
+
+## REV2 (Mau hinh xac nhan dao chieu 2, slides 2-5): FVG strength label
+
+- FVG = 3 consecutive CLOSED candles. Up: `low(c3) > high(c1)`; down: `high(c3) < low(c1)`. Equality is not a gap. Detected when c3 closes (`fvgs[].at` = c3 index).
+- Strong iff all of: c2 and c3 move in the gap direction; body(c2) > body(c3); c3 has a wide body with short wicks. c1 shape does not matter.
+- "Wide body / short wicks" has no number in the slides: `FVG_MIN_BODY_RATIO = 0.6` (c3 body / range) is a **provisional policy**.
+- FVG only **supports** S+/C/B strength; it never creates, upgrades or removes a reversal. Each S+/C/B event carries `data.fvg` = the strongest same-direction FVG whose c3 closed in `[event-2, event]` (window provisional). No backdating: an FVG completing after the event is not attached.
+- Test: `tests/test_fvg.js`.

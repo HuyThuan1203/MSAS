@@ -18,6 +18,29 @@ const MSS_TOLERANCE=0;
 const level=p=>p?{id:p.id,index:p.index,type:p.type,price:p.price,confirmedAt:p.structConfirmedAt??p.confirmedAt??null}:null;
 const latest=(pivots,type)=>{for(let i=pivots.length-1;i>=0;i--)if(pivots[i].type===type)return pivots[i];return null;};
 const earlierOpposite=(pivots,p)=>{for(let i=pivots.length-1;i>=0;i--){const q=pivots[i];if(q.type!==p.type&&q.index<p.index)return q;}return null;};
+// REV2 slides 3-5: FVG between 3 consecutive CLOSED candles. Up: low(c3)>high(c1);
+// down: high(c3)<low(c1). Strong iff c2,c3 both move with the gap, c2 body > c3
+// body, and c3 has a wide body / short wicks. The PPT gives no numeric cut-off for
+// "wide body": FVG_MIN_BODY_RATIO is a PROVISIONAL policy (body/range of c3).
+const FVG_MIN_BODY_RATIO=0.6;
+const body=c=>Math.abs(c.close-c.open);
+function classifyFVG(c1,c2,c3,at){
+ if(![c1,c2,c3].every(c=>c&&[c.open,c.high,c.low,c.close].every(Number.isFinite)))return null;
+ const direction=c3.low>c1.high?'up':c3.high<c1.low?'down':null;
+ if(!direction)return null;
+ const withGap=c=>direction==='up'?c.close>c.open:c.close<c.open;
+ const range=c3.high-c3.low, bodyRatio=range>0?body(c3)/range:0;
+ const checks={c2WithGap:withGap(c2),c3WithGap:withGap(c3),c2LongerThanC3:body(c2)>body(c3),
+               c3WideBody:bodyRatio>=FVG_MIN_BODY_RATIO};
+ return {at,direction,strength:Object.values(checks).every(Boolean)?'strong':'weak',
+         top:direction==='up'?c3.low:c1.low,bottom:direction==='up'?c1.high:c3.high,
+         c3BodyRatio:bodyRatio,checks,source:'REV2:S3-S5',policy:{minBodyRatio:FVG_MIN_BODY_RATIO,provisional:true}};
+}
+// Strongest FVG in `direction` whose 3rd candle closed in [at-2, at] (causal).
+function reversalFVG(s,at,direction){
+ const c=s.fvgs.filter(f=>f.direction===direction&&f.at>=at-2&&f.at<=at);
+ return c.find(f=>f.strength==='strong')||c.at(-1)||null;
+}
 function pairTrend(pivots){
  const hs=pivots.filter(p=>p.type==='SH'),ls=pivots.filter(p=>p.type==='SL');
  if(hs.length<2||ls.length<2)return 'unknown';
@@ -25,7 +48,7 @@ function pairTrend(pivots){
  if(H>0&&L>0)return 'up';if(H<0&&L<0)return 'down';return 'unknown';
 }
 function makeState(){return {
- at:-1,previousClose:null,history:[],events:[],roleChanges:[],closed:[],
+ at:-1,previousClose:null,history:[],events:[],fvgs:[],roleChanges:[],closed:[],
  mss:{tolerance:MSS_TOLERANCE,last:null,lastWeak:null,weakAttempt:null},
  cisd:{reference:null,last:null,emitted:[]},
  external:{trend:'unknown',phase:'uninitialized',majorHigh:null,majorLow:null,breakAt:null,breakLevel:null},
@@ -33,6 +56,10 @@ function makeState(){return {
  segmentStart:-1,majorRoleAt:-1
 };}
 function log(s,at,kind,layer,title,detail,refs=[],source='ADV:S14',severity='info',data=null){
+ if(data&&['major_reversal','mss_weak','cisd'].includes(kind)&&data.direction){
+  const f=data.fvg=reversalFVG(s,at,data.direction);
+  if(f)detail+=` FVG ${f.direction==='up'?'↑':'↓'} ${f.strength==='strong'?'mạnh':'yếu'} (nến thứ 3 đóng tại ${f.at}) bổ trợ độ mạnh đảo chiều.`;
+ }
  const ev={id:`${kind}:${at}:${s.events.length}`,at,kind,layer,title,detail,severity,source,refs,data};
  s.events.push(ev);return ev;
 }
@@ -276,6 +303,7 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
   seen.add(p.id);
  }
  s.closed.push(bar);
+ if(at>=2){const f=classifyFVG(s.closed[at-2],s.closed[at-1],bar,at);if(f)s.fvgs.push(f);}
  const prev=s.previousClose,external=s.external,internal=s.internal;
  const majorBefore={trend:external.trend,majorHigh:external.majorHigh,majorLow:external.majorLow};
  // Price breaches are evaluated against levels known BEFORE the current candle closed.
@@ -375,11 +403,11 @@ function analysisFromAccepted(candles,accepted,upto){
  return {end,external:state.external,internal:state.internal,
          mss:{tolerance:MSS_TOLERANCE,last:state.mss.last,lastWeak:state.mss.lastWeak},
          cisd:{reference:state.cisd.reference,last:state.cisd.last},
-         events:state.events,roleChanges:state.roleChanges,
+         events:state.events,roleChanges:state.roleChanges,fvgs:state.fvgs,
          acceptedCount:state.history.length,policy:{source:'ADV PPT S3-S14',majorSelection:'confirmed swing outside Major -> new edge + preceding opposite swing (user rule 2026-11-21)',
             initialMajor:'latest confirmed trend pair',closeBreak:'strict',tolerance:0,
             mssSource:'REV S3-S4,S8',cisdSource:'REV S5-S8',
-            cisdWaveBoundary:'latest eligible opposite pivot (provisional)',noLookahead:true},
+            cisdWaveBoundary:'latest eligible opposite pivot (provisional)',fvgSource:'REV2 S3-S5',fvgWindow:'3rd candle within [event-2, event] (provisional)',noLookahead:true},
          _state:state};
 }
 function analyzeAdvancedPrefix(candles,upto,base){
@@ -400,6 +428,6 @@ function analyzeAdvancedPrefix(candles,upto,base){
  }
  return analysisFromAccepted(candles,base.accepted,end);
 }
-return {makeState,advance,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
+return {makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
 });
 

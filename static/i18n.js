@@ -66,7 +66,14 @@ function text(key,lang='en',params={}){
 function fmt(num){return Number(num).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});}
 function dir(d){return d==='up'?'UP':d==='down'?'DOWN':'UNKNOWN';}
 function eventLabel(kind,lang='en'){return (KIND[lang]||KIND.en)[kind]||'EVENT';}
+// REV2: FVG strength supports (never replaces) the S+/C/B label.
+// VI text comes from the engine audit; only EN appends the note here.
 function eventText(e,lang='en'){
+ const t=baseEventText(e,lang),f=e.data?.fvg;
+ if(lang==='vi'||!f)return t;
+ return {title:t.title,detail:t.detail+` ${f.strength==='strong'?'Strong':'Weak'} FVG ${f.direction==='up'?'↑':'↓'} (3rd candle closed at ${f.at}) supports the reversal strength.`};
+}
+function baseEventText(e,lang='en'){
  if(lang==='vi')return {title:e.title,detail:e.detail};
  const d=e.data||{}, price=x=>x==null?'pending':fmt(x),up=d.direction==='up',direction=dir(d.direction);
  switch(e.kind){

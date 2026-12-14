@@ -352,7 +352,8 @@ function draw(now=performance.now()){
    const fill=strong?(upward?'#047760':'#b73c52'):ev.kind==='mss_weak'?'#9a6d2a':'#425ca9';
    const isBelow=upward,anchorY=yAt(isBelow?candle.low:candle.high);
    ctx.save();ctx.font='bold 10px ui-monospace,monospace';
-   const display=label+(strong?(upward?' ↑':' ↓'):'');
+   const fvg=ev.data?.fvg;
+   const display=label+(strong?(upward?' ↑':' ↓'):'')+(fvg?` · FVG${fvg.strength==='strong'?'+':'−'}`:'');
    const bw=ctx.measureText(display).width+14;
    const bx=Math.max(left+bw/2,Math.min(left+innerW-bw/2,x));
    let y=Math.max(top+4,Math.min(bottom-26,anchorY+(isBelow?12:-33)));
