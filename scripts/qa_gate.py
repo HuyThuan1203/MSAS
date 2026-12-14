@@ -29,6 +29,7 @@ NODE_SUITES = (
     "tests/test_ui_theme_i18n.js",
     "tests/test_immediate_swings.js",
     "tests/test_stream_causal.js",
+    "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js",
 )
 
 
@@ -95,6 +96,7 @@ def main() -> int:
     if args.browser:
         results.append(run("Playwright browser UI + API integration",
                            [sys.executable, "scripts/browser_smoke.py"], timeout=150))
+        results.append(run("SSE live parity", [sys.executable, "scripts/v6_browser_parity.py"], timeout=180))
     if args.docker:
         docker = shutil.which("docker")
         if docker:
