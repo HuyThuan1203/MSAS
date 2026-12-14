@@ -103,6 +103,7 @@ class Series:
         self._repair_failures = 0
         self._repair_due = 0.0
         self.received_ms = self.committed_ms = None
+        self._clock = None                     # (provider ms, monotonic) of the last poll
         self.candles: list[dict] = []
         self.partial: dict | None = None
         self.gaps = 0
@@ -184,7 +185,7 @@ class Series:
                 else:
                     self._poll()
             self.failures = 0
-            self.next_due = time.monotonic() + float(self.mgr.rt['poll_seconds'])
+            self.next_due = self._next_poll()
         except ProviderError as exc:
             self._on_error(exc)
         except OSError:
@@ -193,6 +194,28 @@ class Series:
         except Exception as exc:
             self.next_due = time.monotonic() + 5
             self._set_status('error', f'Local processing error ({type(exc).__name__})')
+
+    # Poll at the candle boundary instead of a fixed cadence that is not
+    # aligned to it. Finality is still decided by the provider clock in the
+    # adapters; this only chooses WHEN to ask. If the provider has not
+    # published the bar yet, retry every BOUNDARY_RETRY s for up to
+    # BOUNDARY_WINDOW s after the end, then fall back to poll_seconds.
+    BOUNDARY_MARGIN, BOUNDARY_RETRY, BOUNDARY_WINDOW = 0.05, 0.5, 10.0
+
+    def _next_poll(self) -> float:
+        mono = time.monotonic()
+        regular = mono + float(self.mgr.rt['poll_seconds'])
+        clock = getattr(self, '_clock', None)
+        if not clock or not self.candles or self.tf not in T.FIXED_MS:
+            return regular
+        provider_ms, sampled = clock
+        forming_end = T.end_ms(self.tf, T.end_ms(self.tf, self.candles[-1]['open_ms']))
+        due = sampled + (forming_end - provider_ms) / 1000 + self.BOUNDARY_MARGIN
+        if due > mono:
+            return min(regular, due)
+        if mono - due < self.BOUNDARY_WINDOW:
+            return min(regular, mono + self.BOUNDARY_RETRY)
+        return regular
 
     def _on_error(self, exc: ProviderError) -> None:
         self.failures += 1
@@ -233,6 +256,7 @@ class Series:
         limit = int(self.mgr.rt['history_limit'])
         provider = self.provider
         now = provider.server_time_ms()                       # clock BEFORE the data
+        self._clock = (now, time.monotonic())
         bars = provider.klines(self.symbol, self.tf, limit, now_ms=now)
         # Stored rows the provider clock has not closed yet (clock skew, copied
         # folders) are not trusted: only candles closed by the provider's own
@@ -290,6 +314,7 @@ class Series:
     def _poll(self) -> None:
         provider = self.provider
         now = provider.server_time_ms()                       # clock BEFORE the data
+        self._clock = (now, time.monotonic())
         with self.lock:
             # Cursor: re-read the last few closed candles (corrections) and
             # everything after them; page until the provider has no more.

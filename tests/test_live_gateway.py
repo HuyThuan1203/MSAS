@@ -218,6 +218,29 @@ class TestManager(unittest.TestCase):
         s.step()
         self.assertEqual(s.status, 'live')
 
+    def test_poll_is_scheduled_at_the_candle_boundary(self):
+        m = manager(self.tmp.name, self.fx)
+        s = m.subscribe('binance', 'BTCUSDT', 'M1')
+        s.step()
+        poll = float(m.rt['poll_seconds'])
+        last = s.candles[-1]['open_ms']
+        forming_end = last + 2 * 60_000
+        mono = time.monotonic()
+        # 0.3 s before the forming candle ends: wake just after the end.
+        s._clock = (forming_end - 300, mono)
+        self.assertAlmostEqual(s._next_poll(), mono + 0.3 + s.BOUNDARY_MARGIN, delta=0.05)
+        # Far from the boundary: regular cadence.
+        s._clock = (forming_end - 50_000, mono)
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + poll, delta=0.05)
+        # Just past the end and not yet published: fast retry, bounded window.
+        s._clock = (forming_end + 1_000, mono)
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + s.BOUNDARY_RETRY, delta=0.05)
+        s._clock = (forming_end + 60_000, mono)
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + poll, delta=0.05)
+        # Unknown provider clock (e.g. after a provider change): regular cadence.
+        s._clock = None
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + poll, delta=0.05)
+
     def test_restart_reuses_stored_candles(self):
         m = manager(self.tmp.name, self.fx)
         m.subscribe('binance', 'BTCUSDT', 'M1').step()
