@@ -32,7 +32,7 @@ Evaluate each **closed** candle at index `at` against the **active Major before 
 
 **CISD reference wave implementation**: Within the latest old-direction wave bounded by the most recent accepted opposite Swing (or current structurally known segment if none), pick the **last** contiguous run of candles whose Close–Open points in the old Main direction; use the **Open of that run's first candle**. Only one B is emitted per trend/reference group. This definition of wave *boundary* is not fully specified by REV slides; therefore its segmentation/tie-break is **provisional**, not source-certified.
 
-**Temporal rules:** A Swing centered at `i` cannot become locally known before right-hand candle `i+1` closes, nor may Major roles be assigned before that Swing is structurally confirmed. Event `at` is the candle closing index at which it is knowable, never the historical pivot index. Only labels for events at or before the current replay candle may be drawn. User-confirmed XAU sample (48 M15 bars) remains MH=3396.648 (14:30 UTC), ML=3373.545 (15:15 UTC) at last candle, with Main UP/Internal UP.
+**Temporal rules:** A Swing centered at `i` cannot become locally known before right-hand candle `i+1` closes, nor may Major roles be assigned before that Swing is structurally confirmed. Event `at` is the candle closing index at which it is knowable, never the historical pivot index. Only labels for events at or before the current replay candle may be drawn. User-confirmed XAU sample (48 M15 bars) remains MH=3396.648 (14:30 UTC), ML=3373.545 (15:15 UTC) at last candle, with Main DOWN after S+ at 15:15 (index 37; C at index 36, SL-37 confirmed at index 38). The earlier "Main UP/Internal UP" wording predates V5.2 S+ and is superseded.
 
 ## Closed-price boundary rule and rolling Major pivots (V5.4)
 
@@ -48,6 +48,9 @@ Swing pair is structurally confirmed. XAU40 user screenshot at 25/40 (21:00)
 rolls MH `SH-14 = 4001.5`, ML `SL-17 = 3991.1` at bar index 19, rather than
 holding stale `SH-9 = 4013.4`, `SL-12 = 3995.8`. The next SL at 3991.0 is
 wick-only below 3991.1 at bar 24, so it is not automatically promoted.
+*(Historical V5.4. V5.5 rolls immediately on the confirming candle; the current
+pinned XAU40 state at index 24 is Main DOWN, MH `SH-18 = 3996.50`,
+ML `SL-21 = 3991.00`, see `MAJOR_PIVOT_SELECTION.md` V5.5.)*
 
 The user-annotated XAU48 remains MH `SH-34 = 3396.648`, ML `SL-37 = 3373.545`,
 first promoted when the corrective SL has been *structurally confirmed* at
