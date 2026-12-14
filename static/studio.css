@@ -157,7 +157,7 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .chart-signal.hidden{display:none}
 
 /* Compact status: structural prices and internal swings are chart-only. */
-.structure-pivots,.snapshot-pivots,.snapshot-internal{display:none!important}
+.snapshot-pivots{display:none!important}
 #chart{cursor:crosshair;touch-action:none}
 #chart:active{cursor:grabbing}
 /* Live market-data controls (hidden unless the server runs with realtime enabled) */
@@ -169,3 +169,8 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .live-status[data-status="backfilling"],.live-status[data-status="connecting"],.live-status[data-status="source_changed"]{background:#7a5a1e;color:#fff}
 .live-status[data-status="reconnecting"],.live-status[data-status="gap"],.live-status[data-status="error"],.live-status[data-status="offline"]{background:#8d2f3f;color:#fff}
 @media (max-width:550px){.live-bar input{width:70px}.live-bar select{max-width:90px}}
+.layers{flex-wrap:wrap}
+.live-bar [hidden]{display:none}
+.live-status[data-status="stale"]{background:#8d2f3f}
+.live-status[data-status="replay"],.live-status[data-status="syncing"]{background:#7a5a1e}
+.live-gap .stream,.live-gap .graph,.live-gap .structure-statusbar,.live-gap .overlaybar,.live-gap .quote{visibility:hidden}
