@@ -869,15 +869,21 @@ function contiguous(a,b){
   return Number.isSafeInteger(a.close_ms)&&a.close_ms===b.open_ms;
  return true;
 }
-function consecutive(c1,c2,c3){
+// Imported files carry only `time`. Two equal steps are not enough: a 30-min
+// step in an M15 file means a missing candle. `minStep` is the smallest step
+// seen so far in this series (causal; a hole before the first regular step
+// cannot be detected from the data alone).
+function consecutive(c1,c2,c3,minStep){
  if(!contiguous(c1,c2)||!contiguous(c2,c3))return false;
  if(c1.close_ms!==undefined)return true;
  const times=[c1,c2,c3].map(c=>c.open_ms??Date.parse(c.time));
- return !times.every(Number.isFinite)||(times[1]>times[0]&&times[2]-times[1]===times[1]-times[0]);
+ if(!times.every(Number.isFinite))return true;
+ const step=times[1]-times[0];
+ return step>0&&times[2]-times[1]===step&&!(step>minStep);
 }
-function classifyFVG(c1,c2,c3,at){
+function classifyFVG(c1,c2,c3,at,minStep){
  if(![c1,c2,c3].every(c=>c&&[c.open,c.high,c.low,c.close].every(Number.isFinite)))return null;
- if(!consecutive(c1,c2,c3))return null;
+ if(!consecutive(c1,c2,c3,minStep))return null;
  const direction=c3.low>c1.high?'up':c3.high<c1.low?'down':null;
  if(!direction)return null;
  const withGap=c=>direction==='up'?c.close>c.open:c.close<c.open;
@@ -897,7 +903,7 @@ function reversalFVG(s,at,direction){
   if(f.at<at-2)break;
   if(f.direction!==direction||f.at>at)continue;
   let ok=true;
-  for(let t=at;t>f.at;t--)if(!consecutive(s.closed[t-2],s.closed[t-1],s.closed[t]))ok=false;
+  for(let t=at;t>f.at;t--)if(!consecutive(s.closed[t-2],s.closed[t-1],s.closed[t],s.minStep))ok=false;
   if(ok&&(!chosen||f.strength==='strong'))chosen=f;
  }
  return chosen;
@@ -1179,7 +1185,11 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
   seen.add(p.id);
  }
  s.closed.push(bar);
- if(at>=2){const f=classifyFVG(s.closed[at-2],s.closed[at-1],bar,at);if(f)s.fvgs.push(f);}
+ if(at>=1){
+  const step=Date.parse(bar.time)-Date.parse(s.closed[at-1].time);
+  if(step>0&&!(step>=s.minStep))s.minStep=step;
+ }
+ if(at>=2){const f=classifyFVG(s.closed[at-2],s.closed[at-1],bar,at,s.minStep);if(f)s.fvgs.push(f);}
  const prev=s.previousClose,external=s.external,internal=s.internal;
  const majorBefore={trend:external.trend,majorHigh:external.majorHigh,majorLow:external.majorLow};
  // Price breaches are evaluated against levels known BEFORE the current candle closed.
