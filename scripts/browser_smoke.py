@@ -84,8 +84,9 @@ async def main() -> None:
                     await page.locator("#scrubber").fill("24")
                     await page.locator("#scrubber").dispatch_event("input")
                     assert (await page.locator("#majorDirection").inner_text()).startswith("DOWN")
-                    assert (await page.locator("#feedMajorHigh").inner_text()).startswith("4,001.50")
-                    assert (await page.locator("#feedMajorLow").inner_text()).startswith("3,991.10")
+                    # V5.5 immediate roll at 25/40. V5.4 displayed 4,001.50 / 3,991.10.
+                    assert (await page.locator("#feedMajorHigh").inner_text()).startswith("3,996.50 ·")
+                    assert (await page.locator("#feedMajorLow").inner_text()).startswith("3,991.00 ·")
                     await page.locator("#datasetSelect").select_option("xauusd-20250618")
                     await page.wait_for_function("document.querySelector('#progressCount').textContent.includes('48')")
                     await page.locator("#scrubber").fill("30")
