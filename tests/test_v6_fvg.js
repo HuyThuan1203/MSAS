@@ -46,3 +46,16 @@ for(const last of [bar(4,101,112,98,111),{...bar(3,101,112,98,111),lineage_id:'B
 const legacy=[a,b,bar(3,101,105,100,104)].map(({open_ms,close_ms,...x})=>({...x,time:new Date(open_ms).toISOString()}));
 assert.equal(A.classifyFVG(...legacy,2),null);
 console.log('PASS V6 FVG continuity, mirrored strength boundaries and causal S+ association');
+// Imported M15 file (time only, no open_ms) with 00:30 and 01:00 missing: the
+// two equal 30-min steps must not form an FVG across the holes (audit 2026-12-15).
+{
+ const bar=(time,o,h,l,c)=>({time,open:o,high:h,low:l,close:c});
+ const rows=[bar('2025-06-18 00:00:00',100,100.5,99.8,100.1),bar('2025-06-18 00:15:00',100.2,101,100,100.5),
+   bar('2025-06-18 00:45:00',100.3,103,100.2,102.8),bar('2025-06-18 01:15:00',102.6,104,102.6,103.9),
+   bar('2025-06-18 01:30:00',103.9,104.2,103.5,104)];
+ assert.deepEqual(A.analyzeAdvancedPrefix(rows).fvgs,[],'FVG bridged missing intervals');
+ // Control: the same OHLC on a regular 15-min grid does form the FVG.
+ const grid=rows.map((r,i)=>({...r,time:new Date(Date.parse('2025-06-18T00:00:00Z')+i*9e5).toISOString()}));
+ assert.equal(A.analyzeAdvancedPrefix(grid).fvgs.length>=1,true,'control FVG missing');
+}
+console.log('PASS imported-gap FVG guard');
