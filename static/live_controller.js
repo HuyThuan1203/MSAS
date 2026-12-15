@@ -2,7 +2,7 @@
  *
  * Snapshot (/api/live/history, carries last_event_id) -> studio.load(); then an
  * EventSource opened FROM THAT CURSOR (?after=last_event_id), so no event is lost
- * between snapshot and stream; browser reconnects resume via Last-Event-ID.
+ * between snapshot and stream. Reconnect obtains a fresh durable snapshot.
  *   candle.closed     -> studio.appendClosed(candle)   (exact next index only)
  *   candle.partial    -> studio.setPartial(candle|null) (chart ghost, never analysed)
  *   candle.corrected  -> studio.correct(candle)        (recompute from that index)
@@ -21,6 +21,16 @@ const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
 const t=(k,p={})=>I.text(k,lang(),p);
 let cfg=null,es=null,key=null,lineage=null,boot=null,status='offline',detail='',storage='',gen=0;
 const opened=new Set();
+let quiet=false;   // programmatic bar sync: refresh the bar without opening another series
+let replay=false,blocked=false,warmup=false;
+function view(history){
+ replay=history;setStatus(status,detail);
+}
+function blockGap(value){
+ blocked=value;
+ document.body.classList.toggle('live-gap',blocked);
+ $('exportAudit').disabled=blocked;
+}
 
 async function getJSON(path,options){
  const r=await fetch(path,options);let body;try{body=await r.json();}catch(_){throw Error('Invalid server response');}
@@ -41,17 +51,34 @@ function configuredKeys(){
  return [...new Set(keys)];
 }
 function decorate(select){
- select.querySelector('optgroup[data-live]')?.remove();
+ select.querySelectorAll('optgroup[data-live]').forEach(g=>g.remove());
  if(!cfg?.enabled)return;
- const group=document.createElement('optgroup');group.dataset.live='1';group.label=t('liveGroup');
- for(const k of configuredKeys()){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
- select.insertBefore(group,select.firstChild);
+ // One group per venue, in the configured provider order, so each exchange's live series are separate.
+ const byVenue=new Map((cfg.providers||[]).map(p=>[p.id,[]]));
+ for(const k of configuredKeys()){const p=k.split(':')[0];if(!byVenue.has(p))byVenue.set(p,[]);byVenue.get(p).push(k);}
+ const first=select.firstChild;
+ for(const [p,keys] of byVenue){
+  if(!keys.length)continue;
+  const group=document.createElement('optgroup');group.dataset.live=p;
+  group.label=t('liveGroup')+' · '+((cfg.providers||[]).find(x=>x.id===p)?.name||p);
+  for(const k of keys){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
+  select.insertBefore(group,first);
+ }
 }
 function setStatus(s,d=''){
  status=s||status;detail=d||'';
  const pill=$('liveStatus');if(!pill)return;
- pill.hidden=!key;pill.dataset.status=status;
- pill.textContent=t('live_'+status)||status.toUpperCase();
+ const back=$('returnLive');
+ if(back)back.hidden=!key||!replay||blocked;
+ const display=blocked?'gap':replay&&status==='live'?'replay':status;
+ pill.hidden=!key;pill.dataset.status=display;
+ pill.textContent=(display==='replay'?t('replay'):t('live_'+display))+
+   (warmup?' · '+t('warmup'):'');
+ if(key&&S()?.isLive()){
+  const provider=(lineage||key).split(/[|:]/)[0];
+  $('modeBadge').textContent=(provider==='simulated'?'SIMULATED FEED':provider)+' · '+(replay?t('replay'):pill.textContent);
+  $('modeBadge').title=lineage||key;
+ }
  pill.title=[detail,storage?t('liveStorage',{path:storage}):''].filter(Boolean).join('\n');
 }
 function stopStream(){if(es){es.close();es=null;}}
@@ -68,52 +95,102 @@ async function snapshot(k,g){
  throw Error('Timed out waiting for live history');
 }
 async function sync(k,g){
- stopStream();
+ stopStream();setStatus('syncing');
  const p=await snapshot(k,g);
  if(!p||g!==gen)return;                         // superseded by a newer open/resync
  lineage=p.live.lineage_id;boot=p.live.boot;storage=p.live.storage||'';
- S().load(p);
+ warmup=!!p.live.warmup;
+ blockGap(!!(p.live.gaps||p.meta.gaps));
+ if(!blocked)S().load(p);
  setStatus(p.live.status,p.live.detail);
  connect(k,g,p.live.last_event_id);
 }
 function resync(){
  if(!key)return;
  const g=++gen,k=key;
- sync(k,g).catch(err=>{if(g===gen)setStatus('error',err.message);});
+ sync(k,g).catch(err=>{
+  if(g!==gen)return;
+  if(err.payload?.code==='NO_SUBSCRIPTION'){
+   setStatus('reconnecting');
+   setTimeout(()=>{if(g===gen)open(k).catch(()=>{});},5000);
+   return;
+  }
+  setStatus('stale',err.message);
+  setTimeout(()=>{if(g===gen)resync();},5000);
+ });
 }
 function connect(k,g,after){
  const src=new EventSource('/api/live/events?subscription_id='+encodeURIComponent(k)+'&after='+encodeURIComponent(after));
  es=src;
  // Events of another server process (restart) or lineage never touch this snapshot.
- const on=(type,fn)=>src.addEventListener(type,e=>{if(g!==gen||es!==src)return;let ev;try{ev=JSON.parse(e.data);}catch(_){return;}
-  if(ev.boot&&ev.boot!==boot)return resync();fn(ev);});
- src.onerror=()=>{if(g===gen&&es===src)setStatus('reconnecting');};  // EventSource retries with Last-Event-ID
+ let cursor=after;
+ const on=(type,fn)=>src.addEventListener(type,e=>{
+  if(g!==gen||es!==src)return;
+  const ingest=performance.now();
+  try{
+   const ev=JSON.parse(e.data);
+   if((ev.boot&&ev.boot!==boot)||(ev.subscription_id&&ev.subscription_id!==k))return resync();
+   if(ev.id!=null){
+    if(ev.id<=cursor)return;
+    if(ev.id!==cursor+1)return resync();
+    cursor=ev.id;
+   }
+   if(type==='source.changed'||type==='history.reset'||type==='resync')return fn(ev);
+   if(ev.lineage_id&&ev.lineage_id!==lineage)return resync();
+   if(ev.gaps||type==='gap.detected'){
+    blockGap(true);setStatus('gap');return;
+   }
+   if(blocked){if(ev.gaps===0)resync();return;}
+   fn(ev);
+   if(g===gen&&['candle.closed','candle.corrected'].includes(type))S().record?.(ev,ingest);
+  }catch(_){resync();}
+ });
+ // A new snapshot also handles process restarts with an empty event ring.
+ src.onerror=()=>{
+  if(g!==gen||es!==src)return;
+  stopStream();setStatus('reconnecting');
+  setTimeout(()=>{if(g===gen)resync();},3000);
+ };
  on('feed.status',ev=>setStatus(ev.status,ev.detail));
  on('candle.partial',ev=>{if(ev.lineage_id===lineage)S().setPartial(ev.candle||null);});
  on('candle.closed',ev=>{
-  if(ev.lineage_id!==lineage)return resync();
+  if(ev.lineage_id!==lineage||ev.closed!==true)return resync();
   if(S().appendClosed(ev.candle)==='resync')resync();
  });
- on('candle.corrected',ev=>{if(ev.lineage_id!==lineage||S().correct(ev.candle)==='resync')resync();});
- on('gap.detected',ev=>setStatus('gap',ev.missing_from_utc?('missing from '+ev.missing_from_utc):''));
+ on('candle.corrected',ev=>{if(ev.closed!==true||ev.lineage_id!==lineage||S().correct(ev.candle)==='resync')resync();});
+ on('gap.detected',()=>{});
  on('history.reset',()=>resync());
  on('resync',()=>resync());
  on('source.changed',ev=>{S().popupNotice(t('liveSourceChanged'),'warning');setStatus('source_changed',ev.reason||'');resync();});
 }
 function close(){
  gen++;stopStream();
- key=null;lineage=null;setStatus('offline');
+ blockGap(false);warmup=false;replay=false;key=null;lineage=null;setStatus('offline');
 }
 async function open(k){
  close();
+ key=k;setStatus('syncing');
  const g=gen;
  const [provider,symbol,timeframe]=String(k).split(':');
+ try{
  const view=await getJSON('/api/live/subscriptions',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({provider,symbol,timeframe})});
  if(g!==gen)return;
  key=view.subscription_id;opened.add(key);storage=view.storage||'';
+ const selected=$('liveProvider');
+ if(selected&&[...selected.options].some(o=>o.value===provider)){
+  selected.value=provider;
+  $('liveSymbol').value=symbol;
+  quiet=true;try{selected.dispatchEvent(new Event('change'));}finally{quiet=false;}
+  $('liveTimeframe').value=timeframe;
+ }
  setStatus(view.status,view.detail);
  await sync(key,g);
+ }catch(err){
+  if(g!==gen)return;
+  setStatus('error',err.message);
+  throw err;
+ }
 }
 function buildBar(){
  const anchor=$('datasetSelect');if(!anchor||$('liveBar'))return;
@@ -122,12 +199,23 @@ function buildBar(){
  for(const p of cfg.providers){const o=document.createElement('option');o.value=p.id;o.textContent=p.name;prov.appendChild(o);}
  prov.value=cfg.providers.some(p=>p.id===cfg.default_provider)?cfg.default_provider:cfg.providers[0]?.id;
  const sym=document.createElement('input');sym.id='liveSymbol';sym.value=(cfg.autostart?.[0]?.symbol||'BTCUSDT').toUpperCase();
+ const list=document.createElement('datalist');list.id='liveSymbols';sym.setAttribute('list',list.id);
  sym.maxLength=20;sym.spellcheck=false;sym.setAttribute('aria-label','Symbol');sym.size=9;
  const tf=document.createElement('select');tf.id='liveTimeframe';tf.setAttribute('aria-label','Timeframe');
- const fillTf=()=>{const allowed=new Set(cfg.providers.find(p=>p.id===prov.value)?.timeframes||[]);const keep=tf.value||'M15';tf.replaceChildren();
+ const fillTf=()=>{
+  const symbols=cfg.providers.find(p=>p.id===prov.value)?.symbols;
+  const offer=symbols?.length?symbols:['BTCUSDT','ETHUSDT','SOLUSDT'];
+  list.replaceChildren(...offer.map(s=>Object.assign(document.createElement('option'),{value:s})));
+  if(symbols?.length&&!symbols.includes(sym.value)){
+   const base=sym.value.replace(/(USDT|USDC|USD)$/,'');
+   sym.value=symbols.find(s=>s.replace(/(USDT|USDC|USD)$/,'')===base)||symbols[0];
+  }
+  const allowed=new Set(cfg.providers.find(p=>p.id===prov.value)?.timeframes||[]);const keep=tf.value||'M15';tf.replaceChildren();
   for(const x of cfg.timeframes)if(allowed.has(x.id)){const o=document.createElement('option');o.value=x.id;o.textContent=x.label;tf.appendChild(o);}
   tf.value=[...tf.options].some(o=>o.value===keep)?keep:(tf.options[0]?.value||'');};
- prov.addEventListener('change',fillTf);fillTf();
+ prov.addEventListener('change',()=>{fillTf();if(!quiet)go.click();});fillTf();
+ tf.addEventListener('change',()=>{if(!quiet)go.click();});
+ sym.addEventListener('keydown',e=>{if(e.key==='Enter')go.click();});
  const go=document.createElement('button');go.type='button';go.className='upload-btn';go.id='liveOpen';
  go.addEventListener('click',()=>{
   const symbol=sym.value.trim().toUpperCase();
@@ -137,12 +225,15 @@ function buildBar(){
   select.dispatchEvent(new Event('change'));
  });
  const pill=document.createElement('span');pill.id='liveStatus';pill.className='live-status mono';pill.hidden=true;pill.setAttribute('role','status');
- bar.append(prov,sym,tf,go,pill);
+ const back=document.createElement('button');back.type='button';back.id='returnLive';back.className='upload-btn';
+ back.hidden=true;back.addEventListener('click',()=>S().returnLive());
+ bar.append(prov,sym,list,tf,go,pill,back);
  anchor.insertAdjacentElement('afterend',bar);
  relabel();
  $('languageSelect')?.addEventListener('change',relabel);
 }
 function relabel(){
+ $('returnLive').textContent=t('returnLive');
  const go=$('liveOpen');if(go)go.textContent=t('liveConnect');
  const sel=$('datasetSelect');if(sel&&cfg?.enabled){const v=sel.value;decorate(sel);sel.value=v;}
  setStatus(status,detail);
@@ -156,5 +247,5 @@ const ready=(async()=>{
   return configuredKeys()[0]||null;
  }catch(_){return null;}
 })();
-window.MSASLive={ready,open,close,decorate,status:()=>({key,lineage,status,detail,generation:gen})};
+window.MSASLive={view,ready,open,close,decorate,status:()=>({key,lineage,status,detail,generation:gen,blocked})};
 })();

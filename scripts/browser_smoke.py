@@ -35,7 +35,9 @@ def free_port() -> int:
 async def main() -> None:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(port), "DATA_DIR": str(OUT / "data")}
+    env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(port), "DATA_DIR": str(OUT / "data"),
+           # Offline UI smoke: a local msas.config.json with real-time on must not leak in.
+           "MSAS_REALTIME": "false"}
     OUT.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen([sys.executable, "app/server.py"], cwd=ROOT,
                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -84,8 +86,9 @@ async def main() -> None:
                     await page.locator("#scrubber").fill("24")
                     await page.locator("#scrubber").dispatch_event("input")
                     assert (await page.locator("#majorDirection").inner_text()).startswith("DOWN")
-                    assert (await page.locator("#feedMajorHigh").inner_text()).startswith("4,001.50")
-                    assert (await page.locator("#feedMajorLow").inner_text()).startswith("3,991.10")
+                    # V5.5 immediate roll at 25/40. V5.4 displayed 4,001.50 / 3,991.10.
+                    assert (await page.locator("#feedMajorHigh").inner_text()).startswith("3,996.50 ·")
+                    assert (await page.locator("#feedMajorLow").inner_text()).startswith("3,991.00 ·")
                     await page.locator("#datasetSelect").select_option("xauusd-20250618")
                     await page.wait_for_function("document.querySelector('#progressCount').textContent.includes('48')")
                     await page.locator("#scrubber").fill("30")

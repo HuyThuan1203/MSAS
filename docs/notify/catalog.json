@@ -1,0 +1,589 @@
+{
+  "catalog_version": 1,
+  "generated_by": "scripts/notify/build_catalog.py",
+  "source": "market_gateway.adapters.PROVIDERS",
+  "quote_suffixes": [
+    "USDT",
+    "USDC",
+    "USD"
+  ],
+  "timeframe_order": [
+    "M1",
+    "M3",
+    "M5",
+    "M15",
+    "M30",
+    "H1",
+    "H2",
+    "H4",
+    "H6",
+    "H12",
+    "D1",
+    "W1",
+    "MN1"
+  ],
+  "providers": [
+    {
+      "id": "binance",
+      "name": "Binance Spot",
+      "venue": "BINANCE",
+      "badge": "[BINANCE]",
+      "feed": "spot",
+      "feed_label": "Spot",
+      "quote_currency": "USDT",
+      "transport": "REST",
+      "finality_settle_ms": 2000,
+      "notifiable": true,
+      "synthetic": false,
+      "symbols_open": true,
+      "symbols": [
+        {
+          "id": "BTCUSDT",
+          "base": "BTC",
+          "quote": "USDT",
+          "display": "BTC/USDT"
+        },
+        {
+          "id": "ETHUSDT",
+          "base": "ETH",
+          "quote": "USDT",
+          "display": "ETH/USDT"
+        },
+        {
+          "id": "SOLUSDT",
+          "base": "SOL",
+          "quote": "USDT",
+          "display": "SOL/USDT"
+        }
+      ],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M3",
+          "label": "3m",
+          "minutes": 3
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        },
+        {
+          "id": "M30",
+          "label": "30m",
+          "minutes": 30
+        },
+        {
+          "id": "H1",
+          "label": "1h",
+          "minutes": 60
+        },
+        {
+          "id": "H2",
+          "label": "2h",
+          "minutes": 120
+        },
+        {
+          "id": "H4",
+          "label": "4h",
+          "minutes": 240
+        },
+        {
+          "id": "H6",
+          "label": "6h",
+          "minutes": 360
+        },
+        {
+          "id": "H12",
+          "label": "12h",
+          "minutes": 720
+        },
+        {
+          "id": "D1",
+          "label": "1D (24h)",
+          "minutes": 1440
+        },
+        {
+          "id": "W1",
+          "label": "1W",
+          "minutes": 10080
+        },
+        {
+          "id": "MN1",
+          "label": "1M (month)",
+          "minutes": null
+        }
+      ]
+    },
+    {
+      "id": "bybit",
+      "name": "Bybit Spot",
+      "venue": "BYBIT",
+      "badge": "[BYBIT]",
+      "feed": "spot",
+      "feed_label": "Spot",
+      "quote_currency": "USDT",
+      "transport": "REST",
+      "finality_settle_ms": 1500,
+      "notifiable": true,
+      "synthetic": false,
+      "symbols_open": true,
+      "symbols": [
+        {
+          "id": "BTCUSDT",
+          "base": "BTC",
+          "quote": "USDT",
+          "display": "BTC/USDT"
+        },
+        {
+          "id": "ETHUSDT",
+          "base": "ETH",
+          "quote": "USDT",
+          "display": "ETH/USDT"
+        },
+        {
+          "id": "SOLUSDT",
+          "base": "SOL",
+          "quote": "USDT",
+          "display": "SOL/USDT"
+        }
+      ],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M3",
+          "label": "3m",
+          "minutes": 3
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        },
+        {
+          "id": "M30",
+          "label": "30m",
+          "minutes": 30
+        },
+        {
+          "id": "H1",
+          "label": "1h",
+          "minutes": 60
+        },
+        {
+          "id": "H2",
+          "label": "2h",
+          "minutes": 120
+        },
+        {
+          "id": "H4",
+          "label": "4h",
+          "minutes": 240
+        },
+        {
+          "id": "H6",
+          "label": "6h",
+          "minutes": 360
+        },
+        {
+          "id": "H12",
+          "label": "12h",
+          "minutes": 720
+        },
+        {
+          "id": "D1",
+          "label": "1D (24h)",
+          "minutes": 1440
+        },
+        {
+          "id": "W1",
+          "label": "1W",
+          "minutes": 10080
+        },
+        {
+          "id": "MN1",
+          "label": "1M (month)",
+          "minutes": null
+        }
+      ]
+    },
+    {
+      "id": "simulated",
+      "name": "Simulated feed (synthetic, offline test)",
+      "venue": "SIM",
+      "badge": "[SIM]",
+      "feed": "synthetic",
+      "feed_label": "Synthetic",
+      "quote_currency": null,
+      "transport": "REST",
+      "finality_settle_ms": 0,
+      "notifiable": false,
+      "synthetic": true,
+      "symbols_open": true,
+      "symbols": [],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        }
+      ]
+    },
+    {
+      "id": "okx",
+      "name": "OKX Spot",
+      "venue": "OKX",
+      "badge": "[OKX]",
+      "feed": "spot",
+      "feed_label": "Spot",
+      "quote_currency": "USDT",
+      "transport": "REST",
+      "finality_settle_ms": 2000,
+      "notifiable": true,
+      "synthetic": false,
+      "symbols_open": false,
+      "symbols": [
+        {
+          "id": "BTCUSDT",
+          "base": "BTC",
+          "quote": "USDT",
+          "display": "BTC/USDT"
+        },
+        {
+          "id": "ETHUSDT",
+          "base": "ETH",
+          "quote": "USDT",
+          "display": "ETH/USDT"
+        },
+        {
+          "id": "SOLUSDT",
+          "base": "SOL",
+          "quote": "USDT",
+          "display": "SOL/USDT"
+        }
+      ],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        },
+        {
+          "id": "H1",
+          "label": "1h",
+          "minutes": 60
+        }
+      ]
+    },
+    {
+      "id": "coinbase",
+      "name": "Coinbase Advanced Spot",
+      "venue": "COINBASE",
+      "badge": "[COINBASE]",
+      "feed": "spot",
+      "feed_label": "Spot",
+      "quote_currency": "USD",
+      "transport": "REST",
+      "finality_settle_ms": 1500,
+      "notifiable": true,
+      "synthetic": false,
+      "symbols_open": false,
+      "symbols": [
+        {
+          "id": "BTCUSD",
+          "base": "BTC",
+          "quote": "USD",
+          "display": "BTC/USD"
+        },
+        {
+          "id": "ETHUSD",
+          "base": "ETH",
+          "quote": "USD",
+          "display": "ETH/USD"
+        },
+        {
+          "id": "SOLUSD",
+          "base": "SOL",
+          "quote": "USD",
+          "display": "SOL/USD"
+        }
+      ],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        },
+        {
+          "id": "H1",
+          "label": "1h",
+          "minutes": 60
+        }
+      ]
+    },
+    {
+      "id": "kraken",
+      "name": "Kraken Spot",
+      "venue": "KRAKEN",
+      "badge": "[KRAKEN]",
+      "feed": "spot",
+      "feed_label": "Spot",
+      "quote_currency": "USD",
+      "transport": "REST",
+      "finality_settle_ms": 1000,
+      "notifiable": true,
+      "synthetic": false,
+      "symbols_open": false,
+      "symbols": [
+        {
+          "id": "BTCUSD",
+          "base": "BTC",
+          "quote": "USD",
+          "display": "BTC/USD"
+        },
+        {
+          "id": "ETHUSD",
+          "base": "ETH",
+          "quote": "USD",
+          "display": "ETH/USD"
+        },
+        {
+          "id": "SOLUSD",
+          "base": "SOL",
+          "quote": "USD",
+          "display": "SOL/USD"
+        }
+      ],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        },
+        {
+          "id": "H1",
+          "label": "1h",
+          "minutes": 60
+        }
+      ]
+    },
+    {
+      "id": "binance_usdm",
+      "name": "Binance USD-M perpetual",
+      "venue": "BINANCE",
+      "badge": "[BINANCE]",
+      "feed": "linear_perpetual",
+      "feed_label": "Perpetual (linear)",
+      "quote_currency": "USDT",
+      "transport": "REST",
+      "finality_settle_ms": 7000,
+      "notifiable": true,
+      "synthetic": false,
+      "symbols_open": false,
+      "symbols": [
+        {
+          "id": "BTCUSDT",
+          "base": "BTC",
+          "quote": "USDT",
+          "display": "BTC/USDT"
+        },
+        {
+          "id": "ETHUSDT",
+          "base": "ETH",
+          "quote": "USDT",
+          "display": "ETH/USDT"
+        },
+        {
+          "id": "SOLUSDT",
+          "base": "SOL",
+          "quote": "USDT",
+          "display": "SOL/USDT"
+        }
+      ],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        },
+        {
+          "id": "H1",
+          "label": "1h",
+          "minutes": 60
+        }
+      ]
+    },
+    {
+      "id": "bybit_linear",
+      "name": "Bybit USDT linear perpetual",
+      "venue": "BYBIT",
+      "badge": "[BYBIT]",
+      "feed": "linear_perpetual",
+      "feed_label": "Perpetual (linear)",
+      "quote_currency": "USDT",
+      "transport": "REST",
+      "finality_settle_ms": 4000,
+      "notifiable": true,
+      "synthetic": false,
+      "symbols_open": false,
+      "symbols": [
+        {
+          "id": "BTCUSDT",
+          "base": "BTC",
+          "quote": "USDT",
+          "display": "BTC/USDT"
+        },
+        {
+          "id": "ETHUSDT",
+          "base": "ETH",
+          "quote": "USDT",
+          "display": "ETH/USDT"
+        },
+        {
+          "id": "SOLUSDT",
+          "base": "SOL",
+          "quote": "USDT",
+          "display": "SOL/USDT"
+        }
+      ],
+      "timeframes": [
+        {
+          "id": "M1",
+          "label": "1m",
+          "minutes": 1
+        },
+        {
+          "id": "M5",
+          "label": "5m",
+          "minutes": 5
+        },
+        {
+          "id": "M15",
+          "label": "15m",
+          "minutes": 15
+        },
+        {
+          "id": "H1",
+          "label": "1h",
+          "minutes": 60
+        }
+      ]
+    }
+  ],
+  "glyphs": {
+    "note": "Plain Unicode and text badges only. No exchange logos or brand images (trademarks).",
+    "direction": {
+      "up": "↑",
+      "down": "↓",
+      "unknown": "↔"
+    },
+    "direction_word": {
+      "up": "UP",
+      "down": "DOWN",
+      "unknown": "UNKNOWN"
+    },
+    "signal": {
+      "S+": "S+",
+      "C": "C",
+      "B": "B",
+      "FVG_up_strong": "FVG↑",
+      "FVG_down_strong": "FVG↓",
+      "FVG_strong": "FVG+",
+      "FVG_weak": "FVG−",
+      "MH": "MH",
+      "ML": "ML",
+      "iSH": "iSH",
+      "iSL": "iSL"
+    },
+    "status": {
+      "live": "🟢",
+      "outage": "🔴",
+      "gap": "🟡",
+      "stale": "⏳"
+    },
+    "status_words": {
+      "live": "LIVE",
+      "outage": "OUTAGE",
+      "gap": "GAP",
+      "stale": "STALE"
+    },
+    "record_status": {
+      "new": "",
+      "update": "✎",
+      "retract": "↩"
+    },
+    "priority": {
+      "high": "▲▲",
+      "medium": "▲",
+      "low": "·"
+    }
+  }
+}

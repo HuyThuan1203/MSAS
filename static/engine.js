@@ -15,16 +15,66 @@
   // This analysis engine receives normalized CLOSED OHLC bars only.
 
   function analyzePrefix(candles,upto){
+    return analyze(candles,upto,null);
+  }
+
+  // Private cursor owns its mutable arrays. Consumers must take a value copy
+  // for historical snapshots. Corrections start a new cursor and replay.
+  function createCursor(){
+    return cursorOf([],{zones:[],inside:[],swings:[],path:[],accepted:[],events:[],
+      running:[],trend:'unknown',active:null,summary:{insideRejected:0,insideCandles:0,
+        superseded:0,ignored:0,isbRejected:0,ambiguous:0,pending:0}},null);
+  }
+
+  // JSON-safe deep copy: undefined, NaN, +-Infinity and -0 are tagged so a
+  // JSON round trip cannot change them. Decoding returns fresh objects.
+  const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Object.is(v,-0))?{$n:String(v)}:
+    Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
+  const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
+    Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
+
+  function cursorOf(candles,cursor,tail){
+    const view=()=>candles.length?{candles,zones:cursor.zones,insideByIndex:cursor.inside,swings:cursor.swings,
+      path:cursor.path,confirmed:cursor.path,accepted:cursor.accepted,events:cursor.events,trend:cursor.trend,
+      reason:tail.reason,summary:cursor.summary,lastH:tail.lastH,lastL:tail.lastL,end:candles.length-1}:null;
+    return {append(bar){
+      candles.push(bar);
+      const out=analyze(candles,undefined,cursor),r=out.result;
+      tail={reason:r.reason,lastH:r.lastH,lastL:r.lastL};
+      return out;
+    },view,
+    // Checkpoint: pivot objects are shared between swings/path/accepted/running
+    // and mutated later, so the three lists are stored as indexes into swings.
+    snapshot(){
+      const ref=list=>list.map(p=>{const i=cursor.swings.indexOf(p);if(i<0)throw Error('Checkpoint: pivot outside swings.');return i;});
+      return enc({format:'msas-cursor-checkpoint',version:1,candles,zones:cursor.zones,inside:cursor.inside,
+        swings:cursor.swings,events:cursor.events,trend:cursor.trend,active:cursor.active,summary:cursor.summary,
+        path:ref(cursor.path),accepted:ref(cursor.accepted),running:ref(cursor.running),tail});
+    }};
+  }
+
+  function restoreCursor(snap){
+    const d=dec(snap);
+    if(!d||d.format!=='msas-cursor-checkpoint'||d.version!==1)throw Error('Checkpoint cursor: unsupported format/version.');
+    const list=['candles','zones','inside','swings','events','path','accepted','running'];
+    if(!list.every(k=>Array.isArray(d[k]))||d.inside.length!==d.candles.length)throw Error('Checkpoint cursor: corrupted.');
+    const pick=ix=>ix.map(i=>{if(!Number.isInteger(i)||!d.swings[i])throw Error('Checkpoint cursor: corrupted pivot reference.');return d.swings[i];});
+    return cursorOf(d.candles,{zones:d.zones,inside:d.inside,swings:d.swings,path:pick(d.path),accepted:pick(d.accepted),
+      events:d.events,running:pick(d.running),trend:d.trend,active:d.active,summary:d.summary},d.tail);
+  }
+
+  function analyze(candles,upto,cursor){
     if(!Array.isArray(candles) || !candles.length) throw Error('Không có nến.');
     const end=upto===undefined?candles.length-1:Math.max(0,Math.min(upto,candles.length-1));
-    const c=candles.slice(0,end+1),n=c.length;
+    const c=cursor?candles:candles.slice(0,end+1),n=c.length;
     const events=[];
     const emit=(at,kind,title,detail,severity='info',pivotIndex=null,data=null)=>events.push({at,kind,title,detail,severity,pivotIndex,data});
-    const insideByIndex=Array(n).fill(null);
-    const zones=[];
-    let active=null;
-    emit(0,'start','Khởi động mô hình','Nến đầu tiên đã đóng. Chưa đủ bộ 3 nến để xác định swing.','neutral',null,{});
-    for(let j=1;j<n;j++){
+    const insideByIndex=cursor?cursor.inside:Array(n).fill(null);
+    if(cursor)insideByIndex.push(null);
+    const zones=cursor?cursor.zones:[];
+    let active=cursor?.active??null;
+    if(!cursor||end===0)emit(0,'start','Khởi động mô hình','Nến đầu tiên đã đóng. Chưa đủ bộ 3 nến để xác định swing.','neutral',null,{});
+    for(let j=cursor?Math.max(1,end):1;j<n;j++){
       const now=c[j],prev=c[j-1];
       if(active){
         const mother=c[active.mother];
@@ -61,7 +111,11 @@
     // center is still inside it, nothing is known and nothing is emitted.
     const swings=[];
     const motherOf=j=>insideByIndex[j]!==null?c[zones[insideByIndex[j]].mother]:c[j];
-    for(let i=1;i<n-1;i++){
+    // On append only the immediately preceding center and, at breakout,
+    // the just-closed zone's mother can become newly knowable.
+    if(cursor)cursor.active=active;
+    const released=cursor&&zones.at(-1)?.brokenAt===end?zones.at(-1).mother:null;
+    for(let i=cursor?(released>0?released:Math.max(1,end-1)):1;i<n-1;i=cursor?Math.max(i+1,end-1):i+1){
       const b=c[i],raw=c[i-1],rawRight=c[i+1];
       const zIndex=insideByIndex[i];
       if(zIndex!==null){
@@ -115,7 +169,8 @@
     // Earlier prefixes are never rewritten: `accepted` keeps superseded pivots
     // with their supersededAt so downstream replay can be reproduced causally.
     const eligible=swings.filter(p=>p.status==='eligible').sort((x,y)=>x.confirmedAt-y.confirmedAt||x.index-y.index);
-    const path=[],accepted=[];
+    const path=cursor?cursor.path:[],accepted=cursor?cursor.accepted:[];
+    const firstAdded=accepted.length,removed=[];
     for(const p of eligible){
       const previous=path[path.length-1];
       if(previous&&previous.type===p.type){
@@ -127,7 +182,7 @@
             'warning',p.index,{type:p.type,action:'ignore',previousTime:hhmm(c[previous.index].time),newTime:hhmm(c[p.index].time)});
           continue;
         }
-        previous.structStatus='superseded';previous.supersededAt=p.confirmedAt;
+        removed.push(previous.id);previous.structStatus='superseded';previous.supersededAt=p.confirmedAt;
         p.structStatus='confirmed';p.structConfirmedAt=p.confirmedAt;
         path[path.length-1]=p;accepted.push(p);
         emit(p.confirmedAt,'replace','Dời '+p.type+' sang mốc mới',
@@ -144,11 +199,13 @@
     const confirmed=path;
     // Classification and trend are replayed in acceptance order over the
     // running path, so a later replacement never rewrites an earlier message.
-    const running=[];let previousTrend='unknown';
-    for(const p of accepted){
+    const running=cursor?cursor.running:[];let previousTrend=cursor?.trend??'unknown';
+    for(let k=firstAdded;k<accepted.length;k++){
+      const p=accepted[k];
       const last=running[running.length-1];
       if(last&&last.type===p.type)running[running.length-1]=p;else running.push(p);
-      const prior=running.slice(0,-1).reverse().find(x=>x.type===p.type);
+      // Alternating path implies the prior same type is two slots back.
+      const prior=running.at(-3);
       p.comp=!prior?p.type:p.type==='SH'?(p.price>prior.price?'HH':p.price<prior.price?'LH':'EQH'):
         (p.price>prior.price?'HL':p.price<prior.price?'LL':'EQL');
       if(prior){
@@ -156,9 +213,9 @@
         emit(p.structConfirmedAt,'classification','Nhận diện '+short+' · '+hhmm(c[p.index].time),
           p.type+' '+p.price.toFixed(2)+' so với '+prior.price.toFixed(2)+' tại '+hhmm(c[prior.index].time)+'.',kind,p.index,{type:p.type,classification:short,pivotTime:hhmm(c[p.index].time),price:p.price,previousPrice:prior.price,previousTime:hhmm(c[prior.index].time)});
       }
-      const vH=running.filter(x=>x.type==='SH'),vL=running.filter(x=>x.type==='SL');
-      const curH=vH.at(-1)?.comp,curL=vL.at(-1)?.comp;
-      const next=vH.length>=2&&vL.length>=2 ?
+      const curH=running.at(p.type==='SH'?-1:-2)?.comp;
+      const curL=running.at(p.type==='SL'?-1:-2)?.comp;
+      const next=running.length>=4 ?
           (curH==='HH'&&curL==='HL'?'up':curH==='LH'&&curL==='LL'?'down':'unknown') : 'unknown';
       if(next!==previousTrend){
         emit(p.structConfirmedAt,'trend',next==='up'?'Cấu trúc TĂNG được xác nhận':next==='down'?'Cấu trúc GIẢM được xác nhận':'Trở lại VÙNG XÁM',
@@ -167,11 +224,10 @@
         previousTrend=next;
       }
     }
-    const hs=confirmed.filter(p=>p.type==='SH');
-    const ls=confirmed.filter(p=>p.type==='SL');
-    const lastH=hs.at(-1)?.comp||null,lastL=ls.at(-1)?.comp||null;
+    const lastH=path.at(path.at(-1)?.type==='SH'?-1:-2)?.comp||null;
+    const lastL=path.at(path.at(-1)?.type==='SL'?-1:-2)?.comp||null;
     let trend='unknown',reason='Chưa đủ hai Swing High và hai Swing Low đã xác thực luân phiên.';
-    if(hs.length>=2 && ls.length>=2){
+    if(path.length>=4){
       if(lastH==='HH' && lastL==='HL'){
         trend='up'; reason='Hai đỉnh hợp lệ nâng cao (HH) và hai đáy hợp lệ nâng cao (HL).';
       }else if(lastH==='LH' && lastL==='LL'){
@@ -182,6 +238,30 @@
     }
     const ORDER=['start','breakout','inside','swing','replace','pair','classification','trend'];
     events.sort((a,b)=>a.at-b.at||ORDER.indexOf(a.kind)-ORDER.indexOf(b.kind));
+    if(cursor){
+      cursor.events.push(...events);
+      for(const pivot of swings){
+        // Preserve center index order even when a mother confirms after
+        // rejected children. Each delayed insertion crosses just its own zone.
+        let pos=cursor.swings.length;
+        while(pos && cursor.swings[pos-1].index>pivot.index)pos--;
+        cursor.swings.splice(pos,0,pivot);
+      }
+      const summary=cursor.summary;
+      summary.raw=cursor.swings.length;
+      summary.confirmed=path.length;
+      summary.insideCandles+=Number(insideByIndex[end]!==null);
+      summary.superseded+=removed.length;
+      for(const p of swings){
+        if(p.status==='inside_rejected')summary.insideRejected++;
+        if(p.status==='isb_rejected')summary.isbRejected++;
+        if(p.structStatus==='ignored')summary.ignored++;
+      }
+      cursor.trend=trend;
+      return {result:{candles:c,zones,insideByIndex,swings:cursor.swings,path,confirmed,accepted,
+          events:cursor.events,trend,reason,summary,lastH,lastL,end},
+        added:accepted.slice(firstAdded),removed,events};
+    }
     const summary={raw:swings.length,insideRejected:swings.filter(s=>s.status==='inside_rejected').length,
       ambiguous:swings.filter(s=>s.status==='ambiguous').length,
       superseded:swings.filter(s=>s.structStatus==='superseded').length,ignored:swings.filter(s=>s.structStatus==='ignored').length,isbRejected:swings.filter(s=>s.status==='isb_rejected').length,
@@ -190,5 +270,5 @@
     return {candles:c,zones,insideByIndex,swings,path,confirmed,accepted,events,trend,reason,summary,lastH,lastL,end};
   }
 
-  return {analyzePrefix};
+  return {analyzePrefix,createCursor,restoreCursor};
 });

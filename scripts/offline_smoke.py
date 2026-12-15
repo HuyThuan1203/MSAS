@@ -33,21 +33,21 @@ async def main():
                 await page.locator('#datasetSelect').select_option('xauusd-sample')
                 await page.locator('#scrubber').fill('24')
                 await page.locator('#scrubber').dispatch_event('input')
-                assert (await page.locator('#feedMajorHigh').inner_text()).startswith('4,001.50')
-                assert (await page.locator('#feedMajorLow').inner_text()).startswith('3,991.10')
+                assert (await page.locator('#feedMajorHigh').inner_text()).startswith('3,996.50 ·')
+                assert (await page.locator('#feedMajorLow').inner_text()).startswith('3,991.00 ·')
                 assert (await page.locator('#majorDirection').inner_text()).startswith('DOWN')
                 await page.locator('#datasetSelect').select_option('xauusd-20250618')
                 await page.wait_for_function('document.querySelector("#progressCount").textContent.includes("48")',timeout=12000)
                 # Every price-action classification must be visible on the
                 # correct CLOSED bar, without leaking an event from the future.
-                for cutoff,expected in [(28,None),(29,'CISD'),(30,'S+'),(37,'C')]:
+                for cutoff,expected in [(28,None),(29,'CISD'),(30,'S+'),(36,'C'),(37,'S+')]:
                     await page.locator('#scrubber').fill(str(cutoff))
                     await page.locator('#scrubber').dispatch_event('input')
                     hero=await page.locator('#hero').inner_text()
                     if expected is not None:
                         assert expected in hero or (expected=='C' and 'MSS' in hero),(cutoff,hero)
                     if cutoff==28:
-                        # S+ at bar 30 and C at bar 37 cannot exist yet.
+                        # S+ at bar 30 and C at bar 36 cannot exist yet.
                         assert 'S+' not in await page.locator('#events').inner_text()
                     if cutoff==30:
                         assert (await page.locator('#majorDirection').inner_text()).startswith('UP')
@@ -78,7 +78,7 @@ async def main():
                     assert any('CISD B' in label for label in drawn),drawn
                 await page.locator('#scrubber').fill('47')
                 await page.locator('#scrubber').dispatch_event('input')
-                assert (await page.locator('#majorDirection').inner_text()).startswith('UP')
+                assert (await page.locator('#majorDirection').inner_text()).startswith('DOWN')
                 assert await page.locator('#internalDirection').inner_text()=='UP'
                 assert (await page.locator('#feedMajorHigh').inner_text()).startswith('3,396.648')
                 assert (await page.locator('#feedMajorLow').inner_text()).startswith('3,373.545')
@@ -93,7 +93,7 @@ async def main():
                     download=await download_info.value
                     report=json.loads(Path(await download.path()).read_text('utf8'))
                     assert report['last_closed_index']==47
-                    assert report['main']['trend']=='up' and report['internal']['trend']=='up'
+                    assert report['main']['trend']=='down' and report['internal']['trend']=='up'
                     assert report['policy']['mssTolerance']==0
                     kinds={e['kind'] for e in report['events']}
                     assert {'major_reversal','mss_weak','cisd'} <= kinds,kinds

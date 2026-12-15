@@ -168,7 +168,7 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .chart-signal.hidden{display:none}
 
 /* Compact status: structural prices and internal swings are chart-only. */
-.structure-pivots,.snapshot-pivots,.snapshot-internal{display:none!important}
+.snapshot-pivots{display:none!important}
 #chart{cursor:crosshair;touch-action:none}
 #chart:active{cursor:grabbing}
 /* Live market-data controls (hidden unless the server runs with realtime enabled) */
@@ -180,6 +180,52 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .live-status[data-status="backfilling"],.live-status[data-status="connecting"],.live-status[data-status="source_changed"]{background:#7a5a1e;color:#fff}
 .live-status[data-status="reconnecting"],.live-status[data-status="gap"],.live-status[data-status="error"],.live-status[data-status="offline"]{background:#8d2f3f;color:#fff}
 @media (max-width:550px){.live-bar input{width:70px}.live-bar select{max-width:90px}}
+.layers{flex-wrap:wrap}
+.live-bar [hidden]{display:none}
+.live-status[data-status="stale"]{background:#8d2f3f}
+.live-status[data-status="replay"],.live-status[data-status="syncing"]{background:#7a5a1e}
+.live-gap .stream,.live-gap .graph,.live-gap .structure-statusbar,.live-gap .overlaybar,.live-gap .quote{visibility:hidden}
+
+/* V6 layout: fill any viewport ratio (720p, 16:10, 21:9 ultrawide, portrait, phone). */
+.app{max-width:none}
+.chart-panel,.stream{height:max(560px, calc(100dvh - 32px));min-height:560px}
+.graph{min-height:300px}
+@media (max-width:840px){.chart-panel{height:auto}.graph{height:max(360px, 58dvh)}.stream{height:auto;max-height:none}.signal-list{max-height:335px}}
+/* Collapsible notification panel */
+.stream{position:relative;transition:width .2s}
+.workspace{transition:grid-template-columns .2s}
+.feed-toggle{position:absolute;top:10px;right:10px;z-index:3;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;border:1px solid #344b5b;background:#152734;color:#a7bdcc;cursor:pointer}
+.feed-toggle:hover{background:#1d3444}
+.feed-toggle svg{width:15px;height:15px;transition:transform .2s}
+.feed-badge{position:absolute;top:-7px;left:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#fa7989;color:#2b0b10;font-size:10px;font-weight:800;line-height:17px;text-align:center}
+.stream-top{padding-right:46px}
+body.feed-collapsed .workspace{grid-template-columns:minmax(0,1fr) 48px}
+body.feed-collapsed .stream>*:not(.feed-toggle){display:none}
+body.feed-collapsed .stream{min-height:0}
+body.feed-collapsed .feed-toggle{right:9px}
+body.feed-collapsed .feed-toggle svg{transform:rotate(180deg)}
+@media (max-width:840px){
+ body.feed-collapsed .workspace{grid-template-columns:1fr}
+ body.feed-collapsed .stream{height:48px}
+ .feed-toggle svg{transform:rotate(90deg)}body.feed-collapsed .feed-toggle svg{transform:rotate(-90deg)}
+}
+/* Drawing tools (static/drawings.js) */
+.draw-tools{position:absolute;z-index:5;left:6px;top:8px;bottom:34px;display:flex;flex-direction:column;gap:3px;width:34px;padding:4px 3px;overflow-y:auto;scrollbar-width:none;
+ background:#0f1c26e6;border:1px solid #2c4454;border-radius:9px;box-shadow:0 6px 18px #0005}
+.draw-tools::-webkit-scrollbar{display:none}
+.draw-btn{flex:none;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;border:1px solid transparent;background:transparent;color:#a9c2d1;cursor:pointer;padding:0}
+.draw-btn svg{width:16px;height:16px}
+.draw-btn:hover{background:#1c3343;color:#e8f6fd}
+.draw-btn[aria-pressed=true]{background:#24506b;border-color:#4a86ad;color:#fff}
+.draw-btn:disabled{opacity:.35;cursor:default}
+.draw-sep{flex:none;height:1px;margin:3px 2px;background:#2c4454}
+.draw-swatch svg{fill:var(--swatch,#1f4e8c);stroke:#d9e8f0}
+.draw-text-input{position:absolute;z-index:7;min-width:150px;height:24px;padding:2px 6px;border:1px solid #1f4e8c;border-radius:5px;background:#fff;color:#111;font:600 12px system-ui,sans-serif}
+body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
+.axis-legend{left:52px}
+@media (max-width:480px){.draw-tools{width:28px;left:3px;padding:3px 1px}.draw-btn{width:24px;height:24px}.draw-btn svg{width:14px;height:14px}.axis-legend{left:40px}}
+@media (max-height:860px){.draw-tools{gap:1px;padding:3px 2px;width:30px}.draw-btn{width:24px;height:23px}.draw-btn svg{width:14px;height:14px}.draw-sep{margin:2px}}
+@media (max-height:700px){.draw-btn{height:20px}.draw-btn svg{width:13px;height:13px}}
 
 </style>
 </head>
@@ -202,7 +248,7 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 </div>
 <div class="quote"><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
 </div>
-<div class="overlaybar"><div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div><div class="layers"><span data-i18n="indicators">INDICATORS</span><button aria-pressed="true" class="layer" id="toggleStructure" type="button"><i></i><span data-i18n="structure">Structure</span></button><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div></div>
+<div class="overlaybar"><div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div><div class="layers"><span data-i18n="indicators">INDICATORS</span><button aria-pressed="true" class="layer" id="toggleStructure" type="button"><i></i><span data-i18n="structure">Structure</span></button><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleS" type="button"><i></i>S+</button><button aria-pressed="true" class="layer" id="toggleC" type="button"><i></i>C</button><button aria-pressed="true" class="layer" id="toggleB" type="button"><i></i>B</button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div></div>
 <div aria-label="Structure at the current closed candle" aria-live="polite" class="structure-statusbar" id="chartStructureSummary">
 <div class="structure-strip major-strip" data-trend="unknown" id="majorStrip">
 <span class="structure-kicker" data-i18n="majorLabel">MAIN / MAJOR</span>
@@ -228,7 +274,8 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 <div class="timeline"><span class="mono" id="firstTime">--:--</span><input aria-label="Replay timeline" class="scrubber" data-i18n-aria="timeline" id="scrubber" max="39" min="0" step="1" type="range" value="39"/><span class="mono" id="lastTime">--:--</span></div>
 </div>
 </section>
-<aside aria-label="Replay event notifications" class="stream" data-i18n-aria="feedAria">
+<aside aria-label="Replay event notifications" class="stream" data-i18n-aria="feedAria" id="feedPanel">
+<button aria-controls="feedPanel" aria-expanded="true" class="feed-toggle" id="feedToggle" type="button"><svg viewbox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg><span class="feed-badge mono" hidden id="feedBadge"></span></button>
 <div class="stream-top"><div><div class="stream-heading"><i class="beacon" id="livePulse"></i><h2 data-i18n="notifications">Notifications</h2></div><p data-i18n="updatedOnClose">Updated after each candle closes</p></div><span class="mode" id="modeBadge">OFFLINE REPLAY</span></div>
 <div class="asof"><span data-i18n="candleClose">LAST CLOSED CANDLE</span><b class="mono" id="feedTime">--</b></div>
 <div aria-live="polite" class="structure-snapshot" id="structureSnapshot">
@@ -484,10 +531,10 @@ root.MSASOfflineAPI=api;
 'use strict';
 const UI={
  en:{
-  data:'DATA',chooseDataset:'Select dataset',connecting:'Connecting…',upload:'+ Import',uploadTitle:'Import CSV, TSV, TXT, JSON or XLSX',removeTitle:'Remove imported dataset',chartTitle:'Market structure',loading:'Loading data…',indicators:'INDICATORS',structure:'Structure',inside:'Inside bar',candidates:'Candidates',timeline:'Replay timeline',replaySpeed:'SPEED',play:'Play',pause:'Pause',firstCandle:'First candle',previousCandle:'Previous candle',nextCandle:'Next candle',closed:'CLOSED CANDLES',notifications:'Notifications',updatedOnClose:'Updated after each candle closes',candleClose:'LAST CLOSED CANDLE',latestEvents:'RECENT EVENTS',awaiting:'AWAITING DATA',noneCategory:'CANDLE CLOSED',noneCount:'NO NEW SIGNAL',noSignal:'No new structural event',noSignalDetail:'The candle has closed. No new Swing or market-structure change has been confirmed.',closeMeta:'CLOSED CANDLE {time}',eventCount:'{count} events',atCandle:'{count} ON THIS CANDLE',emptyEvents:'No previous structural events. Move forward to see events when candles close.',jumpTo:'Jump to {time}',replay:'REPLAY',chartAria:'Candlestick chart and market-structure overlays',feedAria:'Replay event notifications',timeframeAria:'Replay timeline',mappingTitle:'Confirm column mapping',mappingReason:'Could not identify the source columns with confidence.',timestamp:'Timestamp',volumeOptional:'Volume (optional)',dateOrder:'Date format',dateAuto:'Auto-detect',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Preview of the first three rows · verify column assignments before applying',cancel:'Cancel',applyMapping:'Apply mapping',noVolume:'(No volume)',chooseColumn:'-- Select a column --',unnamedColumn:'(unnamed)',dateAndTime:'Date + time',dragHint:'Drop a data file to import',loadingDataset:'Loading dataset',metaCandles:'{count} candles',metaGap:'{count} irregular interval(s)',metaMain:'Main',metaInternal:'Internal',metaPending:'pending confirmation',metaUp:'UP',metaDown:'DOWN',metaUnknown:'UNKNOWN',imported:'Imported {name} · {count} candles · {volume} volume.',volumeYes:'with',volumeNo:'without',gapsWarning:'Imported {count} candles. {gaps} irregular time interval(s); no synthetic candles were created.',loadFailed:'Could not open dataset: {message}',uploadFailed:'Could not import {name}: {message}',serverUnavailable:'Cannot connect to the application server: {message}',invalidServer:'The server returned an invalid response.',requestFailed:'The request failed.',invalidCandles:'No valid candles in this dataset.',invalidOHLC:'Invalid normalized OHLC data.',importRemoved:'Imported dataset removed.',confirmRemove:'Remove the selected imported dataset? The original file on your computer will not be affected.',mappingMissing:'Choose Timestamp, Open, High, Low and Close before continuing.',mappingHint:'Confirm the source columns to avoid incorrectly assigning prices.',fileNotRecognized:'Input could not be validated. Check the file, column mapping, timestamp or OHLC values.',errorMapping:'Column mapping is required.',errorDate:'Ambiguous date order. Select DMY or MDY.',errorOHLC:'OHLC values are inconsistent. Check the affected source row.',errorTimes:'Timestamps are duplicated or not in ascending order.',errorLarge:'File exceeds the allowed size or row limit.',errorUnsupported:'Unsupported input format.',errorGeneral:'Unable to process the input. Check source file and format.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',liveGroup:'Live market data',samplesGroup:'Samples & imports',liveProvider:'Provider',liveSymbol:'Symbol',liveTimeframe:'Timeframe',liveConnect:'Open live',liveCustom:'Live: custom symbol…',live_connecting:'CONNECTING',live_backfilling:'BACKFILLING',live_live:'LIVE',live_reconnecting:'RECONNECTING',live_source_changed:'SOURCE CHANGED',live_gap:'GAP',live_offline:'OFFLINE',live_error:'ERROR',live_stale:'STALE',liveFormingCandle:'forming (not analysed)',liveSourceChanged:'Data source changed: history reloaded as a new series.',liveFailed:'Live data error: {message}',liveStorage:'Stored in {path}'
+  data:'DATA',chooseDataset:'Select dataset',connecting:'Connecting…',upload:'+ Import',uploadTitle:'Import CSV, TSV, TXT, JSON or XLSX',removeTitle:'Remove imported dataset',chartTitle:'Market structure',loading:'Loading data…',indicators:'INDICATORS',structure:'Structure',inside:'Inside bar',candidates:'Candidates',timeline:'Replay timeline',replaySpeed:'SPEED',play:'Play',pause:'Pause',firstCandle:'First candle',previousCandle:'Previous candle',nextCandle:'Next candle',closed:'CLOSED CANDLES',notifications:'Notifications',updatedOnClose:'Updated after each candle closes',candleClose:'LAST CLOSED CANDLE',latestEvents:'RECENT EVENTS',awaiting:'AWAITING DATA',noneCategory:'CANDLE CLOSED',noneCount:'NO NEW SIGNAL',noSignal:'No new structural event',noSignalDetail:'The candle has closed. No new Swing or market-structure change has been confirmed.',closeMeta:'CLOSED CANDLE {time}',eventCount:'{count} events',atCandle:'{count} ON THIS CANDLE',emptyEvents:'No previous structural events. Move forward to see events when candles close.',jumpTo:'Jump to {time}',replay:'REPLAY',chartAria:'Candlestick chart and market-structure overlays',feedAria:'Replay event notifications',timeframeAria:'Replay timeline',mappingTitle:'Confirm column mapping',mappingReason:'Could not identify the source columns with confidence.',timestamp:'Timestamp',volumeOptional:'Volume (optional)',dateOrder:'Date format',dateAuto:'Auto-detect',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Preview of the first three rows · verify column assignments before applying',cancel:'Cancel',applyMapping:'Apply mapping',noVolume:'(No volume)',chooseColumn:'-- Select a column --',unnamedColumn:'(unnamed)',dateAndTime:'Date + time',dragHint:'Drop a data file to import',loadingDataset:'Loading dataset',metaCandles:'{count} candles',metaGap:'{count} irregular interval(s)',metaMain:'Main',metaInternal:'Internal',metaPending:'pending confirmation',metaUp:'UP',metaDown:'DOWN',metaUnknown:'UNKNOWN',imported:'Imported {name} · {count} candles · {volume} volume.',volumeYes:'with',volumeNo:'without',gapsWarning:'Imported {count} candles. {gaps} irregular time interval(s); no synthetic candles were created.',loadFailed:'Could not open dataset: {message}',uploadFailed:'Could not import {name}: {message}',serverUnavailable:'Cannot connect to the application server: {message}',invalidServer:'The server returned an invalid response.',requestFailed:'The request failed.',invalidCandles:'No valid candles in this dataset.',invalidOHLC:'Invalid normalized OHLC data.',importRemoved:'Imported dataset removed.',confirmRemove:'Remove the selected imported dataset? The original file on your computer will not be affected.',mappingMissing:'Choose Timestamp, Open, High, Low and Close before continuing.',mappingHint:'Confirm the source columns to avoid incorrectly assigning prices.',fileNotRecognized:'Input could not be validated. Check the file, column mapping, timestamp or OHLC values.',errorMapping:'Column mapping is required.',errorDate:'Ambiguous date order. Select DMY or MDY.',errorOHLC:'OHLC values are inconsistent. Check the affected source row.',errorTimes:'Timestamps are duplicated or not in ascending order.',errorLarge:'File exceeds the allowed size or row limit.',errorUnsupported:'Unsupported input format.',errorGeneral:'Unable to process the input. Check source file and format.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'WARM-UP',forming:'FORMING',live_syncing:'SYNCING',returnLive:'Return to live',liveGroup:'Live market data',samplesGroup:'Samples & imports',liveProvider:'Provider',liveSymbol:'Symbol',liveTimeframe:'Timeframe',liveConnect:'Open live',liveCustom:'Live: custom symbol…',live_connecting:'CONNECTING',live_backfilling:'BACKFILLING',live_live:'LIVE',live_reconnecting:'RECONNECTING',live_source_changed:'SOURCE CHANGED',live_gap:'GAP',live_offline:'OFFLINE',live_error:'ERROR',live_stale:'STALE',liveFormingCandle:'forming (not analysed)',liveSourceChanged:'Data source changed: history reloaded as a new series.',liveFailed:'Live data error: {message}',liveStorage:'Stored in {path}',drawCursor:'Cursor (Esc)',drawTrend:'Trend line (Alt+T)',drawRay:'Ray (Alt+R)',drawHLine:'Horizontal line (Alt+H)',drawVLine:'Vertical line (Alt+V)',drawRect:'Rectangle zone (Alt+B)',drawFib:'Fibonacci retracement (Alt+F)',drawMeasure:'Price range measure (Alt+M)',drawText:'Text note',drawMagnet:'Magnet: snap to Open/High/Low/Close',drawColor:'Drawing colour',drawHide:'Hide / show drawings',drawClear:'Remove all drawings',drawClearConfirm:'Remove all drawings on this chart?',drawTextPrompt:'Type a note, Enter to save',drawBars:'bars',feedHide:'Hide notifications',feedShow:'Show notifications',feedNew:'{count} new'
  },
  vi:{
-  data:'DỮ LIỆU',chooseDataset:'Chọn bộ dữ liệu',connecting:'Đang kết nối…',upload:'+ Nạp file',uploadTitle:'Nạp CSV, TSV, TXT, JSON hoặc XLSX',removeTitle:'Xóa bộ dữ liệu đã nhập',chartTitle:'Biểu đồ cấu trúc',loading:'Đang tải dữ liệu…',indicators:'CHỈ BÁO',structure:'Cấu trúc',inside:'Inside bar',candidates:'Ứng viên',timeline:'Thanh thời gian phát lại',replaySpeed:'TỐC ĐỘ',play:'Phát',pause:'Dừng',firstCandle:'Nến đầu tiên',previousCandle:'Nến trước',nextCandle:'Nến tiếp theo',closed:'NẾN ĐÃ ĐÓNG',notifications:'Thông báo',updatedOnClose:'Cập nhật khi nến đóng',candleClose:'MỐC NẾN ĐÃ ĐÓNG',latestEvents:'SỰ KIỆN GẦN ĐÂY',awaiting:'ĐANG CHỜ DỮ LIỆU',noneCategory:'NẾN ĐÃ ĐÓNG',noneCount:'CHƯA CÓ TÍN HIỆU',noSignal:'Chưa có tín hiệu cấu trúc mới',noSignalDetail:'Nến đã đóng. Không phát sinh Swing hoặc thay đổi cấu trúc mới tại thời điểm này.',closeMeta:'NẾN {time} ĐÃ ĐÓNG',eventCount:'{count} sự kiện',atCandle:'{count} TẠI NẾN NÀY',emptyEvents:'Chưa có sự kiện cấu trúc trước đó. Tiến thêm nến để quan sát diễn biến.',jumpTo:'Chuyển đến {time}',replay:'PHÁT LẠI',chartAria:'Biểu đồ nến và cấu trúc thị trường',feedAria:'Thông báo sự kiện phát lại',timeframeAria:'Thanh thời gian phát lại',mappingTitle:'Xác nhận ánh xạ cột',mappingReason:'Không thể tự nhận diện tên cột một cách chắc chắn.',timestamp:'Thời gian',volumeOptional:'Volume (tùy chọn)',dateOrder:'Thứ tự ngày/tháng',dateAuto:'Tự nhận diện',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Xem trước ba hàng đầu · đối chiếu cột trước khi áp dụng',cancel:'Hủy',applyMapping:'Áp dụng ánh xạ',noVolume:'(Không có Volume)',chooseColumn:'-- Chọn cột --',unnamedColumn:'(không tên)',dateAndTime:'Ngày + giờ',dragHint:'Thả file dữ liệu để nạp',loadingDataset:'Đang tải dữ liệu',metaCandles:'{count} nến',metaGap:'{count} khoảng lệch nhịp',metaMain:'Chính',metaInternal:'Phụ',metaPending:'chờ xác nhận',metaUp:'TĂNG',metaDown:'GIẢM',metaUnknown:'CHƯA RÕ',imported:'Đã nạp {name} · {count} nến · {volume} Volume.',volumeYes:'có',volumeNo:'không có',gapsWarning:'Đã nạp {count} nến. Có {gaps} khoảng lệch nhịp; không tạo nến giả.',loadFailed:'Không thể mở dữ liệu: {message}',uploadFailed:'Không thể nạp {name}: {message}',serverUnavailable:'Không kết nối được máy chủ: {message}',invalidServer:'Máy chủ trả về dữ liệu không hợp lệ.',requestFailed:'Yêu cầu thất bại.',invalidCandles:'Nguồn dữ liệu không có nến hợp lệ.',invalidOHLC:'OHLC không hợp lệ sau chuẩn hóa.',importRemoved:'Đã xóa bộ dữ liệu đã nạp.',confirmRemove:'Xóa bộ dữ liệu đã chọn? File gốc trên máy không bị ảnh hưởng.',mappingMissing:'Cần chọn đủ Timestamp, Open, High, Low và Close.',mappingHint:'Hãy xác nhận ánh xạ cột để tránh chọn nhầm giá.',fileNotRecognized:'Không thể kiểm tra dữ liệu. Hãy kiểm tra file, ánh xạ cột, timestamp hoặc OHLC.',errorMapping:'Cần xác nhận ánh xạ cột.',errorDate:'Ngày tháng không rõ thứ tự. Chọn DMY hoặc MDY.',errorOHLC:'Dữ liệu OHLC không nhất quán. Kiểm tra dòng nguồn.',errorTimes:'Timestamp bị trùng hoặc không tăng.',errorLarge:'File vượt giới hạn dung lượng hoặc số nến.',errorUnsupported:'Định dạng chưa hỗ trợ.',errorGeneral:'Không thể xử lý dữ liệu. Kiểm tra nguồn và định dạng.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',liveGroup:'Dữ liệu thị trường trực tiếp',samplesGroup:'Dữ liệu mẫu & file nạp',liveProvider:'Nguồn',liveSymbol:'Mã',liveTimeframe:'Khung',liveConnect:'Mở trực tiếp',liveCustom:'Trực tiếp: mã tự chọn…',live_connecting:'ĐANG KẾT NỐI',live_backfilling:'ĐANG BÙ DỮ LIỆU',live_live:'TRỰC TIẾP',live_reconnecting:'ĐANG KẾT NỐI LẠI',live_source_changed:'ĐỔI NGUỒN',live_gap:'THIẾU NẾN',live_offline:'NGOẠI TUYẾN',live_error:'LỖI',live_stale:'CHẬM',liveFormingCandle:'đang hình thành (không phân tích)',liveSourceChanged:'Đã đổi nguồn dữ liệu: tải lại lịch sử như chuỗi mới.',liveFailed:'Lỗi dữ liệu trực tiếp: {message}',liveStorage:'Lưu tại {path}'
+  data:'DỮ LIỆU',chooseDataset:'Chọn bộ dữ liệu',connecting:'Đang kết nối…',upload:'+ Nạp file',uploadTitle:'Nạp CSV, TSV, TXT, JSON hoặc XLSX',removeTitle:'Xóa bộ dữ liệu đã nhập',chartTitle:'Biểu đồ cấu trúc',loading:'Đang tải dữ liệu…',indicators:'CHỈ BÁO',structure:'Cấu trúc',inside:'Inside bar',candidates:'Ứng viên',timeline:'Thanh thời gian phát lại',replaySpeed:'TỐC ĐỘ',play:'Phát',pause:'Dừng',firstCandle:'Nến đầu tiên',previousCandle:'Nến trước',nextCandle:'Nến tiếp theo',closed:'NẾN ĐÃ ĐÓNG',notifications:'Thông báo',updatedOnClose:'Cập nhật khi nến đóng',candleClose:'MỐC NẾN ĐÃ ĐÓNG',latestEvents:'SỰ KIỆN GẦN ĐÂY',awaiting:'ĐANG CHỜ DỮ LIỆU',noneCategory:'NẾN ĐÃ ĐÓNG',noneCount:'CHƯA CÓ TÍN HIỆU',noSignal:'Chưa có tín hiệu cấu trúc mới',noSignalDetail:'Nến đã đóng. Không phát sinh Swing hoặc thay đổi cấu trúc mới tại thời điểm này.',closeMeta:'NẾN {time} ĐÃ ĐÓNG',eventCount:'{count} sự kiện',atCandle:'{count} TẠI NẾN NÀY',emptyEvents:'Chưa có sự kiện cấu trúc trước đó. Tiến thêm nến để quan sát diễn biến.',jumpTo:'Chuyển đến {time}',replay:'PHÁT LẠI',chartAria:'Biểu đồ nến và cấu trúc thị trường',feedAria:'Thông báo sự kiện phát lại',timeframeAria:'Thanh thời gian phát lại',mappingTitle:'Xác nhận ánh xạ cột',mappingReason:'Không thể tự nhận diện tên cột một cách chắc chắn.',timestamp:'Thời gian',volumeOptional:'Volume (tùy chọn)',dateOrder:'Thứ tự ngày/tháng',dateAuto:'Tự nhận diện',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Xem trước ba hàng đầu · đối chiếu cột trước khi áp dụng',cancel:'Hủy',applyMapping:'Áp dụng ánh xạ',noVolume:'(Không có Volume)',chooseColumn:'-- Chọn cột --',unnamedColumn:'(không tên)',dateAndTime:'Ngày + giờ',dragHint:'Thả file dữ liệu để nạp',loadingDataset:'Đang tải dữ liệu',metaCandles:'{count} nến',metaGap:'{count} khoảng lệch nhịp',metaMain:'Chính',metaInternal:'Phụ',metaPending:'chờ xác nhận',metaUp:'TĂNG',metaDown:'GIẢM',metaUnknown:'CHƯA RÕ',imported:'Đã nạp {name} · {count} nến · {volume} Volume.',volumeYes:'có',volumeNo:'không có',gapsWarning:'Đã nạp {count} nến. Có {gaps} khoảng lệch nhịp; không tạo nến giả.',loadFailed:'Không thể mở dữ liệu: {message}',uploadFailed:'Không thể nạp {name}: {message}',serverUnavailable:'Không kết nối được máy chủ: {message}',invalidServer:'Máy chủ trả về dữ liệu không hợp lệ.',requestFailed:'Yêu cầu thất bại.',invalidCandles:'Nguồn dữ liệu không có nến hợp lệ.',invalidOHLC:'OHLC không hợp lệ sau chuẩn hóa.',importRemoved:'Đã xóa bộ dữ liệu đã nạp.',confirmRemove:'Xóa bộ dữ liệu đã chọn? File gốc trên máy không bị ảnh hưởng.',mappingMissing:'Cần chọn đủ Timestamp, Open, High, Low và Close.',mappingHint:'Hãy xác nhận ánh xạ cột để tránh chọn nhầm giá.',fileNotRecognized:'Không thể kiểm tra dữ liệu. Hãy kiểm tra file, ánh xạ cột, timestamp hoặc OHLC.',errorMapping:'Cần xác nhận ánh xạ cột.',errorDate:'Ngày tháng không rõ thứ tự. Chọn DMY hoặc MDY.',errorOHLC:'Dữ liệu OHLC không nhất quán. Kiểm tra dòng nguồn.',errorTimes:'Timestamp bị trùng hoặc không tăng.',errorLarge:'File vượt giới hạn dung lượng hoặc số nến.',errorUnsupported:'Định dạng chưa hỗ trợ.',errorGeneral:'Không thể xử lý dữ liệu. Kiểm tra nguồn và định dạng.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'CHƯA ĐỦ LỊCH SỬ',forming:'ĐANG TẠO',live_syncing:'ĐANG ĐỒNG BỘ',returnLive:'Về trực tiếp',liveGroup:'Dữ liệu thị trường trực tiếp',samplesGroup:'Dữ liệu mẫu & file nạp',liveProvider:'Nguồn',liveSymbol:'Mã',liveTimeframe:'Khung',liveConnect:'Mở trực tiếp',liveCustom:'Trực tiếp: mã tự chọn…',live_connecting:'ĐANG KẾT NỐI',live_backfilling:'ĐANG BÙ DỮ LIỆU',live_live:'TRỰC TIẾP',live_reconnecting:'ĐANG KẾT NỐI LẠI',live_source_changed:'ĐỔI NGUỒN',live_gap:'THIẾU NẾN',live_offline:'NGOẠI TUYẾN',live_error:'LỖI',live_stale:'CHẬM',liveFormingCandle:'đang hình thành (không phân tích)',liveSourceChanged:'Đã đổi nguồn dữ liệu: tải lại lịch sử như chuỗi mới.',liveFailed:'Lỗi dữ liệu trực tiếp: {message}',liveStorage:'Lưu tại {path}',drawCursor:'Con trỏ (Esc)',drawTrend:'Đường xu hướng (Alt+T)',drawRay:'Tia (Alt+R)',drawHLine:'Đường ngang (Alt+H)',drawVLine:'Đường dọc (Alt+V)',drawRect:'Vùng chữ nhật (Alt+B)',drawFib:'Fibonacci thoái lui (Alt+F)',drawMeasure:'Đo khoảng giá (Alt+M)',drawText:'Ghi chú chữ',drawMagnet:'Nam châm: bắt vào Open/High/Low/Close',drawColor:'Màu nét vẽ',drawHide:'Ẩn / hiện hình vẽ',drawClear:'Xóa tất cả hình vẽ',drawClearConfirm:'Xóa tất cả hình vẽ trên biểu đồ này?',drawTextPrompt:'Nhập ghi chú, Enter để lưu',drawBars:'nến',feedHide:'Ẩn thông báo',feedShow:'Hiện thông báo',feedNew:'{count} mới'
  }
 };
 // Current-state labels live outside the event translator, so a candle without
@@ -540,7 +587,14 @@ function text(key,lang='en',params={}){
 function fmt(num){return Number(num).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});}
 function dir(d){return d==='up'?'UP':d==='down'?'DOWN':'UNKNOWN';}
 function eventLabel(kind,lang='en'){return (KIND[lang]||KIND.en)[kind]||'EVENT';}
+// REV2: FVG strength supports (never replaces) the S+/C/B label.
+// VI text comes from the engine audit; only EN appends the note here.
 function eventText(e,lang='en'){
+ const t=baseEventText(e,lang),f=e.data?.fvg;
+ if(lang==='vi'||!f)return t;
+ return {title:t.title,detail:t.detail+` ${f.strength==='strong'?'Strong':'Weak'} FVG ${f.direction==='up'?'↑':'↓'} (3rd candle closed at ${f.at}) supports the reversal strength.`};
+}
+function baseEventText(e,lang='en'){
  if(lang==='vi')return {title:e.title,detail:e.detail};
  const d=e.data||{}, price=x=>x==null?'pending':fmt(x),up=d.direction==='up',direction=dir(d.direction);
  switch(e.kind){
@@ -596,16 +650,66 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
   // This analysis engine receives normalized CLOSED OHLC bars only.
 
   function analyzePrefix(candles,upto){
+    return analyze(candles,upto,null);
+  }
+
+  // Private cursor owns its mutable arrays. Consumers must take a value copy
+  // for historical snapshots. Corrections start a new cursor and replay.
+  function createCursor(){
+    return cursorOf([],{zones:[],inside:[],swings:[],path:[],accepted:[],events:[],
+      running:[],trend:'unknown',active:null,summary:{insideRejected:0,insideCandles:0,
+        superseded:0,ignored:0,isbRejected:0,ambiguous:0,pending:0}},null);
+  }
+
+  // JSON-safe deep copy: undefined, NaN, +-Infinity and -0 are tagged so a
+  // JSON round trip cannot change them. Decoding returns fresh objects.
+  const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Object.is(v,-0))?{$n:String(v)}:
+    Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
+  const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
+    Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
+
+  function cursorOf(candles,cursor,tail){
+    const view=()=>candles.length?{candles,zones:cursor.zones,insideByIndex:cursor.inside,swings:cursor.swings,
+      path:cursor.path,confirmed:cursor.path,accepted:cursor.accepted,events:cursor.events,trend:cursor.trend,
+      reason:tail.reason,summary:cursor.summary,lastH:tail.lastH,lastL:tail.lastL,end:candles.length-1}:null;
+    return {append(bar){
+      candles.push(bar);
+      const out=analyze(candles,undefined,cursor),r=out.result;
+      tail={reason:r.reason,lastH:r.lastH,lastL:r.lastL};
+      return out;
+    },view,
+    // Checkpoint: pivot objects are shared between swings/path/accepted/running
+    // and mutated later, so the three lists are stored as indexes into swings.
+    snapshot(){
+      const ref=list=>list.map(p=>{const i=cursor.swings.indexOf(p);if(i<0)throw Error('Checkpoint: pivot outside swings.');return i;});
+      return enc({format:'msas-cursor-checkpoint',version:1,candles,zones:cursor.zones,inside:cursor.inside,
+        swings:cursor.swings,events:cursor.events,trend:cursor.trend,active:cursor.active,summary:cursor.summary,
+        path:ref(cursor.path),accepted:ref(cursor.accepted),running:ref(cursor.running),tail});
+    }};
+  }
+
+  function restoreCursor(snap){
+    const d=dec(snap);
+    if(!d||d.format!=='msas-cursor-checkpoint'||d.version!==1)throw Error('Checkpoint cursor: unsupported format/version.');
+    const list=['candles','zones','inside','swings','events','path','accepted','running'];
+    if(!list.every(k=>Array.isArray(d[k]))||d.inside.length!==d.candles.length)throw Error('Checkpoint cursor: corrupted.');
+    const pick=ix=>ix.map(i=>{if(!Number.isInteger(i)||!d.swings[i])throw Error('Checkpoint cursor: corrupted pivot reference.');return d.swings[i];});
+    return cursorOf(d.candles,{zones:d.zones,inside:d.inside,swings:d.swings,path:pick(d.path),accepted:pick(d.accepted),
+      events:d.events,running:pick(d.running),trend:d.trend,active:d.active,summary:d.summary},d.tail);
+  }
+
+  function analyze(candles,upto,cursor){
     if(!Array.isArray(candles) || !candles.length) throw Error('Không có nến.');
     const end=upto===undefined?candles.length-1:Math.max(0,Math.min(upto,candles.length-1));
-    const c=candles.slice(0,end+1),n=c.length;
+    const c=cursor?candles:candles.slice(0,end+1),n=c.length;
     const events=[];
     const emit=(at,kind,title,detail,severity='info',pivotIndex=null,data=null)=>events.push({at,kind,title,detail,severity,pivotIndex,data});
-    const insideByIndex=Array(n).fill(null);
-    const zones=[];
-    let active=null;
-    emit(0,'start','Khởi động mô hình','Nến đầu tiên đã đóng. Chưa đủ bộ 3 nến để xác định swing.','neutral',null,{});
-    for(let j=1;j<n;j++){
+    const insideByIndex=cursor?cursor.inside:Array(n).fill(null);
+    if(cursor)insideByIndex.push(null);
+    const zones=cursor?cursor.zones:[];
+    let active=cursor?.active??null;
+    if(!cursor||end===0)emit(0,'start','Khởi động mô hình','Nến đầu tiên đã đóng. Chưa đủ bộ 3 nến để xác định swing.','neutral',null,{});
+    for(let j=cursor?Math.max(1,end):1;j<n;j++){
       const now=c[j],prev=c[j-1];
       if(active){
         const mother=c[active.mother];
@@ -642,7 +746,11 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
     // center is still inside it, nothing is known and nothing is emitted.
     const swings=[];
     const motherOf=j=>insideByIndex[j]!==null?c[zones[insideByIndex[j]].mother]:c[j];
-    for(let i=1;i<n-1;i++){
+    // On append only the immediately preceding center and, at breakout,
+    // the just-closed zone's mother can become newly knowable.
+    if(cursor)cursor.active=active;
+    const released=cursor&&zones.at(-1)?.brokenAt===end?zones.at(-1).mother:null;
+    for(let i=cursor?(released>0?released:Math.max(1,end-1)):1;i<n-1;i=cursor?Math.max(i+1,end-1):i+1){
       const b=c[i],raw=c[i-1],rawRight=c[i+1];
       const zIndex=insideByIndex[i];
       if(zIndex!==null){
@@ -696,7 +804,8 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
     // Earlier prefixes are never rewritten: `accepted` keeps superseded pivots
     // with their supersededAt so downstream replay can be reproduced causally.
     const eligible=swings.filter(p=>p.status==='eligible').sort((x,y)=>x.confirmedAt-y.confirmedAt||x.index-y.index);
-    const path=[],accepted=[];
+    const path=cursor?cursor.path:[],accepted=cursor?cursor.accepted:[];
+    const firstAdded=accepted.length,removed=[];
     for(const p of eligible){
       const previous=path[path.length-1];
       if(previous&&previous.type===p.type){
@@ -708,7 +817,7 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
             'warning',p.index,{type:p.type,action:'ignore',previousTime:hhmm(c[previous.index].time),newTime:hhmm(c[p.index].time)});
           continue;
         }
-        previous.structStatus='superseded';previous.supersededAt=p.confirmedAt;
+        removed.push(previous.id);previous.structStatus='superseded';previous.supersededAt=p.confirmedAt;
         p.structStatus='confirmed';p.structConfirmedAt=p.confirmedAt;
         path[path.length-1]=p;accepted.push(p);
         emit(p.confirmedAt,'replace','Dời '+p.type+' sang mốc mới',
@@ -725,11 +834,13 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
     const confirmed=path;
     // Classification and trend are replayed in acceptance order over the
     // running path, so a later replacement never rewrites an earlier message.
-    const running=[];let previousTrend='unknown';
-    for(const p of accepted){
+    const running=cursor?cursor.running:[];let previousTrend=cursor?.trend??'unknown';
+    for(let k=firstAdded;k<accepted.length;k++){
+      const p=accepted[k];
       const last=running[running.length-1];
       if(last&&last.type===p.type)running[running.length-1]=p;else running.push(p);
-      const prior=running.slice(0,-1).reverse().find(x=>x.type===p.type);
+      // Alternating path implies the prior same type is two slots back.
+      const prior=running.at(-3);
       p.comp=!prior?p.type:p.type==='SH'?(p.price>prior.price?'HH':p.price<prior.price?'LH':'EQH'):
         (p.price>prior.price?'HL':p.price<prior.price?'LL':'EQL');
       if(prior){
@@ -737,9 +848,9 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
         emit(p.structConfirmedAt,'classification','Nhận diện '+short+' · '+hhmm(c[p.index].time),
           p.type+' '+p.price.toFixed(2)+' so với '+prior.price.toFixed(2)+' tại '+hhmm(c[prior.index].time)+'.',kind,p.index,{type:p.type,classification:short,pivotTime:hhmm(c[p.index].time),price:p.price,previousPrice:prior.price,previousTime:hhmm(c[prior.index].time)});
       }
-      const vH=running.filter(x=>x.type==='SH'),vL=running.filter(x=>x.type==='SL');
-      const curH=vH.at(-1)?.comp,curL=vL.at(-1)?.comp;
-      const next=vH.length>=2&&vL.length>=2 ?
+      const curH=running.at(p.type==='SH'?-1:-2)?.comp;
+      const curL=running.at(p.type==='SL'?-1:-2)?.comp;
+      const next=running.length>=4 ?
           (curH==='HH'&&curL==='HL'?'up':curH==='LH'&&curL==='LL'?'down':'unknown') : 'unknown';
       if(next!==previousTrend){
         emit(p.structConfirmedAt,'trend',next==='up'?'Cấu trúc TĂNG được xác nhận':next==='down'?'Cấu trúc GIẢM được xác nhận':'Trở lại VÙNG XÁM',
@@ -748,11 +859,10 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
         previousTrend=next;
       }
     }
-    const hs=confirmed.filter(p=>p.type==='SH');
-    const ls=confirmed.filter(p=>p.type==='SL');
-    const lastH=hs.at(-1)?.comp||null,lastL=ls.at(-1)?.comp||null;
+    const lastH=path.at(path.at(-1)?.type==='SH'?-1:-2)?.comp||null;
+    const lastL=path.at(path.at(-1)?.type==='SL'?-1:-2)?.comp||null;
     let trend='unknown',reason='Chưa đủ hai Swing High và hai Swing Low đã xác thực luân phiên.';
-    if(hs.length>=2 && ls.length>=2){
+    if(path.length>=4){
       if(lastH==='HH' && lastL==='HL'){
         trend='up'; reason='Hai đỉnh hợp lệ nâng cao (HH) và hai đáy hợp lệ nâng cao (HL).';
       }else if(lastH==='LH' && lastL==='LL'){
@@ -763,6 +873,30 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
     }
     const ORDER=['start','breakout','inside','swing','replace','pair','classification','trend'];
     events.sort((a,b)=>a.at-b.at||ORDER.indexOf(a.kind)-ORDER.indexOf(b.kind));
+    if(cursor){
+      cursor.events.push(...events);
+      for(const pivot of swings){
+        // Preserve center index order even when a mother confirms after
+        // rejected children. Each delayed insertion crosses just its own zone.
+        let pos=cursor.swings.length;
+        while(pos && cursor.swings[pos-1].index>pivot.index)pos--;
+        cursor.swings.splice(pos,0,pivot);
+      }
+      const summary=cursor.summary;
+      summary.raw=cursor.swings.length;
+      summary.confirmed=path.length;
+      summary.insideCandles+=Number(insideByIndex[end]!==null);
+      summary.superseded+=removed.length;
+      for(const p of swings){
+        if(p.status==='inside_rejected')summary.insideRejected++;
+        if(p.status==='isb_rejected')summary.isbRejected++;
+        if(p.structStatus==='ignored')summary.ignored++;
+      }
+      cursor.trend=trend;
+      return {result:{candles:c,zones,insideByIndex,swings:cursor.swings,path,confirmed,accepted,
+          events:cursor.events,trend,reason,summary,lastH,lastL,end},
+        added:accepted.slice(firstAdded),removed,events};
+    }
     const summary={raw:swings.length,insideRejected:swings.filter(s=>s.status==='inside_rejected').length,
       ambiguous:swings.filter(s=>s.status==='ambiguous').length,
       superseded:swings.filter(s=>s.structStatus==='superseded').length,ignored:swings.filter(s=>s.structStatus==='ignored').length,isbRejected:swings.filter(s=>s.status==='isb_rejected').length,
@@ -771,7 +905,7 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
     return {candles:c,zones,insideByIndex,swings,path,confirmed,accepted,events,trend,reason,summary,lastH,lastL,end};
   }
 
-  return {analyzePrefix};
+  return {analyzePrefix,createCursor,restoreCursor};
 });
 
 </script><script data-module="advanced_engine.js">
@@ -795,6 +929,60 @@ const MSS_TOLERANCE=0;
 const level=p=>p?{id:p.id,index:p.index,type:p.type,price:p.price,confirmedAt:p.structConfirmedAt??p.confirmedAt??null}:null;
 const latest=(pivots,type)=>{for(let i=pivots.length-1;i>=0;i--)if(pivots[i].type===type)return pivots[i];return null;};
 const earlierOpposite=(pivots,p)=>{for(let i=pivots.length-1;i>=0;i--){const q=pivots[i];if(q.type!==p.type&&q.index<p.index)return q;}return null;};
+// REV2 slides 3-5: FVG between 3 consecutive CLOSED candles. Up: low(c3)>high(c1);
+// down: high(c3)<low(c1). Strong iff c2,c3 both move with the gap, c2 body > c3
+// body, and c3 has a wide body / short wicks. The PPT gives no numeric cut-off for
+// "wide body": FVG_MIN_BODY_RATIO is a PROVISIONAL policy (body/range of c3).
+const FVG_MIN_BODY_RATIO=0.6;
+const body=c=>Math.abs(c.close-c.open);
+// Gateway close_ms is the exclusive interval end. For legacy input with
+// no interval metadata, reject irregular spacing when UTC times are present.
+// Equally spaced missing intervals cannot be detected without the timeframe.
+function contiguous(a,b){
+ if(a.lineage_id!==b.lineage_id || a.series_key!==b.series_key)return false;
+ if(a.close_ms!==undefined || b.close_ms!==undefined)
+  return Number.isSafeInteger(a.close_ms)&&a.close_ms===b.open_ms;
+ return true;
+}
+// Imported files carry only `time`. Two equal steps are not enough: a 30-min
+// step in an M15 file means a missing candle. `minStep` is the smallest step
+// seen so far in this series (causal; a hole before the first regular step
+// cannot be detected from the data alone).
+function consecutive(c1,c2,c3,minStep){
+ if(!contiguous(c1,c2)||!contiguous(c2,c3))return false;
+ if(c1.close_ms!==undefined)return true;
+ const times=[c1,c2,c3].map(c=>c.open_ms??Date.parse(c.time));
+ if(!times.every(Number.isFinite))return true;
+ const step=times[1]-times[0];
+ return step>0&&times[2]-times[1]===step&&!(step>minStep);
+}
+function classifyFVG(c1,c2,c3,at,minStep){
+ if(![c1,c2,c3].every(c=>c&&[c.open,c.high,c.low,c.close].every(Number.isFinite)))return null;
+ if(!consecutive(c1,c2,c3,minStep))return null;
+ const direction=c3.low>c1.high?'up':c3.high<c1.low?'down':null;
+ if(!direction)return null;
+ const withGap=c=>direction==='up'?c.close>c.open:c.close<c.open;
+ const range=c3.high-c3.low, bodyRatio=range>0?body(c3)/range:0;
+ const checks={c2WithGap:withGap(c2),c3WithGap:withGap(c3),c2LongerThanC3:body(c2)>body(c3),
+               c3WideBody:bodyRatio>=FVG_MIN_BODY_RATIO};
+ return {at,direction,strength:Object.values(checks).every(Boolean)?'strong':'weak',
+         top:direction==='up'?c3.low:c1.low,bottom:direction==='up'?c1.high:c3.high,
+         c3BodyRatio:bodyRatio,checks,source:'REV2:S3-S5',policy:{minBodyRatio:FVG_MIN_BODY_RATIO,provisional:true}};
+}
+// Strongest FVG in `direction` whose 3rd candle closed in [at-2, at] (causal).
+function reversalFVG(s,at,direction){
+ // Preserve earliest strong / latest weak tie-breaking. The ledger is ordered.
+ let chosen=null;
+ for(let i=s.fvgs.length-1;i>=0;i--){
+  const f=s.fvgs[i];
+  if(f.at<at-2)break;
+  if(f.direction!==direction||f.at>at)continue;
+  let ok=true;
+  for(let t=at;t>f.at;t--)if(!consecutive(s.closed[t-2],s.closed[t-1],s.closed[t],s.minStep))ok=false;
+  if(ok&&(!chosen||f.strength==='strong'))chosen=f;
+ }
+ return chosen;
+}
 function pairTrend(pivots){
  const hs=pivots.filter(p=>p.type==='SH'),ls=pivots.filter(p=>p.type==='SL');
  if(hs.length<2||ls.length<2)return 'unknown';
@@ -802,7 +990,7 @@ function pairTrend(pivots){
  if(H>0&&L>0)return 'up';if(H<0&&L<0)return 'down';return 'unknown';
 }
 function makeState(){return {
- at:-1,previousClose:null,history:[],events:[],roleChanges:[],closed:[],
+ at:-1,previousClose:null,history:[],events:[],fvgs:[],roleChanges:[],closed:[],
  mss:{tolerance:MSS_TOLERANCE,last:null,lastWeak:null,weakAttempt:null},
  cisd:{reference:null,last:null,emitted:[]},
  external:{trend:'unknown',phase:'uninitialized',majorHigh:null,majorLow:null,breakAt:null,breakLevel:null},
@@ -810,16 +998,28 @@ function makeState(){return {
  segmentStart:-1,majorRoleAt:-1
 };}
 function log(s,at,kind,layer,title,detail,refs=[],source='ADV:S14',severity='info',data=null){
+ if(data&&['major_reversal','mss_weak','cisd'].includes(kind)&&data.direction){
+  const f=data.fvg=reversalFVG(s,at,data.direction);
+  if(f)detail+=` FVG ${f.direction==='up'?'↑':'↓'} ${f.strength==='strong'?'mạnh':'yếu'} (nến thứ 3 đóng tại ${f.at}) bổ trợ độ mạnh đảo chiều.`;
+ }
  const ev={id:`${kind}:${at}:${s.events.length}`,at,kind,layer,title,detail,severity,source,refs,data};
  s.events.push(ev);return ev;
 }
 function changeRole(s,at,p,from,to,reason){if(!p)return; s.roleChanges.push({at,pivot_id:p.id,pivot_index:p.index,from,to,reason});}
-function clearInternal(s){s.internal={trend:'unknown',phase:'collecting',internalHigh:null,internalLow:null,protectedHigh:null,protectedLow:null,pendingDirection:null,pendingBreakAt:null,confirmed:false};}
+function clearInternal(s,at){
+ // End active Internal roles when the parent range is retired (ADV 8–11).
+ changeRole(s,at,s.internal.internalHigh,'internal_sh','historical_swing','internal_reset');
+ changeRole(s,at,s.internal.internalLow,'internal_sl','historical_swing','internal_reset');
+ s.internal={trend:'unknown',phase:'collecting',internalHigh:null,internalLow:null,protectedHigh:null,protectedLow:null,pendingDirection:null,pendingBreakAt:null,confirmed:false};}
 function validInternalPivots(s){
  const ext=s.external;
  if(!ext.majorHigh||!ext.majorLow)return [];
  const lo=ext.majorLow.price,hi=ext.majorHigh.price;
- return s.history.filter(p=>p.index>s.segmentStart && p.price>=lo && p.price<=hi);
+ // Production accepted pivots are ordered by center. The lower bound
+ // avoids rescanning every previous Major segment on each closed candle.
+ let start=s.history.length;
+ while(start&&s.history[start-1].index>s.segmentStart)start--;
+ return s.history.slice(start).filter(p=>p.price>=lo && p.price<=hi);
 }
 function protectedLevel(pivots,direction){
  // A local downtrend reverses against the HIGH preceding the latest genuine LL.
@@ -879,11 +1079,11 @@ function setMajor(s,at,trend,high,low,reason){
  if(e.majorHigh&&e.majorHigh.id!==high?.id)changeRole(s,at,e.majorHigh,'major_high','historical_major','major_rolled');
  if(e.majorLow&&e.majorLow.id!==low?.id)changeRole(s,at,e.majorLow,'major_low','historical_major','major_rolled');
  e.trend=trend;e.phase='confirmed';e.majorHigh=level(high);e.majorLow=level(low);e.breakAt=null;e.breakLevel=null;
+ clearInternal(s,at);
  if(high&&high.id!==oldHighId)changeRole(s,at,high,'confirmed_swing','major_high',reason);
  if(low&&low.id!==oldLowId)changeRole(s,at,low,'confirmed_swing','major_low',reason);
  s.segmentStart=trend==='up'?high.index:low.index;
  s.majorRoleAt=at;
- clearInternal(s);
 }
 function initialize(s,at){
  if(s.external.phase!=='uninitialized')return;
@@ -913,7 +1113,7 @@ function rollMajorOnSwing(s,at,p){
  const edge=up?(e.majorHigh?e.majorHigh.price:e.breakLevel):(e.majorLow?e.majorLow.price:e.breakLevel);
  if(edge===null||edge===undefined)return false;
  if(!(up?p.price>edge+MSS_TOLERANCE:p.price<edge-MSS_TOLERANCE))return false;
- const opposite=s.history.filter(q=>q.type!==p.type&&q.index<p.index).at(-1);
+ const opposite=earlierOpposite(s.history,p);
  const keep=up?e.majorLow:e.majorHigh;
  if(!opposite&&!keep)return false;
  const high=up?p:(opposite||keep),low=up?(opposite||keep):p;
@@ -935,7 +1135,7 @@ function rollMajorOnSwing(s,at,p){
 function lastOldDirectionCluster(s,at,trend){
  const oldBearish=trend==='down';
  const oppositeType=oldBearish?'SH':'SL';
- const opposite=s.history.filter(p=>p.type===oppositeType).at(-1);
+ const opposite=latest(s.history,oppositeType);
  const waveStart=Math.max(0,s.segmentStart,opposite?.index??0);
  const oldDirection=c=>c && Number.isFinite(c.open)&&
     (oldBearish?c.close<c.open:c.close>c.open);
@@ -1004,7 +1204,7 @@ function strictReversal(s,at,close){
   changeRole(s,at,l,'major_low','broken_major_low','external_reversal');
   external.trend='down';external.phase='awaiting_major_low';external.majorLow=null;
   external.breakAt=at;external.breakLevel=oldLow.price;
-  s.segmentStart=at;clearInternal(s);
+  s.segmentStart=at;clearInternal(s,at);
   log(s,at,'major_reversal','external','Cấu trúc chính đảo chiều TĂNG → GIẢM',
       `Giá đóng ${close} thấp hơn Major Low ${oldLow.price}; giữ Major High ${h?.price??'chưa có'}, Major Low mới chờ xác nhận.`,
       [h?.id,oldLow.id].filter(Boolean),'ADV:S3,S7,S13-14;REV:S3,S8','error',
@@ -1017,7 +1217,7 @@ function strictReversal(s,at,close){
   changeRole(s,at,h,'major_high','broken_major_high','external_reversal');
   external.trend='up';external.phase='awaiting_major_high';external.majorHigh=null;
   external.breakAt=at;external.breakLevel=oldHigh.price;
-  s.segmentStart=at;clearInternal(s);
+  s.segmentStart=at;clearInternal(s,at);
   log(s,at,'major_reversal','external','Cấu trúc chính đảo chiều GIẢM → TĂNG',
       `Giá đóng ${close} cao hơn Major High ${oldHigh.price}; giữ Major Low ${l?.price??'chưa có'}, Major High mới chờ xác nhận.`,
       [oldHigh.id,l?.id].filter(Boolean),'ADV:S3,S7,S14;REV:S3,S8','success',
@@ -1031,6 +1231,8 @@ function cross(prev,now,threshold,direction){
  if(threshold===null||threshold===undefined)return false;
  return direction==='up'?(now>threshold&&(prev===null||prev<=threshold)):(now<threshold&&(prev===null||prev>=threshold));
 }
+// Derived indexes are not serialized. Rebuild on first use of restored state.
+const pivotIds=new WeakMap();
 function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  // Numeric close-only synthetic fixtures are supported for structural tests.
  // They cannot generate candle-shape (C) or Open/Close (B) labels.
@@ -1042,17 +1244,27 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
             low:Number.isFinite(raw.low)?raw.low:null,close};
  if(at!==s.at+1)throw Error('Phải xử lý từng nến đã đóng theo thứ tự, không bỏ qua hoặc quay ngược.');
  // Validate every input BEFORE any state mutation (state stays reusable on error).
+ for(const field of ['open_ms','close_ms','lineage_id','series_key','time']){
+  if(raw[field]!==undefined)bar[field]=raw[field];
+ }
  const superseded=new Set(supersededIds);
- for(const id of superseded)if(!s.history.some(x=>x.id===id))throw Error(`Swing ${id} bị thay thế nhưng chưa từng được chấp nhận.`);
+ let ids=pivotIds.get(s);
+ if(!ids){ids=new Set(s.history.map(p=>p.id));pivotIds.set(s,ids);}
+ for(const id of superseded)if(!ids.has(id))throw Error(`Swing ${id} bị thay thế nhưng chưa từng được chấp nhận.`);
  const seen=new Set();
  for(const p of newlyConfirmed){
   if(p.structConfirmedAt!==at)throw Error(`Swing ${p.id} được cung cấp sai thời điểm xác nhận.`);
   if(p.index>=at)throw Error('Swing chỉ hợp lệ khi nến phía sau đã đóng.');
   if(!['SH','SL'].includes(p.type)||!Number.isFinite(p.price))throw Error('Swing không hợp lệ.');
-  if(seen.has(p.id)||(s.history.some(x=>x.id===p.id)&&!superseded.has(p.id)))throw Error('Pivot ID đã tồn tại.');
+  if(seen.has(p.id)||(ids.has(p.id)&&!superseded.has(p.id)))throw Error('Pivot ID đã tồn tại.');
   seen.add(p.id);
  }
  s.closed.push(bar);
+ if(at>=1){
+  const step=Date.parse(bar.time)-Date.parse(s.closed[at-1].time);
+  if(step>0&&!(step>=s.minStep))s.minStep=step;
+ }
+ if(at>=2){const f=classifyFVG(s.closed[at-2],s.closed[at-1],bar,at,s.minStep);if(f)s.fvgs.push(f);}
  const prev=s.previousClose,external=s.external,internal=s.internal;
  const majorBefore={trend:external.trend,majorHigh:external.majorHigh,majorLow:external.majorLow};
  // Price breaches are evaluated against levels known BEFORE the current candle closed.
@@ -1062,12 +1274,12 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
   }else if(external.phase==='confirmed'&&h&&l){
    if(external.trend==='up'&&cross(prev,close,h.price,'up')){
     external.phase='awaiting_major_high';external.breakAt=at;external.breakLevel=h.price;
-    clearInternal(s);
+    clearInternal(s,at);
     log(s,at,'major_continuation','external','Cấu trúc chính tiếp diễn TĂNG',
         `Close ${close} > Major High ${h.price}. Chờ Swing High mới hợp lệ để cập nhật cặp Major.`,[h.id],'ADV:S7,S11,S14','success',{direction:'up',close,brokenLevel:h.price});
    }else if(external.trend==='down'&&cross(prev,close,l.price,'down')){
     external.phase='awaiting_major_low';external.breakAt=at;external.breakLevel=l.price;
-    clearInternal(s);
+    clearInternal(s,at);
     log(s,at,'major_continuation','external','Cấu trúc chính tiếp diễn GIẢM',
         `Close ${close} < Major Low ${l.price}. Chờ Swing Low mới hợp lệ để cập nhật cặp Major.`,[l.id],'ADV:S7,S14','success',{direction:'down',close,brokenLevel:l.price});
    }else if(internal.confirmed && internal.internalHigh && internal.internalLow){
@@ -1090,7 +1302,7 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  // A confirmed S+ takes priority over weak C / early B on this same candle.
  // C and B never switch external.trend and never create Major pivots.
  if(majorBefore.trend!=='unknown'&&external.trend!==majorBefore.trend){
-  const ev=s.events.find(e=>e.at===at&&e.kind==='major_reversal');
+  const ev=s.events.at(-1);
   s.mss.last={at,label:'S+',direction:external.trend,eventId:ev?.id??null,
               brokenLevel:ev?.data?.brokenLevel??null};
   s.mss.weakAttempt=null;s.cisd.reference=null;
@@ -1099,12 +1311,16 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  }
  // Same-leg replacements known at THIS candle (engine.js alternation): the
  // superseded pivot leaves the ledger now, never retroactively.
- for(const id of superseded)s.history.splice(s.history.findIndex(x=>x.id===id),1);
+ for(const id of superseded){
+  ids.delete(id);
+  if(s.history.at(-1).id===id)s.history.pop();
+  else s.history.splice(s.history.findIndex(x=>x.id===id),1);
+ }
  // Only pivots which are structurally confirmed by THIS closed candle may enter the ledger.
  const added=[];
  for(const p of newlyConfirmed){
   const q={id:p.id,index:p.index,type:p.type,price:p.price,structConfirmedAt:at};
-  s.history.push(q);added.push(q);
+  ids.add(q.id);s.history.push(q);added.push(q);
  }
  // Init when the local accepted swing history is sufficient.
  initialize(s,at);
@@ -1149,14 +1365,17 @@ function analysisFromAccepted(candles,accepted,upto){
  }
  const state=makeState();
  for(let t=0;t<=end;t++)advance(state,t,candles[t],grouped.get(t)||[],removed.get(t)||[]);
- return {end,external:state.external,internal:state.internal,
+ return snapshot(state);
+}
+function snapshot(state){
+ return {end:state.at,external:state.external,internal:state.internal,
          mss:{tolerance:MSS_TOLERANCE,last:state.mss.last,lastWeak:state.mss.lastWeak},
          cisd:{reference:state.cisd.reference,last:state.cisd.last},
-         events:state.events,roleChanges:state.roleChanges,
+         events:state.events,roleChanges:state.roleChanges,fvgs:state.fvgs,
          acceptedCount:state.history.length,policy:{source:'ADV PPT S3-S14',majorSelection:'confirmed swing outside Major -> new edge + preceding opposite swing (user rule 2026-11-21)',
             initialMajor:'latest confirmed trend pair',closeBreak:'strict',tolerance:0,
             mssSource:'REV S3-S4,S8',cisdSource:'REV S5-S8',
-            cisdWaveBoundary:'latest eligible opposite pivot (provisional)',noLookahead:true},
+            cisdWaveBoundary:'latest eligible opposite pivot (provisional)',fvgSource:'REV2 S3-S5',fvgWindow:'3rd candle within [event-2, event] (provisional)',noLookahead:true},
          _state:state};
 }
 function analyzeAdvancedPrefix(candles,upto,base){
@@ -1177,7 +1396,54 @@ function analyzeAdvancedPrefix(candles,upto,base){
  }
  return analysisFromAccepted(candles,base.accepted,end);
 }
-return {makeState,advance,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
+// Append-only LIVE head. The result is a borrowed view, not a historical
+// snapshot. Rebuild the stream from durable source on correction or reset.
+const ENGINE_VERSION='v6.0',CHECKPOINT_FORMAT='msas-stream-checkpoint';
+const engineApi=()=>typeof require==='function'?require('./engine.js'):globalThis.MarketStructureEngine;
+// Deterministic pure-JS FNV-1a (two independent 32-bit halves) over the closed
+// candles in order; identical in browsers, Node and QuickJS.
+function prefixHash(candles){
+ let a=0x811c9dc5,b=0xcbf29ce4;
+ for(const c of candles){
+  const t=[c.time,c.open,c.high,c.low,c.close,c.volume,c.revision,c.lineage_id].map(v=>v===undefined||v===null?'':String(v)).join('|')+'\n';
+  for(let i=0;i<t.length;i++){const k=t.charCodeAt(i);a=Math.imul(a^k,0x01000193);b=Math.imul(b^k,0x9e3779b1);}
+ }
+ return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
+}
+// JSON-safe deep copy (see engine.js): undefined/NaN/Infinity/-0 are tagged.
+const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Object.is(v,-0))?{$n:String(v)}:
+ Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
+const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
+ Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
+function createStream(){return streamOf(engineApi().createCursor(),makeState(),[],null);}
+function streamOf(basic,state,events,head){
+ return {current:()=>head,append(candle){
+  if(!candle||!['open','high','low','close'].every(k=>Number.isFinite(candle[k])))throw Error('Invalid closed OHLC');
+  const step=basic.append(candle),offset=state.events.length;
+  advance(state,step.result.end,candle,step.added,step.removed);
+  events.push(...step.events,...state.events.slice(offset));
+  head={...step.result,advanced:snapshot(state),events};
+  return head;
+ },
+ snapshot(){
+  const view=basic.view(),candles=view?view.candles:[];
+  return {format:CHECKPOINT_FORMAT,version:1,engineVersion:ENGINE_VERSION,count:candles.length,
+   prefixHash:prefixHash(candles),basic:basic.snapshot(),advanced:enc(state),events:enc(events)};
+ }};
+}
+function restoreStream(snap,candles){
+ if(!snap||snap.format!==CHECKPOINT_FORMAT)throw Error('Checkpoint: wrong format.');
+ if(snap.version!==1)throw Error('Checkpoint: unsupported version '+snap.version+'.');
+ if(snap.engineVersion!==ENGINE_VERSION)throw Error('Checkpoint: engine version '+snap.engineVersion+' != '+ENGINE_VERSION+'.');
+ if(!Array.isArray(candles)||candles.length!==snap.count)throw Error('Checkpoint: candle count '+(candles&&candles.length)+' != '+snap.count+'.');
+ if(prefixHash(candles)!==snap.prefixHash)throw Error('Checkpoint: candle prefix hash mismatch.');
+ const basic=engineApi().restoreCursor(snap.basic),view=basic.view();
+ if((view?view.candles.length:0)!==snap.count||prefixHash(view?view.candles:[])!==snap.prefixHash)throw Error('Checkpoint: corrupted cursor candles.');
+ const state=dec(snap.advanced),events=dec(snap.events);
+ if(!state||!Array.isArray(events)||state.at!==snap.count-1||!Array.isArray(state.closed)||state.closed.length!==snap.count)throw Error('Checkpoint: corrupted advanced state.');
+ return streamOf(basic,state,events,view?{...view,advanced:snapshot(state),events}:null);
+}
+return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
 });
 
 
@@ -1186,7 +1452,7 @@ return {makeState,advance,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,l
  *
  * Snapshot (/api/live/history, carries last_event_id) -> studio.load(); then an
  * EventSource opened FROM THAT CURSOR (?after=last_event_id), so no event is lost
- * between snapshot and stream; browser reconnects resume via Last-Event-ID.
+ * between snapshot and stream. Reconnect obtains a fresh durable snapshot.
  *   candle.closed     -> studio.appendClosed(candle)   (exact next index only)
  *   candle.partial    -> studio.setPartial(candle|null) (chart ghost, never analysed)
  *   candle.corrected  -> studio.correct(candle)        (recompute from that index)
@@ -1205,6 +1471,16 @@ const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
 const t=(k,p={})=>I.text(k,lang(),p);
 let cfg=null,es=null,key=null,lineage=null,boot=null,status='offline',detail='',storage='',gen=0;
 const opened=new Set();
+let quiet=false;   // programmatic bar sync: refresh the bar without opening another series
+let replay=false,blocked=false,warmup=false;
+function view(history){
+ replay=history;setStatus(status,detail);
+}
+function blockGap(value){
+ blocked=value;
+ document.body.classList.toggle('live-gap',blocked);
+ $('exportAudit').disabled=blocked;
+}
 
 async function getJSON(path,options){
  const r=await fetch(path,options);let body;try{body=await r.json();}catch(_){throw Error('Invalid server response');}
@@ -1225,17 +1501,34 @@ function configuredKeys(){
  return [...new Set(keys)];
 }
 function decorate(select){
- select.querySelector('optgroup[data-live]')?.remove();
+ select.querySelectorAll('optgroup[data-live]').forEach(g=>g.remove());
  if(!cfg?.enabled)return;
- const group=document.createElement('optgroup');group.dataset.live='1';group.label=t('liveGroup');
- for(const k of configuredKeys()){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
- select.insertBefore(group,select.firstChild);
+ // One group per venue, in the configured provider order, so each exchange's live series are separate.
+ const byVenue=new Map((cfg.providers||[]).map(p=>[p.id,[]]));
+ for(const k of configuredKeys()){const p=k.split(':')[0];if(!byVenue.has(p))byVenue.set(p,[]);byVenue.get(p).push(k);}
+ const first=select.firstChild;
+ for(const [p,keys] of byVenue){
+  if(!keys.length)continue;
+  const group=document.createElement('optgroup');group.dataset.live=p;
+  group.label=t('liveGroup')+' · '+((cfg.providers||[]).find(x=>x.id===p)?.name||p);
+  for(const k of keys){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
+  select.insertBefore(group,first);
+ }
 }
 function setStatus(s,d=''){
  status=s||status;detail=d||'';
  const pill=$('liveStatus');if(!pill)return;
- pill.hidden=!key;pill.dataset.status=status;
- pill.textContent=t('live_'+status)||status.toUpperCase();
+ const back=$('returnLive');
+ if(back)back.hidden=!key||!replay||blocked;
+ const display=blocked?'gap':replay&&status==='live'?'replay':status;
+ pill.hidden=!key;pill.dataset.status=display;
+ pill.textContent=(display==='replay'?t('replay'):t('live_'+display))+
+   (warmup?' · '+t('warmup'):'');
+ if(key&&S()?.isLive()){
+  const provider=(lineage||key).split(/[|:]/)[0];
+  $('modeBadge').textContent=(provider==='simulated'?'SIMULATED FEED':provider)+' · '+(replay?t('replay'):pill.textContent);
+  $('modeBadge').title=lineage||key;
+ }
  pill.title=[detail,storage?t('liveStorage',{path:storage}):''].filter(Boolean).join('\n');
 }
 function stopStream(){if(es){es.close();es=null;}}
@@ -1252,52 +1545,102 @@ async function snapshot(k,g){
  throw Error('Timed out waiting for live history');
 }
 async function sync(k,g){
- stopStream();
+ stopStream();setStatus('syncing');
  const p=await snapshot(k,g);
  if(!p||g!==gen)return;                         // superseded by a newer open/resync
  lineage=p.live.lineage_id;boot=p.live.boot;storage=p.live.storage||'';
- S().load(p);
+ warmup=!!p.live.warmup;
+ blockGap(!!(p.live.gaps||p.meta.gaps));
+ if(!blocked)S().load(p);
  setStatus(p.live.status,p.live.detail);
  connect(k,g,p.live.last_event_id);
 }
 function resync(){
  if(!key)return;
  const g=++gen,k=key;
- sync(k,g).catch(err=>{if(g===gen)setStatus('error',err.message);});
+ sync(k,g).catch(err=>{
+  if(g!==gen)return;
+  if(err.payload?.code==='NO_SUBSCRIPTION'){
+   setStatus('reconnecting');
+   setTimeout(()=>{if(g===gen)open(k).catch(()=>{});},5000);
+   return;
+  }
+  setStatus('stale',err.message);
+  setTimeout(()=>{if(g===gen)resync();},5000);
+ });
 }
 function connect(k,g,after){
  const src=new EventSource('/api/live/events?subscription_id='+encodeURIComponent(k)+'&after='+encodeURIComponent(after));
  es=src;
  // Events of another server process (restart) or lineage never touch this snapshot.
- const on=(type,fn)=>src.addEventListener(type,e=>{if(g!==gen||es!==src)return;let ev;try{ev=JSON.parse(e.data);}catch(_){return;}
-  if(ev.boot&&ev.boot!==boot)return resync();fn(ev);});
- src.onerror=()=>{if(g===gen&&es===src)setStatus('reconnecting');};  // EventSource retries with Last-Event-ID
+ let cursor=after;
+ const on=(type,fn)=>src.addEventListener(type,e=>{
+  if(g!==gen||es!==src)return;
+  const ingest=performance.now();
+  try{
+   const ev=JSON.parse(e.data);
+   if((ev.boot&&ev.boot!==boot)||(ev.subscription_id&&ev.subscription_id!==k))return resync();
+   if(ev.id!=null){
+    if(ev.id<=cursor)return;
+    if(ev.id!==cursor+1)return resync();
+    cursor=ev.id;
+   }
+   if(type==='source.changed'||type==='history.reset'||type==='resync')return fn(ev);
+   if(ev.lineage_id&&ev.lineage_id!==lineage)return resync();
+   if(ev.gaps||type==='gap.detected'){
+    blockGap(true);setStatus('gap');return;
+   }
+   if(blocked){if(ev.gaps===0)resync();return;}
+   fn(ev);
+   if(g===gen&&['candle.closed','candle.corrected'].includes(type))S().record?.(ev,ingest);
+  }catch(_){resync();}
+ });
+ // A new snapshot also handles process restarts with an empty event ring.
+ src.onerror=()=>{
+  if(g!==gen||es!==src)return;
+  stopStream();setStatus('reconnecting');
+  setTimeout(()=>{if(g===gen)resync();},3000);
+ };
  on('feed.status',ev=>setStatus(ev.status,ev.detail));
  on('candle.partial',ev=>{if(ev.lineage_id===lineage)S().setPartial(ev.candle||null);});
  on('candle.closed',ev=>{
-  if(ev.lineage_id!==lineage)return resync();
+  if(ev.lineage_id!==lineage||ev.closed!==true)return resync();
   if(S().appendClosed(ev.candle)==='resync')resync();
  });
- on('candle.corrected',ev=>{if(ev.lineage_id!==lineage||S().correct(ev.candle)==='resync')resync();});
- on('gap.detected',ev=>setStatus('gap',ev.missing_from_utc?('missing from '+ev.missing_from_utc):''));
+ on('candle.corrected',ev=>{if(ev.closed!==true||ev.lineage_id!==lineage||S().correct(ev.candle)==='resync')resync();});
+ on('gap.detected',()=>{});
  on('history.reset',()=>resync());
  on('resync',()=>resync());
  on('source.changed',ev=>{S().popupNotice(t('liveSourceChanged'),'warning');setStatus('source_changed',ev.reason||'');resync();});
 }
 function close(){
  gen++;stopStream();
- key=null;lineage=null;setStatus('offline');
+ blockGap(false);warmup=false;replay=false;key=null;lineage=null;setStatus('offline');
 }
 async function open(k){
  close();
+ key=k;setStatus('syncing');
  const g=gen;
  const [provider,symbol,timeframe]=String(k).split(':');
+ try{
  const view=await getJSON('/api/live/subscriptions',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({provider,symbol,timeframe})});
  if(g!==gen)return;
  key=view.subscription_id;opened.add(key);storage=view.storage||'';
+ const selected=$('liveProvider');
+ if(selected&&[...selected.options].some(o=>o.value===provider)){
+  selected.value=provider;
+  $('liveSymbol').value=symbol;
+  quiet=true;try{selected.dispatchEvent(new Event('change'));}finally{quiet=false;}
+  $('liveTimeframe').value=timeframe;
+ }
  setStatus(view.status,view.detail);
  await sync(key,g);
+ }catch(err){
+  if(g!==gen)return;
+  setStatus('error',err.message);
+  throw err;
+ }
 }
 function buildBar(){
  const anchor=$('datasetSelect');if(!anchor||$('liveBar'))return;
@@ -1306,12 +1649,23 @@ function buildBar(){
  for(const p of cfg.providers){const o=document.createElement('option');o.value=p.id;o.textContent=p.name;prov.appendChild(o);}
  prov.value=cfg.providers.some(p=>p.id===cfg.default_provider)?cfg.default_provider:cfg.providers[0]?.id;
  const sym=document.createElement('input');sym.id='liveSymbol';sym.value=(cfg.autostart?.[0]?.symbol||'BTCUSDT').toUpperCase();
+ const list=document.createElement('datalist');list.id='liveSymbols';sym.setAttribute('list',list.id);
  sym.maxLength=20;sym.spellcheck=false;sym.setAttribute('aria-label','Symbol');sym.size=9;
  const tf=document.createElement('select');tf.id='liveTimeframe';tf.setAttribute('aria-label','Timeframe');
- const fillTf=()=>{const allowed=new Set(cfg.providers.find(p=>p.id===prov.value)?.timeframes||[]);const keep=tf.value||'M15';tf.replaceChildren();
+ const fillTf=()=>{
+  const symbols=cfg.providers.find(p=>p.id===prov.value)?.symbols;
+  const offer=symbols?.length?symbols:['BTCUSDT','ETHUSDT','SOLUSDT'];
+  list.replaceChildren(...offer.map(s=>Object.assign(document.createElement('option'),{value:s})));
+  if(symbols?.length&&!symbols.includes(sym.value)){
+   const base=sym.value.replace(/(USDT|USDC|USD)$/,'');
+   sym.value=symbols.find(s=>s.replace(/(USDT|USDC|USD)$/,'')===base)||symbols[0];
+  }
+  const allowed=new Set(cfg.providers.find(p=>p.id===prov.value)?.timeframes||[]);const keep=tf.value||'M15';tf.replaceChildren();
   for(const x of cfg.timeframes)if(allowed.has(x.id)){const o=document.createElement('option');o.value=x.id;o.textContent=x.label;tf.appendChild(o);}
   tf.value=[...tf.options].some(o=>o.value===keep)?keep:(tf.options[0]?.value||'');};
- prov.addEventListener('change',fillTf);fillTf();
+ prov.addEventListener('change',()=>{fillTf();if(!quiet)go.click();});fillTf();
+ tf.addEventListener('change',()=>{if(!quiet)go.click();});
+ sym.addEventListener('keydown',e=>{if(e.key==='Enter')go.click();});
  const go=document.createElement('button');go.type='button';go.className='upload-btn';go.id='liveOpen';
  go.addEventListener('click',()=>{
   const symbol=sym.value.trim().toUpperCase();
@@ -1321,12 +1675,15 @@ function buildBar(){
   select.dispatchEvent(new Event('change'));
  });
  const pill=document.createElement('span');pill.id='liveStatus';pill.className='live-status mono';pill.hidden=true;pill.setAttribute('role','status');
- bar.append(prov,sym,tf,go,pill);
+ const back=document.createElement('button');back.type='button';back.id='returnLive';back.className='upload-btn';
+ back.hidden=true;back.addEventListener('click',()=>S().returnLive());
+ bar.append(prov,sym,list,tf,go,pill,back);
  anchor.insertAdjacentElement('afterend',bar);
  relabel();
  $('languageSelect')?.addEventListener('change',relabel);
 }
 function relabel(){
+ $('returnLive').textContent=t('returnLive');
  const go=$('liveOpen');if(go)go.textContent=t('liveConnect');
  const sel=$('datasetSelect');if(sel&&cfg?.enabled){const v=sel.value;decorate(sel);sel.value=v;}
  setStatus(status,detail);
@@ -1340,8 +1697,279 @@ const ready=(async()=>{
   return configuredKeys()[0]||null;
  }catch(_){return null;}
 })();
-window.MSASLive={ready,open,close,decorate,status:()=>({key,lineage,status,detail,generation:gen})};
+window.MSASLive={view,ready,open,close,decorate,status:()=>({key,lineage,status,detail,generation:gen,blocked})};
 })();
+
+</script><script data-module="drawings.js">
+/* MSAS chart drawing tools: presentation only, never an engine input.
+ *
+ * TradingView-style annotations drawn on the replay/live chart: trend line,
+ * ray, horizontal and vertical line, rectangle zone, Fibonacci retracement,
+ * price-range measure and text note. Points are stored in DATA coordinates
+ * (candle time + fractional bar offset, price), so drawings stay attached to
+ * the candles through zoom, pan, auto price-scale, resize and live appends.
+ * Saved per dataset in localStorage. studio.js calls render() at the end of
+ * draw() and gutter() for the toolbar margin; no market-structure logic here.
+ */
+(function(){
+'use strict';
+const I=window.MSASI18N;
+const $=id=>document.getElementById(id);
+const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
+const t=k=>I.text(k,lang());
+const STORE='msas.drawings.v1:';
+const COLORS=['#1f4e8c','#c0392b','#1e8449','#b9770e','#6c3483','#111111'];
+const FIB=[0,.236,.382,.5,.618,.786,1];
+const TWO=new Set(['trend','ray','rect','fib','measure']);
+const TOOLS=[
+ ['cursor','drawCursor','M5 3l14 9-6 1.5L10 20z'],
+ ['trend','drawTrend','M4 19 20 5M4 19h0M20 5h0'],
+ ['ray','drawRay','M4 19 15 8m2-2 3-3'],
+ ['hline','drawHLine','M3 12h18'],
+ ['vline','drawVLine','M12 3v18'],
+ ['rect','drawRect','M4 6h16v12H4z'],
+ ['fib','drawFib','M3 5h18M3 9h18M3 13h18M3 19h18'],
+ ['measure','drawMeasure','M6 4v16M18 4v16M6 12h12m-3-3 3 3-3 3'],
+ ['text','drawText','M5 5h14M12 5v14M9 19h6'],
+];
+let tool='cursor',items=[],key=null,selected=null,draft=null,drag=null,consume=false;
+let color=COLORS[0],magnet=false,hidden=false,undo=[],geo=null,info=null,editor=null,map=null,mapFor=null;
+
+/* ---- coordinates ---------------------------------------------------- */
+function indexOfTime(time){
+ const c=info.candles;
+ if(mapFor!==c||map.size!==c.length){map=new Map(c.map((x,i)=>[x.time,i]));mapFor=c;}
+ return map.get(time);
+}
+function toPx(pt){
+ const i=indexOfTime(pt.t);if(i===undefined)return null;
+ return {x:geo.xAt(i+pt.d),y:geo.yAt(pt.p)};
+}
+function toPt(x,y){
+ const c=info.candles,fi=(x-geo.left)/geo.step+geo.first-.5;
+ const base=Math.max(0,Math.min(c.length-1,Math.round(fi)));
+ let d=fi-base,p=geo.max-(y-geo.top)/geo.innerH*(geo.max-geo.min);
+ if(magnet&&c[base]&&Math.abs(d)<.5){   // snap to the nearest OHLC of the candle under the cursor
+  let best=null;for(const k of ['open','high','low','close']){const dy=Math.abs(geo.yAt(c[base][k])-y);if(dy<16&&(!best||dy<best.dy))best={dy,v:c[base][k]};}
+  if(best){p=best.v;d=0;}
+ }
+ return {t:c[base].time,d,p};
+}
+function local(evt){const r=$('chart').getBoundingClientRect();return {x:evt.clientX-r.left,y:evt.clientY-r.top};}
+const inPlot=pt=>geo&&pt.x>=geo.left&&pt.x<=geo.left+geo.innerW&&pt.y>=geo.top&&pt.y<=geo.bottom;
+
+/* ---- persistence and history ---------------------------------------- */
+function save(){try{localStorage.setItem(STORE+key,JSON.stringify(items));}catch(_){}}
+function load(k){
+ key=k;selected=null;draft=null;undo=[];
+ try{items=JSON.parse(localStorage.getItem(STORE+k)||'[]');if(!Array.isArray(items))items=[];}catch(_){items=[];}
+ items=items.filter(d=>d&&typeof d.type==='string'&&Array.isArray(d.pts)&&d.pts.every(p=>typeof p.t==='string'&&Number.isFinite(p.d)&&Number.isFinite(p.p)));
+ syncToolbar();
+}
+function remember(){undo.push(JSON.stringify(items));if(undo.length>50)undo.shift();}
+function commit(){save();refresh();}
+function refresh(){window.MSASStudio?.redraw?.();syncToolbar();}
+
+/* ---- geometry / hit testing ----------------------------------------- */
+function segDist(p,a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;let u=l?((p.x-a.x)*dx+(p.y-a.y)*dy)/l:0;u=Math.max(0,Math.min(1,u));
+ return Math.hypot(p.x-a.x-u*dx,p.y-a.y-u*dy);
+}
+function rayEnd(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=Math.hypot(dx,dy)||1,far=4*(geo.w+geo.h);return {x:a.x+dx/n*far,y:a.y+dy/n*far};}
+function points(d){const ps=d.pts.map(toPx);return ps.some(p=>!p)?null:ps;}
+function fibY(a,b,lv){return b.y+(a.y-b.y)*lv;}   // TradingView: level 0 at the second point, 1 at the first
+function hit(d,p){
+ const ps=points(d);if(!ps)return false;const [a,b]=ps,tol=6;
+ if(d.type==='trend')return segDist(p,a,b)<tol;
+ if(d.type==='ray')return segDist(p,a,rayEnd(a,b))<tol;
+ if(d.type==='hline')return Math.abs(p.y-a.y)<tol;
+ if(d.type==='vline')return Math.abs(p.x-a.x)<tol;
+ if(d.type==='text')return p.x>=a.x-4&&p.x<=a.x+(d.w||60)+4&&p.y>=a.y-16&&p.y<=a.y+6;
+ const x1=Math.min(a.x,b.x),x2=Math.max(a.x,b.x),y1=Math.min(a.y,b.y),y2=Math.max(a.y,b.y);
+ if(d.type==='fib')return p.x>=x1-tol&&p.x<=x2+tol&&FIB.some(lv=>Math.abs(p.y-fibY(a,b,lv))<tol);
+ return p.x>=x1-tol&&p.x<=x2+tol&&p.y>=y1-tol&&p.y<=y2+tol;   // rect, measure
+}
+function handleAt(d,p){const ps=points(d);if(!ps)return -1;return ps.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<8);}
+
+/* ---- rendering ------------------------------------------------------ */
+const fmt=v=>Math.abs(v)>=1000?v.toLocaleString('en-US',{maximumFractionDigits:2}):v.toLocaleString('en-US',{maximumFractionDigits:6});
+function rgba(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
+function axisPill(ctx,y,label,col){
+ ctx.save();ctx.font='bold 10px ui-monospace,monospace';ctx.fillStyle=col;
+ const x=geo.left+geo.innerW+3,w=Math.max(40,ctx.measureText(label).width+10);
+ ctx.beginPath();ctx.roundRect(x,y-9,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(label,x+5,y+3.5);ctx.restore();
+}
+function paint(ctx,d,isSel){
+ const ps=points(d);if(!ps)return;const [a,b]=ps,col=d.color||COLORS[0];
+ ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=isSel?2.2:1.6;ctx.setLineDash([]);
+ const L=geo.left,R=geo.left+geo.innerW;
+ if(d.type==='trend'||d.type==='ray'){const e=d.type==='ray'?rayEnd(a,b):b;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(e.x,e.y);ctx.stroke();}
+ else if(d.type==='hline'){ctx.beginPath();ctx.moveTo(L,a.y);ctx.lineTo(R,a.y);ctx.stroke();}
+ else if(d.type==='vline'){ctx.beginPath();ctx.moveTo(a.x,geo.top);ctx.lineTo(a.x,geo.bottom);ctx.stroke();}
+ else if(d.type==='rect'){ctx.fillStyle=rgba(col,.14);ctx.fillRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));ctx.strokeRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));}
+ else if(d.type==='fib'){
+  const x1=Math.min(a.x,b.x),x2=Math.max(a.x,b.x),hi=d.pts[0].p,lo=d.pts[1].p;
+  ctx.font='10px ui-monospace,monospace';ctx.textAlign='left';
+  FIB.forEach((lv,n)=>{const y=fibY(a,b,lv);
+   if(n){ctx.fillStyle=rgba(col,n%2?.07:.12);const yp=fibY(a,b,FIB[n-1]);ctx.fillRect(x1,Math.min(y,yp),x2-x1,Math.abs(y-yp));}
+   ctx.strokeStyle=col;ctx.lineWidth=lv===.5||lv===.618?1.6:1;ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+   ctx.fillStyle=col;ctx.fillText(`${lv} (${fmt(lo+(hi-lo)*lv)})`,x1+3,y-3);});
+ }
+ else if(d.type==='measure'){
+  const dp=d.pts[1].p-d.pts[0].p,pct=d.pts[0].p?dp/d.pts[0].p*100:0,bars=Math.round((indexOfTime(d.pts[1].t)+d.pts[1].d)-(indexOfTime(d.pts[0].t)+d.pts[0].d));
+  const c=dp>=0?'#1e6fb8':'#b03a3a';ctx.fillStyle=rgba(c,.16);ctx.strokeStyle=c;
+  ctx.fillRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));
+  ctx.beginPath();ctx.moveTo((a.x+b.x)/2,a.y);ctx.lineTo((a.x+b.x)/2,b.y);ctx.stroke();
+  const label=`${dp>=0?'+':''}${fmt(dp)} (${pct>=0?'+':''}${pct.toFixed(2)}%) · ${bars} ${t('drawBars')}`;
+  ctx.font='bold 11px ui-monospace,monospace';const w=ctx.measureText(label).width+12,lx=(a.x+b.x)/2-w/2,ly=dp>=0?Math.min(a.y,b.y)-24:Math.max(a.y,b.y)+6;
+  ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(lx,ly,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(label,lx+6,ly+13);
+ }
+ else if(d.type==='text'){
+  ctx.font='bold 12px system-ui,sans-serif';const w=ctx.measureText(d.text||'').width;d.w=w;
+  ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillRect(a.x-3,a.y-14,w+6,18);ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(d.text||'',a.x,a.y);
+ }
+ if(isSel){ctx.fillStyle='#fff';ctx.strokeStyle=col;ctx.lineWidth=1.5;for(const q of ps){ctx.beginPath();ctx.arc(q.x,q.y,4.5,0,Math.PI*2);ctx.fill();ctx.stroke();}}
+}
+function render(ctx,g,ctxInfo){
+ geo=g;info=ctxInfo;
+ if(ctxInfo.key!==key)load(ctxInfo.key);
+ if(!info.candles.length)return;
+ ctx.save();ctx.beginPath();ctx.rect(g.left,g.top,g.innerW,g.innerH);ctx.clip();
+ const list=hidden?[]:items;
+ for(const d of list)paint(ctx,d,d.id===selected);
+ if(draft)paint(ctx,draft,true);
+ ctx.restore();
+ for(const d of list){   // price labels on the axis for horizontal levels
+  if(d.type!=='hline')continue;const p=toPx(d.pts[0]);if(p&&p.y>=g.top&&p.y<=g.bottom)axisPill(ctx,p.y,fmt(d.pts[0].p),d.color||COLORS[0]);
+ }
+}
+
+/* ---- interaction ---------------------------------------------------- */
+function newDrawing(type,pt){return {id:'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),type,color,pts:TWO.has(type)?[pt,{...pt}]:[pt]};}
+function setTool(next){
+ tool=next;draft=null;closeEditor();if(next!=='cursor')selected=null;
+ document.body.classList.toggle('drawing-active',next!=='cursor');refresh();
+}
+function finish(){
+ remember();items.push(draft);selected=draft.id;draft=null;tool='cursor';
+ document.body.classList.remove('drawing-active');commit();
+}
+function openEditor(pt,existing){
+ closeEditor();const p=toPx(pt);if(!p)return;
+ editor=document.createElement('input');editor.id='drawTextInput';editor.className='draw-text-input';editor.maxLength=80;
+ editor.placeholder=t('drawTextPrompt');editor.value=existing?.text||'';
+ editor.style.left=Math.round(p.x)+'px';editor.style.top=Math.round(p.y-16)+'px';
+ $('chartBox').appendChild(editor);editor.focus();
+ const done=ok=>{
+  const value=editor?.value.trim();closeEditor();
+  if(!ok||!value)return refresh();
+  remember();
+  if(existing)existing.text=value;else{const d=newDrawing('text',pt);d.text=value;items.push(d);selected=d.id;}
+  tool='cursor';document.body.classList.remove('drawing-active');commit();
+ };
+ editor.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')done(true);else if(e.key==='Escape')done(false);});
+ editor.addEventListener('blur',()=>done(true));
+}
+function closeEditor(){const e=editor;editor=null;e?.remove();}
+function onDown(evt){
+ consume=false;
+ if(evt.target.closest?.('.draw-tools,.draw-text-input'))return;
+ if(!geo||evt.button!==0||!info?.candles.length)return;
+ const p=local(evt);
+ if(tool!=='cursor'){
+  consume=true;evt.preventDefault();evt.stopPropagation();
+  if(!inPlot(p))return;
+  const pt=toPt(p.x,p.y);
+  if(tool==='text')return openEditor(pt);
+  if(!TWO.has(tool)){draft=newDrawing(tool,pt);return finish();}
+  if(draft){draft.pts[1]=pt;return finish();}
+  draft=newDrawing(tool,pt);drag={mode:'create',x:p.x,y:p.y};refresh();return;
+ }
+ const sel=items.find(d=>d.id===selected);
+ const h=sel&&!hidden?handleAt(sel,p):-1;
+ const target=h>=0?sel:hidden?null:[...items].reverse().find(d=>hit(d,p));
+ if(!target){if(selected){selected=null;refresh();}return;}   // empty chart: normal pan / click
+ consume=true;evt.preventDefault();evt.stopPropagation();
+ selected=target.id;remember();
+ if(target.type==='text'&&evt.detail>=2)return openEditor(target.pts[0],target);
+ drag={mode:h>=0?'handle':'move',handle:h,start:p,orig:JSON.parse(JSON.stringify(target.pts)),id:target.id,moved:false};refresh();
+}
+function onMove(evt){
+ if(!geo||!info)return;
+ const p=local(evt);
+ if(draft&&TWO.has(draft.type)){draft.pts[1]=toPt(p.x,p.y);if(drag?.mode==='create'&&Math.hypot(p.x-drag.x,p.y-drag.y)>6)drag.moved=true;refresh();return;}
+ if(!drag||drag.mode==='create')return;
+ const d=items.find(x=>x.id===drag.id);if(!d)return;
+ drag.moved=true;evt.stopPropagation();
+ if(drag.mode==='handle'){d.pts[drag.handle]=toPt(p.x,p.y);}
+ else{
+  const dx=(p.x-drag.start.x)/geo.step,dp=-(p.y-drag.start.y)/geo.innerH*(geo.max-geo.min);
+  d.pts=drag.orig.map(q=>{const i=indexOfTime(q.t)+q.d+dx,c=info.candles,base=Math.max(0,Math.min(c.length-1,Math.round(i)));return {t:c[base].time,d:i-base,p:q.p+dp};});
+ }
+ refresh();
+}
+function onUp(){
+ if(drag?.mode==='create'){if(drag.moved&&draft)finish();drag=null;return;}   // click-click also works: draft waits
+ if(drag){if(!drag.moved)undo.pop();else commit();drag=null;}
+}
+function block(evt){if(consume||tool!=='cursor'){evt.stopPropagation();evt.preventDefault?.();if(evt.type==='click')consume=false;}}
+function onKey(evt){
+ if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
+ const k=evt.key;
+ if(k==='Escape'&&(tool!=='cursor'||selected||draft)){setTool('cursor');selected=null;refresh();return;}
+ if((k==='Delete'||k==='Backspace')&&selected){evt.preventDefault();remember();items=items.filter(d=>d.id!==selected);selected=null;commit();return;}
+ if((evt.ctrlKey||evt.metaKey)&&k.toLowerCase()==='z'&&undo.length){evt.preventDefault();items=JSON.parse(undo.pop());selected=null;commit();return;}
+ if(evt.altKey&&!evt.ctrlKey){const m={t:'trend',r:'ray',h:'hline',v:'vline',f:'fib',m:'measure',b:'rect'}[k.toLowerCase()];if(m){evt.preventDefault();setTool(m);}}
+}
+
+/* ---- toolbar -------------------------------------------------------- */
+function icon(path){return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;}
+function buildToolbar(){
+ const box=$('chartBox');if(!box||$('drawTools'))return;
+ const bar=document.createElement('div');bar.id='drawTools';bar.className='draw-tools';bar.setAttribute('role','toolbar');
+ for(const [id,label,path] of TOOLS){
+  const b=document.createElement('button');b.type='button';b.className='draw-btn';b.dataset.tool=id;b.dataset.label=label;b.innerHTML=icon(path);
+  b.addEventListener('click',()=>setTool(tool===id&&id!=='cursor'?'cursor':id));bar.appendChild(b);
+ }
+ bar.appendChild(Object.assign(document.createElement('span'),{className:'draw-sep'}));
+ const extra=(id,label,path,fn)=>{const b=document.createElement('button');b.type='button';b.className='draw-btn';b.id=id;b.dataset.label=label;b.innerHTML=icon(path);b.addEventListener('click',fn);bar.appendChild(b);return b;};
+ extra('drawMagnet','drawMagnet','M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3z',()=>{magnet=!magnet;syncToolbar();});
+ const sw=extra('drawColor','drawColor','M12 3a9 9 0 1 0 0 18c1 0 2-1 2-2s-1-2 0-3h2a5 5 0 0 0 5-5c0-4-4-8-9-8z',()=>{
+  color=COLORS[(COLORS.indexOf(color)+1)%COLORS.length];
+  const d=items.find(x=>x.id===selected);if(d){remember();d.color=color;commit();}else syncToolbar();});
+ sw.classList.add('draw-swatch');
+ extra('drawHide','drawHide','M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',()=>{hidden=!hidden;selected=null;refresh();});
+ extra('drawClear','drawClear','M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',()=>{
+  if(!items.length||!window.confirm(t('drawClearConfirm')))return;remember();items=[];selected=null;commit();});
+ box.appendChild(bar);
+ box.addEventListener('pointerdown',onDown,true);
+ window.addEventListener('pointermove',onMove);
+ window.addEventListener('pointerup',onUp);
+ for(const type of ['mousedown','click','dblclick'])box.addEventListener(type,e=>{if(e.target.closest?.('.draw-tools,.draw-text-input'))return;block(e);},true);
+ document.addEventListener('keydown',onKey);
+ $('languageSelect')?.addEventListener('change',syncToolbar);
+ syncToolbar();
+}
+function syncToolbar(){
+ const bar=$('drawTools');if(!bar)return;
+ for(const b of bar.querySelectorAll('.draw-btn')){const label=t(b.dataset.label);b.title=label;b.setAttribute('aria-label',label);}
+ for(const b of bar.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b.dataset.tool===tool));
+ $('drawMagnet').setAttribute('aria-pressed',String(magnet));
+ $('drawHide').setAttribute('aria-pressed',String(hidden));
+ $('drawColor').style.setProperty('--swatch',color);
+ $('drawClear').disabled=!items.length;
+ bar.dataset.count=String(items.length);
+}
+const gutter=w=>w<480?34:42;
+
+window.MSASDraw={render,gutter,
+ // Narrow read-only surface for tests and diagnostics.
+ state:()=>({tool,selected,count:items.length,hidden,magnet,color,key,items:JSON.parse(JSON.stringify(items))}),
+ setTool,
+ toCanvas:pt=>geo&&info?toPx(pt):null};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',buildToolbar);else buildToolbar();
+})();
+
 
 </script><script data-module="studio.js">
 (function(){
@@ -1400,7 +2028,7 @@ const PAUSE_ICON='<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="1
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,lastFrame=0,request=null;
 let cache=new Map(),hover=null,geo=null,transition=null;
-let layers={structure:true,inside:true,raw:false};
+let layers={structure:true,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true};
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
 let visibleBars=40,viewRight=null,dragStart=null,dragMoved=false;
 let feedSignature='',sourceMetaLine='';
@@ -1427,16 +2055,28 @@ function materialEvents(){
  return analysis?.advanced?.events.filter(ev=>IMPORTANT_KINDS.has(ev.kind))||[];
 }
 function currentEventList(){
- return materialEvents().filter(ev=>ev.at===current)
+ return analysis.advanced.events.filter(ev=>ev.at===current&&(IMPORTANT_KINDS.has(ev.kind)||ev.kind==="cisd"||ev.kind==="mss_weak"))
    .sort((a,b)=>(PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0));
 }
+// Keep the mutable head separate from immutable historical prefix analyses.
+let stream=null,headAnalysis=null;
+const diagnostics=new URLSearchParams(location.search).get('diagnostics')==='1';
+const trace=[];
+function rebuildHead(){
+ stream=null;headAnalysis=null;
+ if(!liveMode)return;
+ stream=ADV.createStream();
+ for(const candle of candles)stream.append(candle);
+ headAnalysis=stream.current();
+}
 function getAnalysis(i){
+ if(headAnalysis&&i===candles.length-1)return headAnalysis;
  if(cache.has(i))return cache.get(i);
  const result=E.analyzePrefix(candles,i);
  const advanced=ADV.analyzeAdvancedPrefix(candles,i,result);
  result.advanced=advanced;
  result.events=[...result.events,...advanced.events].sort((a,b)=>a.at-b.at);
- cache.set(i,result);if(cache.size>140)cache.delete(cache.keys().next().value);
+ cache.set(i,result);if(cache.size>(liveMode?4:140))cache.delete(cache.keys().next().value);
  return result;
 }
 function setError(message){$('errorbox').textContent=message||'';$('errorbox').classList.toggle('show',!!message);}
@@ -1452,7 +2092,7 @@ function stepTo(index,{animate=true,flash=false}={}){
  const changed=index!==current;
  const now=performance.now();
  const oldScale=scaleAt(now);
- const oldConfirmed=new Set(analysis?.confirmed.map(p=>p.id)||[]);
+ const oldConfirmed=animate?new Set(analysis?.confirmed.map(p=>p.id)||[]):null;
  const previous=current;
  current=index;analysis=getAnalysis(current);
  hover=null;$('tooltip').classList.add('hidden');
@@ -1499,6 +2139,10 @@ function updateStructureSnapshot(){
  $('feedInternalLow').textContent=pivotWithTime(n.internalLow);
 }
 function updateTop(){
+ const replay=current<candles.length-1;
+ const provider=datasetDetails.meta?.provider||'';
+ $('modeBadge').textContent=liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):t('live_'+(window.MSASLive?.status().status||'offline'))].join(' · '):'OFFLINE REPLAY';
+ window.MSASLive?.view(liveMode&&replay);
  const c=candles[current],delta=c.close-c.open,pct=c.open?delta/c.open*100:0;
  $('lastClose').textContent=number(c.close);$('lastDelta').textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';$('lastDelta').classList.toggle('negative',pct<0);
  const inspected=hover!==null&&hover<=current?candles[hover]:c;
@@ -1511,15 +2155,22 @@ function updateTop(){
  $('progressCount').textContent=(current+1)+' / '+candles.length;
  $('timeLabel').textContent=time(c.time);$('feedTime').textContent=c.time.slice(0,16);
 }
+const signalKinds={major_reversal:'MSS S+',mss_weak:'MSS C',cisd:'CISD B'};
+function signalVisible(ev){return Object.hasOwn(signalKinds,ev.kind)&&layers[ev.kind];}
+function signalLabel(ev){
+ const fvg=ev.data?.fvg;
+ return signalKinds[ev.kind]+(ev.data?.direction==='up'?' ↑':' ↓')+
+   (fvg?` · FVG${fvg.strength==='strong'?'+':'−'}`:'');
+}
 function updateFeed(animate){
  const atNow=currentEventList(),lead=atNow[0]||null;
  // Important signals are also announced INSIDE the chart, even if the
  // notification history is filtered. Only closed-bar events are eligible.
- const onChart=atNow.filter(ev=>ev.kind==='major_reversal');
+ const onChart=analysis.advanced.events.filter(ev=>ev.at===current&&signalVisible(ev));
  const banner=$('chartSignal');
  if(onChart.length){
   banner.classList.remove('hidden');banner.dataset.kind=onChart[0].kind;
-  banner.textContent=onChart.map(ev=>'MSS S+ · '+eventText(ev).title).join('  /  ');
+  banner.textContent=onChart.map(ev=>signalLabel(ev)).join('  /  ');
  }else{banner.classList.add('hidden');banner.textContent='';banner.dataset.kind='none';}
  const her=$('hero');
  const key=(lead?lead.kind+'|'+lead.title:'none')+'|'+current;
@@ -1535,6 +2186,7 @@ function updateFeed(animate){
  const important=materialEvents();
  const history=important.filter(ev=>ev!==lead).sort((a,b)=>b.at-a.at || (PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)).slice(0,4);
  $('eventCount').textContent=t('eventCount',{count:important.length});
+ feedBadge(important.length);
  const root=$('events');
  if(!history.length){root.innerHTML='<div class="empty">'+escaped(t('emptyEvents'))+'</div>';return;}
  root.innerHTML=history.map(ev=>{
@@ -1553,9 +2205,9 @@ function measure(){
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
  const {ctx,w,h}=measure();if(w<80||h<100)return;
- const left=w<480?17:27,right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  const count=Math.max(1,Math.min(candles.length+(livePartial?1:0),visibleBars));
- const rightIndex=Math.max(count-1,Math.min(current,viewRight===null?current:viewRight));
+ const rightIndex=Math.min(current,viewRight===null?current:viewRight);
  // Following the newest closed candle in live mode: keep one slot for the forming candle.
  const ghost=liveMode&&livePartial&&current===candles.length-1&&rightIndex===current;
  const first=Math.max(0,rightIndex-count+1+(ghost?1:0));
@@ -1563,11 +2215,11 @@ function draw(now=performance.now()){
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt};
+ geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt,min,max};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
  ctx.font='10px ui-monospace, monospace';
- for(let i=first;i<first+count&&i<candles.length;i+=ticks){const x=xAt(i);ctx.fillStyle='#385064';ctx.textAlign='center';ctx.fillText(time(candles[i].time),x,h-27);}
+ for(let i=first;i<first+count&&i<=current;i+=ticks){const x=xAt(i);ctx.fillStyle='#385064';ctx.textAlign='center';ctx.fillText(time(candles[i].time),x,h-27);}
  for(let i=0;i<=5;i++){
   const y=top+(bottom-top)*i/5,value=max-(max-min)*i/5;
   ctx.textAlign='left';ctx.fillStyle='#425669';ctx.fillText(compact(value),left+innerW+9,y+3);
@@ -1688,29 +2340,29 @@ function draw(now=performance.now()){
  // Preserve both C and B if they occur together, instead of dropping one.
  if(analysis.advanced){
   const events=analysis.advanced.events.filter(ev=>
-    ev.kind==='major_reversal' && ev.at<=current &&
+    signalVisible(ev) && ev.at<=current &&
     ev.at>=first && ev.at<first+count);
   const occupied=[];
-  for(const ev of events.slice(-14)){
+  for(const ev of events){
    const candle=candles[ev.at],x=xAt(ev.at);
    const upward=ev.data?.direction==='up',strong=ev.kind==='major_reversal';
-   const label=strong?'MSS S+':ev.kind==='mss_weak'?'MSS C':'CISD B';
    const fill=strong?(upward?'#047760':'#b73c52'):ev.kind==='mss_weak'?'#9a6d2a':'#425ca9';
    const isBelow=upward,anchorY=yAt(isBelow?candle.low:candle.high);
    ctx.save();ctx.font='bold 10px ui-monospace,monospace';
-   const display=label+(strong?(upward?' ↑':' ↓'):'');
+   const display=signalLabel(ev);
    const bw=ctx.measureText(display).width+14;
    const bx=Math.max(left+bw/2,Math.min(left+innerW-bw/2,x));
    let y=Math.max(top+4,Math.min(bottom-26,anchorY+(isBelow?12:-33)));
    // Resolve collisions deterministically without changing the candle anchor.
-   for(let k=0;k<8;k++){
+   const preferred=y;
+   for(let k=1;k<=Math.ceil(innerH/27)*2;k++){
     if(!occupied.some(r=>bx-bw/2<r.x+r.w+3&&bx+bw/2>r.x-3&&y<r.y+r.h+3&&y+22>r.y-3))break;
-    y=Math.max(top+4,Math.min(bottom-26,y+(isBelow?-27:27)));
+    y=Math.max(top+4,Math.min(bottom-26,preferred+(k%2?1:-1)*27*Math.ceil(k/2)));
    }
    occupied.push({x:bx-bw/2,y,w:bw,h:22});
    ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(bx-bw/2,y,bw,22,5);ctx.fill();
    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(display,bx,y+15);
-   ctx.strokeStyle=fill;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y+(isBelow?0:22));
+   ctx.strokeStyle=fill;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(bx,y+(anchorY<y?0:22));
    ctx.lineTo(x,Math.max(top,Math.min(bottom,anchorY)));ctx.stroke();
    ctx.restore();
   }
@@ -1734,7 +2386,7 @@ function draw(now=performance.now()){
   ctx.fillStyle=up?'rgba(255,255,255,.6)':'rgba(102,187,106,.45)';ctx.fillRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));
   ctx.setLineDash([3,3]);ctx.strokeRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));ctx.setLineDash([]);
   ctx.globalAlpha=.85;ctx.fillStyle='#24465e';ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';
-  ctx.fillText('LIVE',gx,Math.max(top+9,yAt(g.high)-6));ctx.restore();
+  ctx.fillText(t('forming'),Math.min(gx,left+innerW-22),Math.max(top+9,yAt(g.high)-6));ctx.restore();
  }
  const last=candles[current],x=xAt(current),valueY=yAt(last.close),positive=last.close>=last.open,col=positive?'#285c85':'#2c7b3f';
  ctx.strokeStyle=col;ctx.lineWidth=.9;ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(x+barWidth/2+3,valueY);ctx.lineTo(left+innerW,valueY);ctx.stroke();ctx.setLineDash([]);
@@ -1755,6 +2407,8 @@ function draw(now=performance.now()){
   ctx.shadowBlur=0;ctx.fillStyle='#286b63';ctx.beginPath();ctx.arc(marker,bottom+3,2.4,0,Math.PI*2);ctx.fill();ctx.restore();
  }
  if(hover!==null&&hover<=current&&hover>=first){const xh=xAt(hover);ctx.setLineDash([3,5]);ctx.strokeStyle='#506b7f';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(xh,top);ctx.lineTo(xh,bottom);ctx.stroke();ctx.setLineDash([]);}
+ // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
+ window.MSASDraw?.render(ctx,geo,{candles,current,key:$('datasetSelect').value||datasetId});
 }
 function tick(now){
  request=null;if(!lastFrame)lastFrame=now;
@@ -1775,9 +2429,9 @@ function loadDataset(payload, initialIndex=0){
  for(const c of data){for(const k of ['open','high','low','close']){if(!Number.isFinite(c[k]))throw Error(t('invalidOHLC'));}}
  stop();candles=data;datasetDetails=payload;datasetId=payload.dataset.id;source=payload.dataset.filename;
  liveMode=!!payload.dataset.live;livePartial=liveMode?(payload.live?.partial||null):null;
- if(liveMode){initialIndex=data.length-1;viewRight=null;}
+ viewRight=null;rebuildHead();
+ if(liveMode){initialIndex=data.length-1;}
  else window.MSASLive?.close();
- $('modeBadge').textContent=liveMode?(payload.meta?.provider==='simulated'?'SIMULATED FEED':'LIVE DATA'):'OFFLINE REPLAY';
  cache=new Map();current=0;analysis=getAnalysis(0);transition=null;lastFrame=0;feedSignature='';hover=null;
  $('scrubber').max=String(candles.length-1);$('firstTime').textContent=time(candles[0].time);$('lastTime').textContent=time(candles.at(-1).time);
  $('canvasTimeframe').textContent=inferFrame()+' / '+t('closed');
@@ -1802,16 +2456,20 @@ async function syncDatasetList(selectId){
  selector.value=chosen;
  return result.datasets;
 }
+let selection=0;
 async function switchDataset(id,initialIndex=0){
+ const ticket=++selection;
  stop();setError('');
  if(String(id).startsWith('live:')&&window.MSASLive){
-  try{await window.MSASLive.open(String(id).slice(5));$('datasetSelect').value=id;}
-  catch(err){setError(t('liveFailed',{message:I.serverError(err,lang)}));$('datasetSelect').value=datasetId;}
+  try{await window.MSASLive.open(String(id).slice(5));if(ticket===selection)$('datasetSelect').value=id;}
+  catch(err){if(ticket!==selection)return;setError(t('liveFailed',{message:I.serverError(err,lang)}));$('datasetSelect').value=datasetId;}
   return;
  }
+ window.MSASLive?.close();
  $('datasetSelect').disabled=true;
  try{
   const payload=await apiJSON('/api/datasets/'+encodeURIComponent(id));
+  if(ticket!==selection)return;
   loadDataset(payload,initialIndex);$('datasetSelect').value=id;
  }catch(err){setError(t('loadFailed',{message:I.serverError(err,lang)}));$('datasetSelect').value=datasetId;}
  finally{$('datasetSelect').disabled=false;}
@@ -1882,8 +2540,8 @@ $('prev').addEventListener('click',()=>{stop();stepTo(current-1);});
 $('next').addEventListener('click',()=>{stop();stepTo(current+1);});
 $('scrubber').addEventListener('input',e=>{stop();stepTo(Number(e.target.value),{animate:true});});
 $('speed').addEventListener('change',e=>{speed=Number(e.target.value)||1;acc=0;lastFrame=0;if(playing)schedule();});
-for(const [id,property] of [['toggleStructure','structure'],['toggleInside','inside'],['toggleRaw','raw']]){
- $(id).addEventListener('click',()=>{layers[property]=!layers[property];$(id).setAttribute('aria-pressed',String(layers[property]));schedule();});
+for(const [id,property] of [['toggleStructure','structure'],['toggleInside','inside'],['toggleRaw','raw'],['toggleS','major_reversal'],['toggleC','mss_weak'],['toggleB','cisd']]){
+ $(id).addEventListener('click',()=>{layers[property]=!layers[property];$(id).setAttribute('aria-pressed',String(layers[property]));updateFeed(false);schedule();});
 }
 $('events').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 $('csvFile').addEventListener('change',evt=>{
@@ -1945,11 +2603,19 @@ $('chart').addEventListener('mousedown',evt=>{
  dragStart={x:evt.clientX,right:viewRight===null?current:viewRight};dragMoved=false;
 });
 window.addEventListener('mouseup',()=>{dragStart=null;});
-$('chart').addEventListener('dblclick',()=>{viewRight=null;schedule();});
+function returnLive(){
+ viewRight=null;
+ if(liveMode){stop();stepTo(candles.length-1,{animate:false});}
+ else schedule();
+}
+$('chart').addEventListener('dblclick',returnLive);
 $('chart').addEventListener('mousemove',evt=>{
  if(dragStart&&geo){
   const shift=Math.round((dragStart.x-evt.clientX)/geo.step);
   if(Math.abs(evt.clientX-dragStart.x)>4)dragMoved=true;
+  if(dragMoved&&liveMode){
+   stop();stepTo(Math.max(0,dragStart.right+shift),{animate:false});return;
+  }
   if(dragMoved){viewRight=Math.max(visibleBars-1,Math.min(current,dragStart.right+shift));schedule();return;}
  }
  if(!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
@@ -1960,6 +2626,26 @@ $('chart').addEventListener('mousemove',evt=>{
 $('chart').addEventListener('mouseleave',()=>{hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
 $('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
+// The chart box changes size without a window resize (panel collapse, layout breakpoints).
+if(window.ResizeObserver)new ResizeObserver(schedule).observe($('chartBox'));
+// Collapsible notification panel: the chart takes the freed width; new events while hidden show as a badge.
+var feedSeen=null;   // var: updateFeed may run before this line during boot
+function feedBadge(count){
+ const collapsed=document.body.classList.contains('feed-collapsed'),badge=$('feedBadge');
+ if(!collapsed||feedSeen===null||count<=feedSeen){if(!collapsed)feedSeen=count;else if(feedSeen===null||count<feedSeen)feedSeen=count;badge.hidden=true;return;}
+ badge.hidden=false;badge.textContent=String(count-feedSeen);badge.title=t('feedNew',{count:count-feedSeen});
+}
+function setFeedCollapsed(collapsed){
+ document.body.classList.toggle('feed-collapsed',collapsed);
+ const b=$('feedToggle'),label=t(collapsed?'feedShow':'feedHide');
+ b.setAttribute('aria-expanded',String(!collapsed));b.title=label;b.setAttribute('aria-label',label);
+ if(!collapsed)$('feedBadge').hidden=true;
+ try{localStorage.setItem('msas.feedCollapsed',collapsed?'1':'0');}catch(_){}
+ schedule();
+}
+$('feedToggle').addEventListener('click',()=>setFeedCollapsed(!document.body.classList.contains('feed-collapsed')));
+$('languageSelect').addEventListener('change',()=>queueMicrotask(()=>setFeedCollapsed(document.body.classList.contains('feed-collapsed'))));
+try{setFeedCollapsed(localStorage.getItem('msas.feedCollapsed')==='1');}catch(_){setFeedCollapsed(false);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
 document.addEventListener('keydown',evt=>{
  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
@@ -1970,32 +2656,56 @@ $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // appendClosed (one CLOSED candle at a time, exact next index). Cached analyses
 // of earlier prefixes are kept untouched: a new candle never changes the past.
 window.MSASStudio={
- load(payload){loadDataset(payload);},
+ returnLive,
+ redraw(){schedule();},
+ load(payload){
+  const oldTime=liveMode&&current<candles.length-1&&(datasetDetails.meta.series_key||datasetDetails.meta.lineage_id)===(payload.meta.series_key||payload.meta.lineage_id)?
+    candles[current].time:null;
+  loadDataset(payload);
+  const index=oldTime?candles.findIndex(c=>c.time===oldTime):-1;
+  if(index>=0)stepTo(index,{animate:false});
+ },
  isLive(){return liveMode;},
  datasetId(){return datasetId;},
  t, lang:()=>lang, setError, popupNotice, serverError:err=>I.serverError(err,lang),
  appendClosed(c){
   if(!liveMode)return 'ignored';
-  if(c.index<candles.length)return 'duplicate';
+  if(!Number.isInteger(c?.index)||c.index<0)return 'resync';
+  if(c.index<candles.length)return ['time','open','high','low','close','volume','revision'].every(k=>candles[c.index][k]===c[k])?'duplicate':'resync';
+  if(!(c.time>candles.at(-1).time))return 'resync';
   if(c.index>candles.length)return 'resync';
   for(const k of ['open','high','low','close'])if(!Number.isFinite(c[k]))return 'resync';
   const follow=current===candles.length-1;
-  candles.push(c);
+  candles.push(c);headAnalysis=stream.append(c);
   if(livePartial&&livePartial.time<=c.time)livePartial=null;
   datasetDetails.meta.rows=candles.length;datasetDetails.meta.last_time=c.time;
   $('scrubber').max=String(candles.length-1);$('lastTime').textContent=time(c.time);
-  if(follow)stepTo(candles.length-1,{animate:true,flash:true});else{updateTop();schedule();}
+  if(follow)stepTo(candles.length-1,{animate:false,flash:true});else{updateTop();schedule();}
   return 'ok';
  },
  correct(c){
-  if(!liveMode||c.index>=candles.length)return 'resync';
+  if(!liveMode||!Number.isInteger(c?.index)||!candles[c.index]||candles[c.index].time!==c.time||
+     !['open','high','low','close'].every(k=>Number.isFinite(c[k])))return 'resync';
+  if(c.revision!=null&&c.revision<=candles[c.index].revision)return 'resync';
   candles[c.index]=c;
   for(const k of [...cache.keys()])if(k>=c.index)cache.delete(k);
-  analysis=getAnalysis(current);updateTop();updateFeed(false);schedule();
+  rebuildHead();transition=null;analysis=getAnalysis(current);updateTop();updateFeed(false);schedule();
   return 'ok';
  },
- setPartial(c){if(!liveMode)return;livePartial=c;schedule();}
+ setPartial(c){
+  if(!liveMode||c&&(!(c.time>candles.at(-1).time)||!['open','high','low','close'].every(k=>Number.isFinite(c[k]))))return;
+  livePartial=c;schedule();
+ }
 };
+if(diagnostics){
+ window.MSASStudio.snapshot=()=>structuredClone({head:candles.length-1,current,analysis,headAnalysis,candles,trace});
+ window.MSASStudio.record=(ev,ingest)=>{
+  const entry={...ev,ingest,analysed:performance.now(),current,head:candles.length-1,
+   external:structuredClone(headAnalysis?.advanced.external)};
+  trace.push(entry);if(trace.length>256)trace.shift();
+  requestAnimationFrame(()=>{entry.frame=performance.now();entry.displayed=current;});
+ };
+}
 refreshStaticLocale();
 (async()=>{
  // Real-time server: open the first configured live series. Otherwise (offline
@@ -2003,7 +2713,7 @@ refreshStaticLocale();
  let liveKey=null;try{liveKey=await window.MSASLive?.ready;}catch(_){liveKey=null;}
  try{
   await syncDatasetList(liveKey?'live:'+liveKey:'btcusd-sample');
-  if(liveKey){await switchDataset('live:'+liveKey);if(liveMode)return;}
+  if(liveKey){await switchDataset('live:'+liveKey);if(liveMode||window.MSASLive.status().blocked||selection>1)return;}
   await switchDataset('btcusd-sample',15);
  }catch(err){setError(t('serverUnavailable',{message:I.serverError(err,lang)}));}
 })();

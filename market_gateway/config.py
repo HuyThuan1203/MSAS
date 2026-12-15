@@ -25,6 +25,7 @@ DEFAULTS = {
     'realtime': {
         'enabled': False,
         'default_provider': 'binance',
+        'additional_providers': [],
         'fallback_providers': ['bybit'],
         'fallback_after_failures': 5,
         'poll_seconds': 2.0,
@@ -89,6 +90,10 @@ def load(path: str | os.PathLike | None = None, overrides: dict | None = None, e
 
 def validate(cfg: dict) -> None:
     rt, st = cfg['realtime'], cfg['storage']
+    from .adapters import EXTRA_PROVIDERS
+    names = rt.get('additional_providers', [])
+    if not isinstance(names, list) or any(not isinstance(n, str) or n not in EXTRA_PROVIDERS for n in names):
+        raise ValueError('Unknown additional provider. Choose from: ' + ', '.join(EXTRA_PROVIDERS))
     rt['enabled'] = parse_bool(rt['enabled'])
     if float(rt['poll_seconds']) < 0.5:
         raise ValueError('realtime.poll_seconds must be >= 0.5 (provider rate limits)')

@@ -1,0 +1,247 @@
+"""Deterministic offline REST fixture -> gateway -> HTTP history/SSE -> real Chromium.
+
+Uses bundled XAU price sequences on a synthetic M1 clock. No live or trading
+claims. Run from repository root with Playwright + Chromium installed.
+"""
+import csv
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+from http.server import ThreadingHTTPServer
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'app'), str(ROOT / 'tests')]
+from test_live_gateway import FakeExchange, M1, T0, manager
+import server
+
+TRACE = """
+window.drawn=[];
+for(const name of ['clearRect','fillText','moveTo','lineTo']){
+ const proto=CanvasRenderingContext2D.prototype,original=proto[name];
+ proto[name]=function(...args){
+  if(this.canvas.id==='chart'){
+    if(name==='clearRect')window.drawn=[];
+    else window.drawn.push([name,...args]);
+  }
+  return original.apply(this,args);
+ }
+}
+"""
+COLD = """rows=>{
+ const i=rows.length-1;
+ const b=MarketStructureEngine.analyzePrefix(rows,i);
+ b.advanced=AdvancedStructureEngine.analyzeAdvancedPrefix(rows,i,b);
+ b.events=[...b.events,...b.advanced.events].sort((a,b)=>a.at-b.at);
+ return JSON.parse(JSON.stringify(b));
+}"""
+DOM = """()=>({
+ levels:['MajorHigh','MajorLow','InternalHigh','InternalLow'].map(
+    k=>document.getElementById('feed'+k).textContent.split(' · ')[0]),
+ signal:document.querySelector('#chartSignal').textContent,
+ status:document.querySelector('#liveStatus').textContent,drawn
+})"""
+SIGNALS = dict(major_reversal='MSS S+', mss_weak='MSS C', cisd='CISD B')
+
+
+def compare(actual, expected, where):
+    if actual != expected:
+        if isinstance(actual, dict) and isinstance(expected, dict):
+            for k in set(actual) | set(expected):
+                if k not in actual or k not in expected:
+                    raise AssertionError(f'{where}.{k} missing')
+                compare(actual[k], expected[k], f'{where}.{k}')
+        if isinstance(actual, list) and isinstance(expected, list):
+            for i, (a, e) in enumerate(zip(actual, expected)):
+                compare(a, e, f'{where}[{i}]')
+            raise AssertionError(f'{where} lengths {len(actual)} != {len(expected)}')
+        raise AssertionError(f'{where}: {actual!r} != {expected!r}')
+
+
+def check_dom(dom, analysis, index, baseline=False):
+    adv = analysis['advanced']
+    ex, inn = adv['external'], adv['internal']
+    levels = [ex.get('majorHigh'), ex.get('majorLow'), inn.get('internalHigh'), inn.get('internalLow')]
+    labels = {cmd[1]: cmd[2:] for cmd in dom['drawn'] if cmd[0] == 'fillText'}
+    for j, (text, pivot) in enumerate(zip(dom['levels'], levels)):
+        if not pivot:
+            assert not any(c.isdigit() for c in text), (index, j, text)
+            continue
+        compare(float(text.replace(',', '')), round(pivot['price'], 6), f'bar {index} DOM {j}')
+        if j < 2:
+            key = ('MH ' if j == 0 else 'ML ') + text
+            # Long live runs can keep a protected Major outside the chart's
+            # 80-bar y-range. A forming ghost can expand but never shrink it.
+            # Demand the line for every definitely in-range pivot.
+            if key not in labels and index >= 80:
+                window = analysis['candles'][index-79:index+1]
+                lo = min(c['low'] for c in window)
+                hi = max(c['high'] for c in window)
+                margin = .14 * max(1, hi-lo)
+                if not lo-margin <= pivot['price'] <= hi+margin:
+                    continue
+            x, y = labels[key]
+            line_y = y + (6 if j == 0 else -12)
+            assert any(cmd[0] == 'lineTo' and abs(cmd[1]-x-5) < .01 and
+                       abs(cmd[2]-line_y) < .01 for cmd in dom['drawn']), (index, key)
+    signals = []
+    for ev in adv['events']:
+        if ev['at'] != index or ev['kind'] not in SIGNALS:
+            continue
+        label = SIGNALS[ev['kind']]
+        signals.append(label)
+        fvg = ev['data'].get('fvg')
+        mark = ('FVG+' if fvg['strength'] == 'strong' else 'FVG−') if fvg else None
+        if baseline:
+            if not any(label in t for t in labels):
+                print('baseline missing canvas', index, label, flush=True)
+            continue
+        assert label in dom['signal'], (index, label, dom['signal'])
+        assert any(label in t and (mark in t if mark else 'FVG' not in t) for t in labels), (index, label, mark)
+    return signals
+
+
+def run(browser, sample, baseline):
+    errors = []
+    with tempfile.TemporaryDirectory() as tmp:
+        fx = FakeExchange()
+        if sample is None:
+            # Rising Major 161/99. Wick to 98 with Close 104 through
+            # the bullish cluster Open 115. REV1 C+B, REV2 strong.
+            fixture = [(p-.5,p+1,p-1,p) for p in [105,90,120,100,160]]
+            fixture += [(115,139,114,138),(138,146,137,145),(142,143,117,118),(118,119,98,104)]
+            for i, row in enumerate(fixture):
+                fx.add(i, *row)
+        else:
+            with sample.open(encoding='utf-8-sig') as src:
+                for i, row in enumerate(csv.DictReader(src)):
+                    fx.add(i, *(float(row[k]) for k in ('open','high','low','close')))
+        server.LIVE = manager(tmp, fx)
+        series = server.LIVE.subscribe('binance', 'BTCUSDT', 'M1')
+        fx.now = T0 + M1 + 1
+        series.step()
+        with ThreadingHTTPServer(('127.0.0.1', 0), server.Handler) as http:
+            Thread(target=http.serve_forever, daemon=True).start()
+            page = browser.new_page(viewport={'width':1500,'height':920}, reduced_motion='reduce')
+            page.on('pageerror', lambda exc: errors.append(str(exc)))
+            page.add_init_script(TRACE)
+            page.set_default_timeout(5000)
+            try:
+                page.goto(f'http://127.0.0.1:{http.server_port}/?diagnostics=1')
+                page.wait_for_function('window.MSASStudio?.isLive()')
+                checks(page, fx, series, baseline)
+                assert not errors, errors
+            finally:
+                page.close()
+                http.shutdown()
+                server.LIVE.stop()
+
+
+def checks(page, fx, series, baseline):
+    signals = []
+    for i in range(len(fx.candles)):
+        replay = i == 24 and len(fx.candles) == 40
+        if replay:
+            page.locator('#scrubber').fill('17')
+            page.locator('#scrubber').dispatch_event('input')
+        fx.now = T0 + (i+1)*M1 + 1
+        series.step()
+        rows = series.snapshot()['candles']
+        compare(len(rows), i+1, 'closed count')
+        for j, c in enumerate(rows):
+            compare(tuple(c[k] for k in ('open','high','low','close','volume')),
+                    fx.candles[T0+j*M1], f'provider bar {j}')
+        cold = page.evaluate(COLD, rows)
+        page.wait_for_function("n=>document.querySelector('#scrubber').max===String(n)", arg=i)
+        if replay:
+            dom = page.evaluate(DOM)
+            print('history view at 24', dom['status'], dom['levels'], flush=True)
+            if baseline:
+                page.locator('#scrubber').fill(str(i))
+                page.locator('#scrubber').dispatch_event('input')
+            else:
+                assert 'REPLAY' in dom['status']
+                state = page.evaluate('JSON.parse(JSON.stringify(MSASStudio.snapshot()))')
+                compare(state['headAnalysis'], cold, 'replay head')
+                compare(state['analysis'], page.evaluate(COLD, rows[:18]), 'replay view')
+                page.locator('#returnLive').click()
+        if not baseline:
+            state = page.evaluate('JSON.parse(JSON.stringify(MSASStudio.snapshot()))')
+            compare(state['candles'], rows, f'bar {i} history')
+            compare(state['headAnalysis'], cold, f'bar {i} head')
+            compare(state['analysis'], cold, f'bar {i} visible')
+        page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1))))')
+        dom = page.evaluate(DOM)
+        signals.extend(check_dom(dom, cold, i, baseline))
+        if replay or i == 47:
+            expected = [3996.5,3991.] if replay else [3396.648,3373.545]
+            compare([float(x.replace(',','')) for x in dom['levels'][:2]], expected, 'XAU pinned')
+            print('pinned', i, dom['levels'], flush=True)
+            stale = {**dom, 'levels':['123.00', *dom['levels'][1:]]}
+            try:
+                check_dom(stale, cold, i)
+            except AssertionError as exc:
+                assert 'DOM 0' in str(exc)
+            else:
+                raise AssertionError('stale DOM escaped comparison')
+    if len(rows) == 9:
+        compare(signals,['MSS C','CISD B'],'simultaneous C+B')
+        page.set_viewport_size({'width':390,'height':844})
+        page.select_option('#languageSelect','vi')
+        for toggle, wanted in [('',signals), ('B',signals[:1]), ('C',[]), ('B',signals[1:])]:
+            if toggle:
+                page.evaluate("id=>document.getElementById('toggle'+id).click()", toggle)
+            page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1))))')
+            dom = page.evaluate(DOM)
+            texts = [cmd for cmd in dom['drawn'] if cmd[0]=='fillText' and 'FVG+' in cmd[1]]
+            compare([cmd[1].split(' ↓')[0] for cmd in texts],wanted,'mobile signals')
+            for label in signals:
+                compare(label in dom['signal'],label in wanted,'banner signal')
+            if len(texts)==2:
+                assert abs(texts[0][3]-texts[1][3]) >= 22, 'coincident markers overlap'
+        print('PASS simultaneous C+B, strong FVG, EN/VI mobile toggles and separation')
+        return
+    if not baseline:
+        # A true revision, identical retry, a missing close, then late repair.
+        # The SSE reset must lead to a fresh snapshot, never a shifted append.
+        n = len(rows)
+        last = rows[-1]
+        price = last['close']
+        fx.add(n-1, last['open'], last['high']+10, last['low'], price)
+        series.step()
+        page.wait_for_function('MSASStudio.snapshot().candles.at(-1).revision===2')
+        series.step()
+        revised = series.snapshot()['candles']
+        compare(revised[-1]['revision'], 2, 'revision after retry')
+        compare(page.evaluate('JSON.parse(JSON.stringify(MSASStudio.snapshot().headAnalysis))'),
+                page.evaluate(COLD, revised), 'corrected head')
+        fx.add(n+1, price, price+1, price-1, price)
+        fx.now = T0 + (n+2)*M1 + 1
+        series.step()
+        page.wait_for_function("document.body.classList.contains('live-gap')")
+        compare(page.evaluate('MSASStudio.snapshot().head'), n-1, 'frozen during gap')
+        fx.add(n, price, price+2, price-2, price)
+        series.step()
+        page.wait_for_function("i=>!document.body.classList.contains('live-gap') && MSASStudio.snapshot().head===i", arg=n+1)
+        restored = series.snapshot()['candles']
+        state = page.evaluate('JSON.parse(JSON.stringify(MSASStudio.snapshot()))')
+        compare(state['candles'], restored, 'restored history')
+        compare(state['analysis'], page.evaluate(COLD, restored), 'restored head')
+        print('PASS correction, retry, gap freeze, reset, rebuilt view')
+    print('prefixes', len(rows), 'signals', signals, 'negative stale DOM rejected', flush=True)
+
+
+if __name__ == '__main__':
+    with sync_playwright() as p:
+        app = p.chromium.launch(executable_path=os.getenv('MSAS_BROWSER_EXECUTABLE') or shutil.which('chromium'))
+        try:
+            if '--baseline' not in sys.argv:
+                run(app, None, False)
+            for path in [ROOT/'samples/XAUUSD_M15_10Hours.csv', next((ROOT/'samples/normalized').glob('XAU*.csv'))]:
+                run(app, path, '--baseline' in sys.argv)
+        finally:
+            app.close()

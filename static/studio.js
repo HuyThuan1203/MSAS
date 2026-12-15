@@ -54,7 +54,7 @@ const PAUSE_ICON='<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="1
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,lastFrame=0,request=null;
 let cache=new Map(),hover=null,geo=null,transition=null;
-let layers={structure:true,inside:true,raw:false};
+let layers={structure:true,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true};
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
 let visibleBars=40,viewRight=null,dragStart=null,dragMoved=false;
 let feedSignature='',sourceMetaLine='';
@@ -81,16 +81,28 @@ function materialEvents(){
  return analysis?.advanced?.events.filter(ev=>IMPORTANT_KINDS.has(ev.kind))||[];
 }
 function currentEventList(){
- return materialEvents().filter(ev=>ev.at===current)
+ return analysis.advanced.events.filter(ev=>ev.at===current&&(IMPORTANT_KINDS.has(ev.kind)||ev.kind==="cisd"||ev.kind==="mss_weak"))
    .sort((a,b)=>(PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0));
 }
+// Keep the mutable head separate from immutable historical prefix analyses.
+let stream=null,headAnalysis=null;
+const diagnostics=new URLSearchParams(location.search).get('diagnostics')==='1';
+const trace=[];
+function rebuildHead(){
+ stream=null;headAnalysis=null;
+ if(!liveMode)return;
+ stream=ADV.createStream();
+ for(const candle of candles)stream.append(candle);
+ headAnalysis=stream.current();
+}
 function getAnalysis(i){
+ if(headAnalysis&&i===candles.length-1)return headAnalysis;
  if(cache.has(i))return cache.get(i);
  const result=E.analyzePrefix(candles,i);
  const advanced=ADV.analyzeAdvancedPrefix(candles,i,result);
  result.advanced=advanced;
  result.events=[...result.events,...advanced.events].sort((a,b)=>a.at-b.at);
- cache.set(i,result);if(cache.size>140)cache.delete(cache.keys().next().value);
+ cache.set(i,result);if(cache.size>(liveMode?4:140))cache.delete(cache.keys().next().value);
  return result;
 }
 function setError(message){$('errorbox').textContent=message||'';$('errorbox').classList.toggle('show',!!message);}
@@ -106,7 +118,7 @@ function stepTo(index,{animate=true,flash=false}={}){
  const changed=index!==current;
  const now=performance.now();
  const oldScale=scaleAt(now);
- const oldConfirmed=new Set(analysis?.confirmed.map(p=>p.id)||[]);
+ const oldConfirmed=animate?new Set(analysis?.confirmed.map(p=>p.id)||[]):null;
  const previous=current;
  current=index;analysis=getAnalysis(current);
  hover=null;$('tooltip').classList.add('hidden');
@@ -153,6 +165,10 @@ function updateStructureSnapshot(){
  $('feedInternalLow').textContent=pivotWithTime(n.internalLow);
 }
 function updateTop(){
+ const replay=current<candles.length-1;
+ const provider=datasetDetails.meta?.provider||'';
+ $('modeBadge').textContent=liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):t('live_'+(window.MSASLive?.status().status||'offline'))].join(' · '):'OFFLINE REPLAY';
+ window.MSASLive?.view(liveMode&&replay);
  const c=candles[current],delta=c.close-c.open,pct=c.open?delta/c.open*100:0;
  $('lastClose').textContent=number(c.close);$('lastDelta').textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';$('lastDelta').classList.toggle('negative',pct<0);
  const inspected=hover!==null&&hover<=current?candles[hover]:c;
@@ -165,15 +181,22 @@ function updateTop(){
  $('progressCount').textContent=(current+1)+' / '+candles.length;
  $('timeLabel').textContent=time(c.time);$('feedTime').textContent=c.time.slice(0,16);
 }
+const signalKinds={major_reversal:'MSS S+',mss_weak:'MSS C',cisd:'CISD B'};
+function signalVisible(ev){return Object.hasOwn(signalKinds,ev.kind)&&layers[ev.kind];}
+function signalLabel(ev){
+ const fvg=ev.data?.fvg;
+ return signalKinds[ev.kind]+(ev.data?.direction==='up'?' ↑':' ↓')+
+   (fvg?` · FVG${fvg.strength==='strong'?'+':'−'}`:'');
+}
 function updateFeed(animate){
  const atNow=currentEventList(),lead=atNow[0]||null;
  // Important signals are also announced INSIDE the chart, even if the
  // notification history is filtered. Only closed-bar events are eligible.
- const onChart=atNow.filter(ev=>ev.kind==='major_reversal');
+ const onChart=analysis.advanced.events.filter(ev=>ev.at===current&&signalVisible(ev));
  const banner=$('chartSignal');
  if(onChart.length){
   banner.classList.remove('hidden');banner.dataset.kind=onChart[0].kind;
-  banner.textContent=onChart.map(ev=>'MSS S+ · '+eventText(ev).title).join('  /  ');
+  banner.textContent=onChart.map(ev=>signalLabel(ev)).join('  /  ');
  }else{banner.classList.add('hidden');banner.textContent='';banner.dataset.kind='none';}
  const her=$('hero');
  const key=(lead?lead.kind+'|'+lead.title:'none')+'|'+current;
@@ -189,6 +212,7 @@ function updateFeed(animate){
  const important=materialEvents();
  const history=important.filter(ev=>ev!==lead).sort((a,b)=>b.at-a.at || (PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)).slice(0,4);
  $('eventCount').textContent=t('eventCount',{count:important.length});
+ feedBadge(important.length);
  const root=$('events');
  if(!history.length){root.innerHTML='<div class="empty">'+escaped(t('emptyEvents'))+'</div>';return;}
  root.innerHTML=history.map(ev=>{
@@ -207,9 +231,9 @@ function measure(){
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
  const {ctx,w,h}=measure();if(w<80||h<100)return;
- const left=w<480?17:27,right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  const count=Math.max(1,Math.min(candles.length+(livePartial?1:0),visibleBars));
- const rightIndex=Math.max(count-1,Math.min(current,viewRight===null?current:viewRight));
+ const rightIndex=Math.min(current,viewRight===null?current:viewRight);
  // Following the newest closed candle in live mode: keep one slot for the forming candle.
  const ghost=liveMode&&livePartial&&current===candles.length-1&&rightIndex===current;
  const first=Math.max(0,rightIndex-count+1+(ghost?1:0));
@@ -217,11 +241,11 @@ function draw(now=performance.now()){
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt};
+ geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt,min,max};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
  ctx.font='10px ui-monospace, monospace';
- for(let i=first;i<first+count&&i<candles.length;i+=ticks){const x=xAt(i);ctx.fillStyle='#385064';ctx.textAlign='center';ctx.fillText(time(candles[i].time),x,h-27);}
+ for(let i=first;i<first+count&&i<=current;i+=ticks){const x=xAt(i);ctx.fillStyle='#385064';ctx.textAlign='center';ctx.fillText(time(candles[i].time),x,h-27);}
  for(let i=0;i<=5;i++){
   const y=top+(bottom-top)*i/5,value=max-(max-min)*i/5;
   ctx.textAlign='left';ctx.fillStyle='#425669';ctx.fillText(compact(value),left+innerW+9,y+3);
@@ -342,29 +366,29 @@ function draw(now=performance.now()){
  // Preserve both C and B if they occur together, instead of dropping one.
  if(analysis.advanced){
   const events=analysis.advanced.events.filter(ev=>
-    ev.kind==='major_reversal' && ev.at<=current &&
+    signalVisible(ev) && ev.at<=current &&
     ev.at>=first && ev.at<first+count);
   const occupied=[];
-  for(const ev of events.slice(-14)){
+  for(const ev of events){
    const candle=candles[ev.at],x=xAt(ev.at);
    const upward=ev.data?.direction==='up',strong=ev.kind==='major_reversal';
-   const label=strong?'MSS S+':ev.kind==='mss_weak'?'MSS C':'CISD B';
    const fill=strong?(upward?'#047760':'#b73c52'):ev.kind==='mss_weak'?'#9a6d2a':'#425ca9';
    const isBelow=upward,anchorY=yAt(isBelow?candle.low:candle.high);
    ctx.save();ctx.font='bold 10px ui-monospace,monospace';
-   const display=label+(strong?(upward?' ↑':' ↓'):'');
+   const display=signalLabel(ev);
    const bw=ctx.measureText(display).width+14;
    const bx=Math.max(left+bw/2,Math.min(left+innerW-bw/2,x));
    let y=Math.max(top+4,Math.min(bottom-26,anchorY+(isBelow?12:-33)));
    // Resolve collisions deterministically without changing the candle anchor.
-   for(let k=0;k<8;k++){
+   const preferred=y;
+   for(let k=1;k<=Math.ceil(innerH/27)*2;k++){
     if(!occupied.some(r=>bx-bw/2<r.x+r.w+3&&bx+bw/2>r.x-3&&y<r.y+r.h+3&&y+22>r.y-3))break;
-    y=Math.max(top+4,Math.min(bottom-26,y+(isBelow?-27:27)));
+    y=Math.max(top+4,Math.min(bottom-26,preferred+(k%2?1:-1)*27*Math.ceil(k/2)));
    }
    occupied.push({x:bx-bw/2,y,w:bw,h:22});
    ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(bx-bw/2,y,bw,22,5);ctx.fill();
    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(display,bx,y+15);
-   ctx.strokeStyle=fill;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y+(isBelow?0:22));
+   ctx.strokeStyle=fill;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(bx,y+(anchorY<y?0:22));
    ctx.lineTo(x,Math.max(top,Math.min(bottom,anchorY)));ctx.stroke();
    ctx.restore();
   }
@@ -388,7 +412,7 @@ function draw(now=performance.now()){
   ctx.fillStyle=up?'rgba(255,255,255,.6)':'rgba(102,187,106,.45)';ctx.fillRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));
   ctx.setLineDash([3,3]);ctx.strokeRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));ctx.setLineDash([]);
   ctx.globalAlpha=.85;ctx.fillStyle='#24465e';ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';
-  ctx.fillText('LIVE',gx,Math.max(top+9,yAt(g.high)-6));ctx.restore();
+  ctx.fillText(t('forming'),Math.min(gx,left+innerW-22),Math.max(top+9,yAt(g.high)-6));ctx.restore();
  }
  const last=candles[current],x=xAt(current),valueY=yAt(last.close),positive=last.close>=last.open,col=positive?'#285c85':'#2c7b3f';
  ctx.strokeStyle=col;ctx.lineWidth=.9;ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(x+barWidth/2+3,valueY);ctx.lineTo(left+innerW,valueY);ctx.stroke();ctx.setLineDash([]);
@@ -409,6 +433,8 @@ function draw(now=performance.now()){
   ctx.shadowBlur=0;ctx.fillStyle='#286b63';ctx.beginPath();ctx.arc(marker,bottom+3,2.4,0,Math.PI*2);ctx.fill();ctx.restore();
  }
  if(hover!==null&&hover<=current&&hover>=first){const xh=xAt(hover);ctx.setLineDash([3,5]);ctx.strokeStyle='#506b7f';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(xh,top);ctx.lineTo(xh,bottom);ctx.stroke();ctx.setLineDash([]);}
+ // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
+ window.MSASDraw?.render(ctx,geo,{candles,current,key:$('datasetSelect').value||datasetId});
 }
 function tick(now){
  request=null;if(!lastFrame)lastFrame=now;
@@ -429,9 +455,9 @@ function loadDataset(payload, initialIndex=0){
  for(const c of data){for(const k of ['open','high','low','close']){if(!Number.isFinite(c[k]))throw Error(t('invalidOHLC'));}}
  stop();candles=data;datasetDetails=payload;datasetId=payload.dataset.id;source=payload.dataset.filename;
  liveMode=!!payload.dataset.live;livePartial=liveMode?(payload.live?.partial||null):null;
- if(liveMode){initialIndex=data.length-1;viewRight=null;}
+ viewRight=null;rebuildHead();
+ if(liveMode){initialIndex=data.length-1;}
  else window.MSASLive?.close();
- $('modeBadge').textContent=liveMode?(payload.meta?.provider==='simulated'?'SIMULATED FEED':'LIVE DATA'):'OFFLINE REPLAY';
  cache=new Map();current=0;analysis=getAnalysis(0);transition=null;lastFrame=0;feedSignature='';hover=null;
  $('scrubber').max=String(candles.length-1);$('firstTime').textContent=time(candles[0].time);$('lastTime').textContent=time(candles.at(-1).time);
  $('canvasTimeframe').textContent=inferFrame()+' / '+t('closed');
@@ -456,16 +482,20 @@ async function syncDatasetList(selectId){
  selector.value=chosen;
  return result.datasets;
 }
+let selection=0;
 async function switchDataset(id,initialIndex=0){
+ const ticket=++selection;
  stop();setError('');
  if(String(id).startsWith('live:')&&window.MSASLive){
-  try{await window.MSASLive.open(String(id).slice(5));$('datasetSelect').value=id;}
-  catch(err){setError(t('liveFailed',{message:I.serverError(err,lang)}));$('datasetSelect').value=datasetId;}
+  try{await window.MSASLive.open(String(id).slice(5));if(ticket===selection)$('datasetSelect').value=id;}
+  catch(err){if(ticket!==selection)return;setError(t('liveFailed',{message:I.serverError(err,lang)}));$('datasetSelect').value=datasetId;}
   return;
  }
+ window.MSASLive?.close();
  $('datasetSelect').disabled=true;
  try{
   const payload=await apiJSON('/api/datasets/'+encodeURIComponent(id));
+  if(ticket!==selection)return;
   loadDataset(payload,initialIndex);$('datasetSelect').value=id;
  }catch(err){setError(t('loadFailed',{message:I.serverError(err,lang)}));$('datasetSelect').value=datasetId;}
  finally{$('datasetSelect').disabled=false;}
@@ -536,8 +566,8 @@ $('prev').addEventListener('click',()=>{stop();stepTo(current-1);});
 $('next').addEventListener('click',()=>{stop();stepTo(current+1);});
 $('scrubber').addEventListener('input',e=>{stop();stepTo(Number(e.target.value),{animate:true});});
 $('speed').addEventListener('change',e=>{speed=Number(e.target.value)||1;acc=0;lastFrame=0;if(playing)schedule();});
-for(const [id,property] of [['toggleStructure','structure'],['toggleInside','inside'],['toggleRaw','raw']]){
- $(id).addEventListener('click',()=>{layers[property]=!layers[property];$(id).setAttribute('aria-pressed',String(layers[property]));schedule();});
+for(const [id,property] of [['toggleStructure','structure'],['toggleInside','inside'],['toggleRaw','raw'],['toggleS','major_reversal'],['toggleC','mss_weak'],['toggleB','cisd']]){
+ $(id).addEventListener('click',()=>{layers[property]=!layers[property];$(id).setAttribute('aria-pressed',String(layers[property]));updateFeed(false);schedule();});
 }
 $('events').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 $('csvFile').addEventListener('change',evt=>{
@@ -599,11 +629,19 @@ $('chart').addEventListener('mousedown',evt=>{
  dragStart={x:evt.clientX,right:viewRight===null?current:viewRight};dragMoved=false;
 });
 window.addEventListener('mouseup',()=>{dragStart=null;});
-$('chart').addEventListener('dblclick',()=>{viewRight=null;schedule();});
+function returnLive(){
+ viewRight=null;
+ if(liveMode){stop();stepTo(candles.length-1,{animate:false});}
+ else schedule();
+}
+$('chart').addEventListener('dblclick',returnLive);
 $('chart').addEventListener('mousemove',evt=>{
  if(dragStart&&geo){
   const shift=Math.round((dragStart.x-evt.clientX)/geo.step);
   if(Math.abs(evt.clientX-dragStart.x)>4)dragMoved=true;
+  if(dragMoved&&liveMode){
+   stop();stepTo(Math.max(0,dragStart.right+shift),{animate:false});return;
+  }
   if(dragMoved){viewRight=Math.max(visibleBars-1,Math.min(current,dragStart.right+shift));schedule();return;}
  }
  if(!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
@@ -614,6 +652,26 @@ $('chart').addEventListener('mousemove',evt=>{
 $('chart').addEventListener('mouseleave',()=>{hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
 $('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
+// The chart box changes size without a window resize (panel collapse, layout breakpoints).
+if(window.ResizeObserver)new ResizeObserver(schedule).observe($('chartBox'));
+// Collapsible notification panel: the chart takes the freed width; new events while hidden show as a badge.
+var feedSeen=null;   // var: updateFeed may run before this line during boot
+function feedBadge(count){
+ const collapsed=document.body.classList.contains('feed-collapsed'),badge=$('feedBadge');
+ if(!collapsed||feedSeen===null||count<=feedSeen){if(!collapsed)feedSeen=count;else if(feedSeen===null||count<feedSeen)feedSeen=count;badge.hidden=true;return;}
+ badge.hidden=false;badge.textContent=String(count-feedSeen);badge.title=t('feedNew',{count:count-feedSeen});
+}
+function setFeedCollapsed(collapsed){
+ document.body.classList.toggle('feed-collapsed',collapsed);
+ const b=$('feedToggle'),label=t(collapsed?'feedShow':'feedHide');
+ b.setAttribute('aria-expanded',String(!collapsed));b.title=label;b.setAttribute('aria-label',label);
+ if(!collapsed)$('feedBadge').hidden=true;
+ try{localStorage.setItem('msas.feedCollapsed',collapsed?'1':'0');}catch(_){}
+ schedule();
+}
+$('feedToggle').addEventListener('click',()=>setFeedCollapsed(!document.body.classList.contains('feed-collapsed')));
+$('languageSelect').addEventListener('change',()=>queueMicrotask(()=>setFeedCollapsed(document.body.classList.contains('feed-collapsed'))));
+try{setFeedCollapsed(localStorage.getItem('msas.feedCollapsed')==='1');}catch(_){setFeedCollapsed(false);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
 document.addEventListener('keydown',evt=>{
  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
@@ -624,32 +682,56 @@ $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // appendClosed (one CLOSED candle at a time, exact next index). Cached analyses
 // of earlier prefixes are kept untouched: a new candle never changes the past.
 window.MSASStudio={
- load(payload){loadDataset(payload);},
+ returnLive,
+ redraw(){schedule();},
+ load(payload){
+  const oldTime=liveMode&&current<candles.length-1&&(datasetDetails.meta.series_key||datasetDetails.meta.lineage_id)===(payload.meta.series_key||payload.meta.lineage_id)?
+    candles[current].time:null;
+  loadDataset(payload);
+  const index=oldTime?candles.findIndex(c=>c.time===oldTime):-1;
+  if(index>=0)stepTo(index,{animate:false});
+ },
  isLive(){return liveMode;},
  datasetId(){return datasetId;},
  t, lang:()=>lang, setError, popupNotice, serverError:err=>I.serverError(err,lang),
  appendClosed(c){
   if(!liveMode)return 'ignored';
-  if(c.index<candles.length)return 'duplicate';
+  if(!Number.isInteger(c?.index)||c.index<0)return 'resync';
+  if(c.index<candles.length)return ['time','open','high','low','close','volume','revision'].every(k=>candles[c.index][k]===c[k])?'duplicate':'resync';
+  if(!(c.time>candles.at(-1).time))return 'resync';
   if(c.index>candles.length)return 'resync';
   for(const k of ['open','high','low','close'])if(!Number.isFinite(c[k]))return 'resync';
   const follow=current===candles.length-1;
-  candles.push(c);
+  candles.push(c);headAnalysis=stream.append(c);
   if(livePartial&&livePartial.time<=c.time)livePartial=null;
   datasetDetails.meta.rows=candles.length;datasetDetails.meta.last_time=c.time;
   $('scrubber').max=String(candles.length-1);$('lastTime').textContent=time(c.time);
-  if(follow)stepTo(candles.length-1,{animate:true,flash:true});else{updateTop();schedule();}
+  if(follow)stepTo(candles.length-1,{animate:false,flash:true});else{updateTop();schedule();}
   return 'ok';
  },
  correct(c){
-  if(!liveMode||c.index>=candles.length)return 'resync';
+  if(!liveMode||!Number.isInteger(c?.index)||!candles[c.index]||candles[c.index].time!==c.time||
+     !['open','high','low','close'].every(k=>Number.isFinite(c[k])))return 'resync';
+  if(c.revision!=null&&c.revision<=candles[c.index].revision)return 'resync';
   candles[c.index]=c;
   for(const k of [...cache.keys()])if(k>=c.index)cache.delete(k);
-  analysis=getAnalysis(current);updateTop();updateFeed(false);schedule();
+  rebuildHead();transition=null;analysis=getAnalysis(current);updateTop();updateFeed(false);schedule();
   return 'ok';
  },
- setPartial(c){if(!liveMode)return;livePartial=c;schedule();}
+ setPartial(c){
+  if(!liveMode||c&&(!(c.time>candles.at(-1).time)||!['open','high','low','close'].every(k=>Number.isFinite(c[k]))))return;
+  livePartial=c;schedule();
+ }
 };
+if(diagnostics){
+ window.MSASStudio.snapshot=()=>structuredClone({head:candles.length-1,current,analysis,headAnalysis,candles,trace});
+ window.MSASStudio.record=(ev,ingest)=>{
+  const entry={...ev,ingest,analysed:performance.now(),current,head:candles.length-1,
+   external:structuredClone(headAnalysis?.advanced.external)};
+  trace.push(entry);if(trace.length>256)trace.shift();
+  requestAnimationFrame(()=>{entry.frame=performance.now();entry.displayed=current;});
+ };
+}
 refreshStaticLocale();
 (async()=>{
  // Real-time server: open the first configured live series. Otherwise (offline
@@ -657,7 +739,7 @@ refreshStaticLocale();
  let liveKey=null;try{liveKey=await window.MSASLive?.ready;}catch(_){liveKey=null;}
  try{
   await syncDatasetList(liveKey?'live:'+liveKey:'btcusd-sample');
-  if(liveKey){await switchDataset('live:'+liveKey);if(liveMode)return;}
+  if(liveKey){await switchDataset('live:'+liveKey);if(liveMode||window.MSASLive.status().blocked||selection>1)return;}
   await switchDataset('btcusd-sample',15);
  }catch(err){setError(t('serverUnavailable',{message:I.serverError(err,lang)}));}
 })();

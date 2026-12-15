@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from market_gateway import config as C  # noqa: E402
 from market_gateway import timeframes as T  # noqa: E402
-from market_gateway.adapters import BinanceSpot, BybitSpot, ProviderError  # noqa: E402
+from market_gateway.adapters import PROVIDERS, BinanceSpot, BybitSpot, ProviderError  # noqa: E402
 from market_gateway.manager import LiveManager  # noqa: E402
 from market_gateway.store import SeriesStore, cleanup  # noqa: E402
 
@@ -62,6 +62,8 @@ class FakeExchange:
 
 
 def manager(tmp, fake, **rt):
+    # Fake clocks sit exactly on candle ends; settle is exercised only by the tests that set it.
+    rt.setdefault('finality_settle_ms', {p: 0 for p in PROVIDERS})
     cfg = C.load(Path(tmp) / 'none.json', {'realtime': {'enabled': True, 'autostart': [], 'history_limit': 50, **rt},
                                           'storage': {'data_dir': str(Path(tmp) / 'md')}}, env={})
     return LiveManager(cfg, fetch=fake, start_threads=False)
@@ -137,13 +139,57 @@ class TestManager(unittest.TestCase):
         ids = [e['id'] for e in evs]
         self.assertEqual(ids, sorted(ids), 'event ids are monotonic')
 
+    def test_settle_closes_only_the_final_revision(self):
+        # Venue REST keeps aggregating trades just after the end (measured, docs/live/V6_FINALITY.md).
+        m = manager(self.tmp.name, self.fx, finality_settle_ms={'binance': 2000})
+        s = m.subscribe('binance', 'BTCUSDT', 'M1'); q = s.listen(None).queue
+        s.step()
+        self.assertEqual(len(s.candles), 9)
+        self.fx.add(10, 110, 110, 110, 110)
+        self.fx.candles[T0 + 9 * M1] = (109, 110, 108, 109.5, 1.0)   # preliminary after the end
+        self.fx.now = T0 + 10 * M1 + 500
+        s.step()
+        self.assertEqual(len(s.candles), 9, 'a bar inside the settle window is not closed')
+        self.assertEqual(s.partial['open_ms'], T0 + 9 * M1, 'the settling bar is shown as forming')
+        self.assertEqual(s.status, 'live', 'settling is not an outage')
+        self.fx.candles[T0 + 9 * M1] = (109, 111, 108, 110.5, 1.4)   # venue finishes aggregation
+        self.fx.now = T0 + 10 * M1 + 2100
+        s.step(); s.step()
+        evs = drain(q)
+        closed = [e for e in evs if e['type'] == 'candle.closed']
+        self.assertEqual([(e['candle']['index'], e['candle']['close'], e['candle']['high']) for e in closed],
+                         [(9, 110.5, 111)])
+        self.assertFalse([e for e in evs if e['type'] == 'candle.corrected'])
+        self.assertEqual(s.partial['open_ms'], T0 + 10 * M1)
+
+    def test_transient_failure_on_overdue_data_is_reported(self):
+        m = manager(self.tmp.name, self.fx)
+        s = m.subscribe('binance', 'BTCUSDT', 'M1')
+        s.step()
+        s._clock = (T0 + 12 * M1, time.monotonic())        # next close long overdue
+        self.fx.down['api.binance.com'] = 0
+        s.step()
+        self.assertEqual(s.status, 'reconnecting')
+        self.assertEqual(s.quiet_retries, 0)
+
+    def test_settle_defaults_and_override(self):
+        m = manager(self.tmp.name, self.fx, finality_settle_ms={})
+        s = m.subscribe('binance', 'BTCUSDT', 'M1')
+        self.assertEqual(s.settle_ms(), BinanceSpot.finality_settle_ms)
+        self.assertGreater(s.settle_ms(), 0, 'measured venue default')
+        m2 = manager(self.tmp.name, self.fx, finality_settle_ms={'binance': 0})
+        self.assertEqual(m2.subscribe('binance', 'BTCUSDT', 'M1').settle_ms(), 0)
+
     def test_disconnect_backfills_missed_closes_in_order(self):
         m = manager(self.tmp.name, self.fx)
         s = m.subscribe('binance', 'BTCUSDT', 'M1'); q = s.listen(None).queue
         s.step()
         self.fx.down['api.binance.com'] = 0
         s.step()
-        self.assertEqual(s.status, 'reconnecting')
+        self.assertEqual(s.status, 'live', 'one transient failure with current data is retried quietly')
+        self.assertEqual(s.quiet_retries, 1)
+        s.step()
+        self.assertEqual(s.status, 'reconnecting', 'a second consecutive failure is an outage')
         for i in range(10, 14):
             self.fx.add(i, 120, 121, 119, 120.5)
         self.fx.now = T0 + 14 * M1 + 5
@@ -217,6 +263,29 @@ class TestManager(unittest.TestCase):
         s.next_due = 0
         s.step()
         self.assertEqual(s.status, 'live')
+
+    def test_poll_is_scheduled_at_the_candle_boundary(self):
+        m = manager(self.tmp.name, self.fx)
+        s = m.subscribe('binance', 'BTCUSDT', 'M1')
+        s.step()
+        poll = float(m.rt['poll_seconds'])
+        last = s.candles[-1]['open_ms']
+        forming_end = last + 2 * 60_000
+        mono = time.monotonic()
+        # 0.3 s before the forming candle ends: wake just after the end.
+        s._clock = (forming_end - 300, mono)
+        self.assertAlmostEqual(s._next_poll(), mono + 0.3 + s.settle_ms() / 1000 + s.BOUNDARY_MARGIN, delta=0.05)
+        # Far from the boundary: regular cadence.
+        s._clock = (forming_end - 50_000, mono)
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + poll, delta=0.05)
+        # Just past the end and not yet published: fast retry, bounded window.
+        s._clock = (forming_end + 1_000, mono)
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + s.BOUNDARY_RETRY, delta=0.05)
+        s._clock = (forming_end + 60_000, mono)
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + poll, delta=0.05)
+        # Unknown provider clock (e.g. after a provider change): regular cadence.
+        s._clock = None
+        self.assertAlmostEqual(s._next_poll(), time.monotonic() + poll, delta=0.05)
 
     def test_restart_reuses_stored_candles(self):
         m = manager(self.tmp.name, self.fx)

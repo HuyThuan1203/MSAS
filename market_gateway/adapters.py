@@ -8,11 +8,15 @@ pattern is interpolated into the query (no user-supplied URLs).
 from __future__ import annotations
 
 import json
+import math
+import time
+import threading
+from email.utils import parsedate_to_datetime
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 from . import timeframes as T
@@ -24,10 +28,11 @@ class ProviderError(Exception):
     """``permanent`` = entitlement/region/symbol problem: retrying the same
     provider will not help, so the manager may fall back immediately."""
 
-    def __init__(self, message: str, permanent: bool = False, status: int | None = None):
+    def __init__(self, message: str, permanent: bool = False, status: int | None = None, retry_after: float = 0):
         super().__init__(message)
         self.permanent = permanent
         self.status = status
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -41,8 +46,43 @@ class Bar:
     closed: bool
 
 
+# Shared across all series in one runtime. Pace new venues conservatively.
+_SPACING = {'api.kraken.com': 1.5, 'api.coinbase.com': .51, 'www.okx.com': .26,
+            'fapi.binance.com': .21, 'api.bybit.com': .025, 'api.binance.com': .04}
+_slots = {}
+_guard = threading.Lock()
+
+
+def _reserve(host, timeout):
+    with _guard:
+        now = time.monotonic()
+        delay = max(0., _slots.get(host, 0.) - now)
+        if delay > timeout:
+            raise ProviderError('Provider cooldown', retry_after=delay)
+        _slots[host] = now + delay + _SPACING.get(host, 0)
+    if delay:
+        time.sleep(delay)
+    with _guard:
+        remaining = _cooldown.get(host, 0.) - time.monotonic()
+        if remaining > 0:
+            raise ProviderError('Provider cooldown', retry_after=remaining)
+
+
+_cooldown = {}
+
+
+def _retry_after(value):
+    try:
+        seconds = float(value) if value.isdigit() else parsedate_to_datetime(value).timestamp() - time.time()
+        return max(0., seconds) if math.isfinite(seconds) else 0.
+    except (ValueError, OverflowError, TypeError, AttributeError):
+        return 0.
+
+
 def http_get_json(url: str, timeout: float) -> object:
-    req = urllib.request.Request(url, headers={'User-Agent': 'msas-market-gateway/1.0', 'Accept': 'application/json'})
+    host = urllib.parse.urlsplit(url).hostname
+    _reserve(host, timeout)
+    req = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'msas-market-gateway/1.0', 'Accept': 'application/json'})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode('utf-8'))
@@ -50,25 +90,40 @@ def http_get_json(url: str, timeout: float) -> object:
         # 429/418 rate limit and 5xx are transient; other 4xx (incl. 451
         # restricted region, 400 bad symbol) are permanent for this provider.
         transient = exc.code in (418, 429) or exc.code >= 500
-        raise ProviderError(f'HTTP {exc.code} from {urllib.parse.urlsplit(url).netloc}', permanent=not transient, status=exc.code) from None
+        retry = _retry_after((exc.headers or {}).get('Retry-After', ''))
+        if host == 'api.bybit.com' and exc.code == 403:
+            retry = max(retry, 600)
+        if retry:
+            with _guard:
+                _cooldown[host] = max(_cooldown.get(host, 0.), time.monotonic() + retry)
+                _slots[host] = max(_slots.get(host, 0.), _cooldown[host])
+        raise ProviderError(f'HTTP {exc.code} from {host}', permanent=not transient,
+                            status=exc.code, retry_after=retry) from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        raise ProviderError(f'Network error: {exc}') from None
+        raise ProviderError(f'Network error: {type(exc).__name__}') from None
 
 
 class Provider:
+    feed = 'spot'
+    symbols = ()
     id = ''
     name = ''
     venue = ''
     base = ''
     intervals: dict[str, str] = {}
     max_limit = 1000
+    # REST klines keep aggregating trades for a moment after the candle end:
+    # a bar is final only when the provider clock is >= end + this (measured
+    # per venue, docs/live/V6_FINALITY.md). Overridable: realtime.finality_settle_ms.
+    finality_settle_ms = 0
 
     def __init__(self, fetch: Callable[[str, float], object] = http_get_json, timeout: float = 10):
         self.fetch = fetch
         self.timeout = timeout
 
     def capabilities(self) -> dict:
-        return {'id': self.id, 'name': self.name, 'venue': self.venue, 'asset_class': 'crypto_spot',
+        return {'id': self.id, 'name': self.name, 'venue': self.venue, 'asset_class': 'crypto_' + self.feed,
+                'symbols': list(self.symbols), 'transport': 'REST', 'max_page': self.max_limit,
                 'price_basis': 'last_trade', 'volume_kind': 'base_asset_traded', 'calendar': 'crypto_24_7',
                 'timeframes': [tf for tf in T.TIMEFRAMES if tf in self.intervals], 'required_secrets': []}
 
@@ -77,9 +132,14 @@ class Provider:
 
     def check_symbol(self, symbol: str) -> str:
         symbol = str(symbol).upper()
-        if not SYMBOL.fullmatch(symbol):
-            raise ProviderError(f'Invalid symbol {symbol!r}', permanent=True)
+        if not SYMBOL.fullmatch(symbol) or (self.symbols and symbol not in self.symbols):
+            raise ProviderError('Invalid symbol for this provider', permanent=True)
         return symbol
+
+    def interval(self, tf):
+        if tf not in self.intervals:
+            raise ProviderError('Unsupported interval', permanent=True)
+        return self.intervals[tf]
 
     def server_time_ms(self) -> int:
         raise NotImplementedError
@@ -94,55 +154,70 @@ class Provider:
     @staticmethod
     def _parse(rows, tf: str, now: int) -> list[Bar]:
         try:
-            bars = [Bar(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]),
+            bars = [Bar(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), None if r[5] is None else float(r[5]),
                         now >= T.end_ms(tf, int(r[0]))) for r in rows]
-        except (TypeError, ValueError, IndexError, KeyError) as exc:
-            raise ProviderError(f'Malformed kline payload: {exc}') from None
-        return sorted(bars, key=lambda b: b.open_ms)
+        except (TypeError, ValueError, IndexError, KeyError, OverflowError, OSError):
+            raise ProviderError('Malformed kline payload') from None
+        unique = {}
+        for bar in bars:
+            if tf in T.FIXED_MS:
+                origin = 4 * T.FIXED_MS['D1'] if tf == 'W1' else 0  # Monday UTC
+                if (bar.open_ms - origin) % T.FIXED_MS[tf]:
+                    raise ProviderError('Misaligned candle timestamp')
+            if not all(math.isfinite(x) for x in (bar.open, bar.high, bar.low, bar.close)) or (
+                    bar.volume is not None and (not math.isfinite(bar.volume) or bar.volume < 0)):
+                raise ProviderError('Invalid numeric candle field')
+            if unique.setdefault(bar.open_ms, bar) != bar:
+                raise ProviderError('Conflicting duplicates within one provider page')
+        return sorted(unique.values(), key=lambda b: b.open_ms)
 
 
 class BinanceSpot(Provider):
+    prefix = '/api/v3'
     id, name, venue, base = 'binance', 'Binance Spot', 'BINANCE', 'https://api.binance.com'
+    finality_settle_ms = 2000   # docs/live/V6_FINALITY.md
     intervals = {'M1': '1m', 'M3': '3m', 'M5': '5m', 'M15': '15m', 'M30': '30m', 'H1': '1h', 'H2': '2h',
                  'H4': '4h', 'H6': '6h', 'H12': '12h', 'D1': '1d', 'W1': '1w', 'MN1': '1M'}
 
     def server_time_ms(self) -> int:
         try:
-            return int(self._get('/api/v3/time', {})['serverTime'])
-        except (TypeError, KeyError, ValueError) as exc:
-            raise ProviderError(f'Malformed time payload: {exc}') from None
+            return int(self._get(self.prefix + '/time', {})['serverTime'])
+        except (TypeError, KeyError, ValueError, OverflowError):
+            raise ProviderError('Malformed time payload') from None
 
     def klines(self, symbol, tf, limit, start_ms=None, now_ms=None):
-        params = {'symbol': self.check_symbol(symbol), 'interval': self.intervals[T.check(tf)],
+        params = {'symbol': self.check_symbol(symbol), 'interval': self.interval(tf),
                   'limit': max(1, min(self.max_limit, int(limit)))}
         if start_ms is not None:
             params['startTime'] = int(start_ms)   # oldest-first from startTime
         now = self.server_time_ms() if now_ms is None else int(now_ms)
-        rows = self._get('/api/v3/klines', params)
+        rows = self._get(self.prefix + '/klines', params)
         # [openTime, open, high, low, close, volume, closeTime, ...]
         return self._parse(rows if isinstance(rows, list) else None, tf, now)
 
 
 class BybitSpot(Provider):
+    category = 'spot'
     id, name, venue, base = 'bybit', 'Bybit Spot', 'BYBIT', 'https://api.bybit.com'
+    finality_settle_ms = 1500   # docs/live/V6_FINALITY.md
     intervals = {'M1': '1', 'M3': '3', 'M5': '5', 'M15': '15', 'M30': '30', 'H1': '60', 'H2': '120',
                  'H4': '240', 'H6': '360', 'H12': '720', 'D1': 'D', 'W1': 'W', 'MN1': 'M'}
 
     def _check(self, body):
         if not isinstance(body, dict) or body.get('retCode') != 0:
-            msg = body.get('retMsg') if isinstance(body, dict) else 'bad payload'
-            raise ProviderError(f'Bybit error: {msg}', permanent=True)
+            code = body.get('retCode') if isinstance(body, dict) else None
+            raise ProviderError('Bybit request rejected', permanent=code in (10001, 10003, 10005))
         return body
 
     def server_time_ms(self) -> int:
         body = self._check(self._get('/v5/market/time', {}))
         try:
             return int(body.get('time') or int(body['result']['timeNano']) // 1_000_000)
-        except (TypeError, KeyError, ValueError) as exc:
-            raise ProviderError(f'Malformed time payload: {exc}') from None
+        except (TypeError, KeyError, ValueError, OverflowError):
+            raise ProviderError('Malformed time payload') from None
 
     def klines(self, symbol, tf, limit, start_ms=None, now_ms=None):
-        params = {'category': 'spot', 'symbol': self.check_symbol(symbol), 'interval': self.intervals[T.check(tf)],
+        params = {'category': self.category, 'symbol': self.check_symbol(symbol), 'interval': self.interval(tf),
                   'limit': max(1, min(self.max_limit, int(limit)))}
         if start_ms is not None:
             # Bybit returns the NEWEST `limit` bars inside [start, end]; bound the
@@ -216,3 +291,115 @@ class SimulatedFeed(Provider):
 
 PROVIDERS = {cls.id: cls for cls in (BinanceSpot, BybitSpot, SimulatedFeed)}
 REAL_PROVIDERS = ('binance', 'bybit')
+
+_USDT = ('BTCUSDT', 'ETHUSDT', 'SOLUSDT')
+_USD = ('BTCUSD', 'ETHUSD', 'SOLUSD')
+
+
+class BinanceUSDM(BinanceSpot):
+    id, name, venue, base = 'binance_usdm', 'Binance USD-M perpetual', 'BINANCE', 'https://fapi.binance.com'
+    finality_settle_ms = 7000   # docs/live/V6_FINALITY.md
+    feed, symbols, prefix, max_limit = 'linear_perpetual', _USDT, '/fapi/v1', 499
+    intervals = {'M1': '1m', 'M5': '5m', 'M15': '15m', 'H1': '1h'}
+
+
+class BybitLinear(BybitSpot):
+    id, name = 'bybit_linear', 'Bybit USDT linear perpetual'
+    finality_settle_ms = 4000   # docs/live/V6_FINALITY.md
+    feed, symbols, category = 'linear_perpetual', _USDT, 'linear'
+    intervals = {'M1': '1', 'M5': '5', 'M15': '15', 'H1': '60'}
+
+
+class SpotWindow(Provider):
+    """Request one bounded page, preserve holes and never promote an unconfirmed row."""
+    def klines(self, symbol, tf, limit, start_ms=None, now_ms=None):
+        symbol = self.check_symbol(symbol)
+        interval = self.interval(tf)
+        limit = max(1, min(int(limit), self.max_limit))
+        now = self.server_time_ms() if now_ms is None else int(now_ms)
+        step = T.FIXED_MS[tf]
+        start = now // step * step - (limit - 1) * step if start_ms is None else int(start_ms)
+        end = min(now, start + limit * step - 1)
+        if end < start:
+            return []
+        try:
+            rows, unconfirmed = self.page(symbol, interval, start, end, limit)
+            bars = self._parse(rows, tf, now)
+        except (ValueError, IndexError, TypeError, KeyError, AttributeError, OverflowError):
+            raise ProviderError('Malformed candle page') from None
+        return [replace(b, closed=False) if b.open_ms in unconfirmed else b
+                for b in bars if start <= b.open_ms <= end]
+
+    def server_time_ms(self):
+        try:
+            return int(self.clock(self._get(self.time_path, {}))) * self.clock_unit
+        except (ValueError, IndexError, TypeError, KeyError, AttributeError, OverflowError):
+            raise ProviderError('Malformed server clock') from None
+
+
+class OKXSpot(SpotWindow):
+    id, name, venue, base = 'okx', 'OKX Spot', 'OKX', 'https://www.okx.com'
+    finality_settle_ms = 2000   # docs/live/V6_FINALITY.md
+    symbols, max_limit = _USDT, 100
+    intervals = {'M1': '1m', 'M5': '5m', 'M15': '15m', 'H1': '1H'}
+    time_path, clock_unit = '/api/v5/public/time', 1
+
+    def clock(self, body):
+        return body['data'][0]['ts']
+
+    def page(self, symbol, interval, start, end, limit):
+        body = self._get('/api/v5/market/history-candles',
+                         {'instId': symbol[:-4] + '-USDT', 'bar': interval,
+                          'before': start - 1, 'after': end + 1, 'limit': limit})
+        if body.get('code') != '0':
+            raise ProviderError('OKX request rejected', permanent=body.get('code') in ('51001', '51000'))
+        rows = body['data']
+        if any(r[8] not in ('0', '1') for r in rows):
+            raise ProviderError('Invalid OKX confirmation')
+        return rows, {int(r[0]) for r in rows if r[8] == '0'}
+
+
+class CoinbaseSpot(SpotWindow):
+    id, name, venue = 'coinbase', 'Coinbase Advanced Spot', 'COINBASE'
+    finality_settle_ms = 1500   # docs/live/V6_FINALITY.md
+    base, symbols, max_limit = 'https://api.coinbase.com/api/v3/brokerage', _USD, 350
+    intervals = {'M1': 'ONE_MINUTE', 'M5': 'FIVE_MINUTE', 'M15': 'FIFTEEN_MINUTE', 'H1': 'ONE_HOUR'}
+    time_path, clock_unit = '/time', 1000
+
+    def clock(self, body):
+        return body['epochSeconds']
+
+    def page(self, symbol, interval, start, end, limit):
+        pair = symbol[:-3] + '-USD'
+        body = self._get(f'/market/products/{pair}/candles',
+                         {'granularity': interval, 'start': start // 1000, 'end': end // 1000, 'limit': limit})
+        return [[int(c['start']) * 1000, c['open'], c['high'], c['low'], c['close'], c.get('volume')]
+                for c in body['candles']], set()
+
+
+class KrakenSpot(SpotWindow):
+    id, name, venue, base = 'kraken', 'Kraken Spot', 'KRAKEN', 'https://api.kraken.com'
+    finality_settle_ms = 1000   # docs/live/V6_FINALITY.md
+    symbols, max_limit = _USD, 720
+    intervals = {'M1': '1', 'M5': '5', 'M15': '15', 'H1': '60'}
+    time_path, clock_unit = '/0/public/Time', 1000
+
+    def clock(self, body):
+        return body['result']['unixtime']
+
+    def page(self, symbol, interval, start, end, limit):
+        pair = 'XBTUSD' if symbol == 'BTCUSD' else symbol
+        body = self._get('/0/public/OHLC', {'pair': pair, 'interval': interval, 'since': start // 1000})
+        if body['error']:
+            code = str(body['error'][0]).split(':')[-1][:40] if isinstance(body['error'], list) else ''
+            limited = 'rate limit' in code.lower() or 'too many' in code.lower()
+            raise ProviderError(f'Kraken request rejected ({code})' if code.replace(' ', '').isalnum() else
+                                'Kraken request rejected', retry_after=3 if limited else 0)
+        (rows,) = [v for k, v in body['result'].items() if k != 'last']
+        # Kraken always includes the in-progress row. Never infer finality for it.
+        partial = int(rows[-1][0]) * 1000
+        return [[int(r[0]) * 1000, *r[1:5], r[6]] for r in rows], {partial}
+
+
+EXTRA_PROVIDERS = {cls.id: cls for cls in (OKXSpot, CoinbaseSpot, KrakenSpot, BinanceUSDM, BybitLinear)}
+PROVIDERS.update(EXTRA_PROVIDERS)

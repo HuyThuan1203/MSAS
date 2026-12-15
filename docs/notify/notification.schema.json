@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://msas.local/schemas/notification.schema.json",
+  "title": "MSAS notification record",
+  "description": "One outbox line. See docs/notify/NOTIFICATION_CONTRACT.md. Closed candles only; no trading advice.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "dedupe_key", "kind", "priority", "status", "venue", "symbol", "timeframe", "candle", "levels", "trend", "signal", "provisional", "source", "timestamps", "text", "image"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "pattern": "^n_[0-9a-f]{20}$", "description": "sha256(dedupe_key|status|candle ohlcv|revision) prefix; stable across runs."},
+    "dedupe_key": {"type": "string", "minLength": 10, "description": "provider_id|symbol|timeframe|kind|candle_open_utc|engine_version"},
+    "supersedes": {"type": ["string", "null"], "pattern": "^n_[0-9a-f]{20}$", "description": "id of the record this update/retract replaces."},
+    "kind": {"enum": ["mss_reversal", "cisd_wick", "cisd_delivery", "major_levels", "main_trend_flip", "feed_status"]},
+    "priority": {"enum": ["high", "medium", "low"]},
+    "status": {"enum": ["new", "update", "retract"]},
+    "venue": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "feed", "badge"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1, "description": "Provider id (binance, binance_usdm, ...) or 'replay'."},
+        "name": {"type": "string"},
+        "feed": {"enum": ["spot", "linear_perpetual", "synthetic", "replay"]},
+        "badge": {"type": "string", "pattern": "^\\[[A-Z0-9 _-]+\\]$", "description": "Neutral text badge, e.g. [BINANCE]. No logos."}
+      }
+    },
+    "symbol": {
+      "type": "object", "additionalProperties": false, "required": ["id", "base", "quote", "display"],
+      "properties": {"id": {"type": "string"}, "base": {"type": "string"}, "quote": {"type": ["string", "null"]}, "display": {"type": "string"}}
+    },
+    "timeframe": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "minutes"],
+      "properties": {"id": {"type": "string"}, "label": {"type": "string"}, "minutes": {"type": ["integer", "null"], "minimum": 1}}
+    },
+    "candle": {
+      "type": ["object", "null"], "additionalProperties": false,
+      "required": ["index", "open_utc", "close_utc", "ohlcv"],
+      "description": "The CLOSED candle on which the event is knowable (event `at`), never the pivot centre. null only for feed_status.",
+      "properties": {
+        "index": {"type": "integer", "minimum": 0},
+        "open_utc": {"type": "string", "format": "date-time"},
+        "close_utc": {"type": "string", "format": "date-time", "description": "Exclusive end of the candle."},
+        "ohlcv": {
+          "type": "object", "additionalProperties": false, "required": ["open", "high", "low", "close", "volume"],
+          "properties": {"open": {"type": "number"}, "high": {"type": "number"}, "low": {"type": "number"}, "close": {"type": "number"}, "volume": {"type": ["number", "null"], "description": "null when the source has no volume; never 0 as a stand-in."}}
+        }
+      }
+    },
+    "levels": {
+      "type": ["object", "null"], "additionalProperties": false, "required": ["MH", "ML", "internal_high", "internal_low"],
+      "description": "Active levels AFTER this candle closed. null = not confirmed.",
+      "properties": {"MH": {"type": ["number", "null"]}, "ML": {"type": ["number", "null"]}, "internal_high": {"type": ["number", "null"]}, "internal_low": {"type": ["number", "null"]}}
+    },
+    "trend": {
+      "type": ["object", "null"], "additionalProperties": false, "required": ["main", "internal"],
+      "properties": {"main": {"enum": ["up", "down", "unknown"]}, "internal": {"enum": ["up", "down", "unknown"]}}
+    },
+    "signal": {
+      "type": ["object", "null"], "additionalProperties": false, "required": ["label", "direction", "price", "level_broken", "fvg"],
+      "properties": {
+        "label": {"enum": ["S+", "C", "B", "MH/ML", "FLIP"]},
+        "direction": {"enum": ["up", "down"], "description": "Direction the signal points to (S+: new Main; C: attempted; B: early delivery shift; MH/ML: Main trend; FLIP: new Main)."},
+        "price": {"type": ["number", "null"], "description": "Close of the signal candle (S+, B, FLIP); wick extreme for C; null for MH/ML."},
+        "level_broken": {"type": ["number", "null"], "description": "S+/C: the Major level crossed; B: referenceOpen of the last old-direction cluster; else null."},
+        "fvg": {
+          "type": ["object", "null"], "additionalProperties": false, "required": ["strength", "direction", "top", "bottom", "at_index"],
+          "properties": {"strength": {"enum": ["strong", "weak"]}, "direction": {"enum": ["up", "down"]}, "top": {"type": "number"}, "bottom": {"type": "number"}, "at_index": {"type": "integer", "minimum": 0}}
+        }
+      }
+    },
+    "provisional": {
+      "type": "object", "additionalProperties": false, "required": ["signal_rule", "levels", "fvg", "reasons"],
+      "properties": {
+        "signal_rule": {"enum": ["source", "interpretation", "n/a"], "description": "source = explicit PPT slide; interpretation = operational reading of a slide (rulebook status I)."},
+        "levels": {"type": "boolean", "description": "true while Major/Internal selection is provisional (MAJOR_PIVOT_SELECTION.md)."},
+        "fvg": {"type": "boolean", "description": "true when an FVG strength is attached (body-ratio 0.6 and window are provisional)."},
+        "reasons": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false, "required": ["lineage_id", "revision", "engine_version", "event_id"],
+      "properties": {"lineage_id": {"type": "string"}, "revision": {"type": "integer", "minimum": 1}, "engine_version": {"type": "string"}, "event_id": {"type": ["string", "null"]}}
+    },
+    "timestamps": {
+      "type": "object", "additionalProperties": false, "required": ["candle_close", "finalized", "detected", "emitted"],
+      "properties": {
+        "candle_close": {"type": ["string", "null"], "format": "date-time"},
+        "finalized": {"type": ["string", "null"], "format": "date-time", "description": "candle_close + provider finality_settle_ms (provider clock)."},
+        "detected": {"type": ["string", "null"], "format": "date-time", "description": "When the engine produced the event. Generator: equals finalized (deterministic replay)."},
+        "emitted": {"type": ["string", "null"], "format": "date-time", "description": "Set by the sender; null in generator output."}
+      }
+    },
+    "text": {
+      "type": "object", "additionalProperties": false, "required": ["en", "vi"],
+      "properties": {"en": {"$ref": "#/$defs/text"}, "vi": {"$ref": "#/$defs/text"}}
+    },
+    "image": {
+      "type": ["object", "null"], "additionalProperties": false, "required": ["path", "width", "height", "sha256"],
+      "properties": {"path": {"type": "string"}, "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "object", "additionalProperties": false, "required": ["short", "long"],
+      "properties": {"short": {"type": "string", "minLength": 1, "maxLength": 240}, "long": {"type": "string", "minLength": 1, "maxLength": 1000, "description": "<= 1000 so it also fits a Telegram photo caption (1024)."}}
+    }
+  }
+}
