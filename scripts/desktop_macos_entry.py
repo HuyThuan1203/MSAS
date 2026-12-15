@@ -120,7 +120,7 @@ def provider_smoke(report: Path) -> None:
 def show_window(url: str, home: Path, smoke: Path | None) -> None:
     import webview
 
-    window = webview.create_window("MSAS 1.0.0", url, width=1440, height=900, min_size=(900, 560))
+    window = webview.create_window("MSAS 1.1.0", url, width=1440, height=900, min_size=(900, 560))
 
     def gui_smoke() -> None:
         try:
@@ -173,6 +173,12 @@ def serve(args, home: Path) -> None:
         },
         "storage": {"data_dir": str(home / "market_data")},
     }, env={})
+    # Offer other venues on first install. Only the selected source is polled.
+    if not (simulated or args.self_test or args.replay) and not (home / "msas.config.json").exists():
+        cfg["realtime"]["additional_providers"] = [
+            "okx", "coinbase", "kraken", "binance_usdm", "bybit_linear"
+        ]
+        config.validate(cfg)
     server.configure(cfg)
 
     class Handler(server.Handler):

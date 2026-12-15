@@ -13,9 +13,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from build_desktop_windows import BASE_JS, BASELINE, NATIVE_TAIL, ROOT, VERSION, parity, run, stage_payload
+from build_desktop_windows import BASE_JS, BASELINE, NATIVE_TAIL, ROOT, parity, run, stage_payload
 
 QUICKJS_COMMIT = "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
+VERSION = "1.1.0"
 MIN_MACOS = "13.0"
 
 

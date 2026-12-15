@@ -5,7 +5,7 @@ import hashlib, json, os, random, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = "fe57f24156b48c3b3ccae5caf068056b75e8feab"
+BASELINE = "1b28dea0e713c5f325a538b6ecf998a7483b6dd4"
 VERSION = "1.0.0"
 WORK = ROOT / "desktop-build-work"
 STAGE = WORK / "stage"
@@ -46,7 +46,7 @@ BRIDGE = """function getAnalysis(i){
  xhr.send(JSON.stringify({candles:candles.slice(0,i+1),end:i}));
  if(xhr.status!==200){const e=Error('MSAS native engine unavailable ('+xhr.status+')');setError(e.message);stop();throw e;}
  const result=JSON.parse(xhr.responseText);
- cache.set(i,result);if(cache.size>140)cache.delete(cache.keys().next().value);
+ cache.set(i,result);if(cache.size>(liveMode?4:140))cache.delete(cache.keys().next().value);
  return result;
 }
 """
@@ -215,7 +215,9 @@ def stage_payload(destination):
     js=js[:start]+BRIDGE+js[end:]
     # Live head: the browser has no JS engine here, so the head is the native
     # cold prefix (same result the incremental stream is tested to equal).
-    for old,new in (("stream=ADV.createStream();\n for(const candle of candles)stream.append(candle);\n headAnalysis=stream.current();\n",""),
+    # Live opens at the head. Avoid starting an extra native engine for bar zero.
+    for old,new in (("current=0;analysis=getAnalysis(0);","current=liveMode?initialIndex:0;analysis=getAnalysis(current);"),
+                    ("stream=ADV.createStream();\n for(const candle of candles)stream.append(candle);\n headAnalysis=stream.current();\n",""),
                     ("headAnalysis=stream.append(c);","headAnalysis=null;")):
         assert js.count(old)==1,old
         js=js.replace(old,new)
