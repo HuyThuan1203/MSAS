@@ -542,13 +542,23 @@ class OKXSpot(SpotWindow):
         return rows, {int(r[0]) for r in rows if r[8] == '0'}
 
 
-    # ---- V7 WebSocket: OKX v5 business channel candle<bar> (confirm "1" = final) ----
-    ws_url = 'wss://ws.okx.com:8443/ws/v5/business'
+    # ---- V7 / V7.1 WebSocket: OKX v5 business endpoint (candle<bar> + trades-all) ------------------------------
+    # Sources (read 2026-12-16): https://www.okx.com/docs-v5/en/ (WebSocket overview: ping/pong < 30 s, 3 connection
+    # requests/s per IP, 480 subscribe/unsubscribe per connection per hour, notice 64008 = reconnect for an upgrade,
+    # 64010 = port 8443 retired), https://www.okx.com/docs-v5/log_en (port 8443 closed to the public internet from
+    # 2026-10-31: the adapter now uses 443) and https://www.okx.com/help/changes-to-v5-api-websocket-subscription-
+    # parameter-and-url (candle channels live on /ws/v5/business). `trades-all` on the same business endpoint was
+    # verified by a live subscribe on 2026-12-16 but its section of the docs page could not be fetched (page is 400 k
+    # characters): treat it as live-verified, doc-unverified. Candle pushes `confirm` "0"/"1"; no event time.
+    ws_url = 'wss://ws.okx.com/ws/v5/business'
     ws_native_final = False    # REST settle 2 s until stream confirm is proven equal (PROVIDER_MATRIX.md)
     ws_ping_text = 'ping'      # OKX closes idle connections after 30 s; it answers 'pong'
+    ws_min_reconnect_s = 1.0
+    ws_max_connects_per_10min = 60
 
     def ws_streams(self, symbol, tf):
-        return [f'candle{self.interval(tf)}:{self.check_symbol(symbol)[:-4]}-USDT']
+        inst = f'{self.check_symbol(symbol)[:-4]}-USDT'
+        return [f'candle{self.interval(tf)}:{inst}', f'trades-all:{inst}']
 
     def ws_open_url(self, streams):
         return self.ws_url
@@ -570,15 +580,43 @@ class OKXSpot(SpotWindow):
             return None
         try:
             msg = json.loads(text)
-            arg, rows = msg.get('arg') or {}, msg.get('data')
-            if not rows or 'event' in msg or not str(arg.get('channel', '')).startswith('candle'):
+            if not isinstance(msg, dict):
+                raise ValueError('frame')
+            event = msg.get('event')
+            if event:
+                if event == 'notice' and str(msg.get('code')) == '64008':
+                    raise ProviderError('Venue asked for a reconnect (service upgrade)')
+                if event == 'notice':
+                    self.ws_count('notice_' + str(msg.get('code')))
+                elif event in ('error', 'channel-conn-count-error'):
+                    self.ws_count('rejected')
                 return None
-            r = rows[-1]
+            arg, rows = msg.get('arg') or {}, msg.get('data')
+            channel, inst = str(arg.get('channel', '')), arg.get('instId')
+            if not rows or not inst:
+                return None
+            if channel == 'trades-all':
+                last = max(rows, key=lambda r: int(r['ts']))
+                ts, px = int(last['ts']), float(last['px'])          # parse first: a bad frame must not touch state
+                self._last_trade_ms = getattr(self, '_last_trade_ms', {})
+                self._last_trade_ms[inst] = max(ts, self._last_trade_ms.get(inst, 0))
+                return f'{channel}:{inst}', 'trade', (ts, px, ts)
+            if not channel.startswith('candle'):
+                return None
+            r = max(rows, key=lambda x: int(x[0]))
             if r[8] not in ('0', '1'):
                 raise ValueError('confirm')
-            bar = Bar(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]), r[8] == '1')
-            return f"{arg['channel']}:{arg['instId']}", 'kline', (bar, None)   # OKX publishes no event time
-        except (TypeError, KeyError, ValueError, IndexError, OverflowError):
+            closed = r[8] == '1'
+            bar = self.ws_bar(channel[6:], int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]),
+                              float(r[5]), closed)
+            if bar is None:
+                return None
+            # A forming push has no event time of its own: stamp it with the newest trade this connection delivered
+            # (same TCP order, so the push already contains it) so it cannot move the close backwards over a newer
+            # trade; a final carries none. Nothing is invented when no trade was seen.
+            src = None if closed else getattr(self, '_last_trade_ms', {}).get(inst)
+            return f'{channel}:{inst}', 'kline', (bar, src)
+        except (TypeError, KeyError, ValueError, IndexError, OverflowError, AttributeError):
             raise ProviderError('Malformed stream payload') from None
 
 
