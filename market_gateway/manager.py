@@ -240,7 +240,7 @@ class Series:
                     for e, c in zip(part, cursors):
                         e['cursor'] = c
                 except OSError:
-                    pass                                  # candles are durable; the next start logs them
+                    pass                                  # candles are durable; the next start logs them once any event is logged
             if self.mgr.plugin_host is not None:
                 for e in part:
                     self.mgr.plugin_host.on_event(e)

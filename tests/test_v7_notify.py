@@ -189,6 +189,30 @@ class DeliveryTests(Base):
         self.assertEqual(self.tx.calls[2]['reply_to'], self.tx.calls[1]['message_id'])
         self.assertEqual(Outbox(self.db).get(self.rows('sent')[0][0])['message_ref'], ref)
 
+    def test_retract_reaches_the_user_when_the_update_before_it_died(self):
+        n = self.make()
+        new, upd, back = rec(), rec(status='update', supersedes=None), rec(status='retract', supersedes=None)
+        upd.update(supersedes=new['id'], dedupe_key=new['dedupe_key'])
+        back.update(supersedes=upd['id'], dedupe_key=new['dedupe_key'])
+        n.on_signal(entry(new))
+        n.run_once()
+        n.on_signal(entry(upd))
+        Outbox(self.db).mark_dead(self.rows('pending')[0][0], 'all attempts failed')
+        n.on_signal(entry(back))
+        self.clock.t += 5000
+        n.run_once()
+        self.assertEqual(len(self.tx.calls), 2)
+        self.assertEqual(self.tx.calls[1]['reply_to'], self.tx.calls[0]['message_id'])
+
+    def test_signal_lookup_uses_an_index(self):
+        n = self.make()
+        seen, query = [], self.db.query
+        self.db.query = lambda sql, args=(): (seen.append((sql, args)), query(sql, args))[1]
+        n._latest('telegram:1', rec())
+        self.db.query = query
+        plan = ' '.join(str(r) for r in query('EXPLAIN QUERY PLAN ' + seen[0][0], seen[0][1]))
+        self.assertIn('notification_outbox_signal', plan)
+
     def test_retract_of_unsent_is_dropped(self):
         n = self.make()
         n.on_signal(entry(rec('mss_reversal', 'retract', supersedes='n_' + 'a' * 20)))

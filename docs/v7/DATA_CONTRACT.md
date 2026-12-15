@@ -152,9 +152,13 @@ Crash rule (at least once, deduplicated by a deterministic id):
   acknowledged, and every unacknowledged request runs again.
 
 `commit_derived` and `engine_checkpoints` exist in the schema and are tested,
-but the gateway does not use them yet. Known limit: if the process dies after a
-correction is stored and before its retraction is queued (milliseconds), that
-retraction is not sent.
+but the gateway does not use them yet. Known limits:
+
+* If the process dies after a correction is stored and before its retraction is
+  queued (milliseconds), that retraction is not sent.
+* If every write to a still empty `event_log` fails during a catch-up, the next
+  start has no first logged event to repair from, and those candles stay out of
+  the log. They are in the candle store.
 
 ## 6. Versioning
 

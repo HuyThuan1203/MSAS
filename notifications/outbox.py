@@ -92,29 +92,31 @@ class Notifier:
         return now - close > self.max_age_timeframes * int(mins) * 60_000
 
     def _original(self, destination, rec, before=None):
-        """(state, message_ref) of the message `rec` corrects. The exact id first; otherwise the latest message about
-        the same signal: after a restart the engine no longer knows the id of an update it sent earlier."""
+        """(state, message_ref) of the message `rec` corrects. The exact id if that message can have reached the
+        user; otherwise the latest one about the same signal that can. The exact one may be unknown (the engine
+        forgets the id of an update over a restart) or dead (all attempts failed) while the alert before it was read."""
         rows = self.db.query('SELECT state, message_ref FROM notification_outbox WHERE destination = ? AND '
                              'event_id = ? AND revision = 0', (destination, rec['supersedes']))
-        if rows:
+        if rows and rows[0][0] in LIVE_STATES:
             return rows[0]
         last = self._latest(destination, rec, before)
         return last[:2] if last and last[2]['status'] != 'retract' else None
 
     def _latest(self, destination, rec, before=None):
-        """(state, message_ref, record) of the newest other message about the same signal, or None.
+        """(state, message_ref, record) of the newest other message about the same signal that is not dead, or None.
         `before`: only outbox rows older than this id."""
         if not rec.get('dedupe_key'):
             return None
         rows = self.db.query("SELECT state, message_ref, payload FROM notification_outbox WHERE destination = ? AND "
-                             "event_id <> ? AND json_extract(payload, '$.record.dedupe_key') = ? AND id < ? ORDER BY id DESC LIMIT 1",
-                             (destination, rec['id'], rec['dedupe_key'], before or 2**62))
+                             "event_id <> ? AND json_extract(payload, '$.record.dedupe_key') = ? AND id < ? "
+                             f"AND state IN ({','.join('?' * len(LIVE_STATES))}) ORDER BY id DESC LIMIT 1",
+                             (destination, rec['id'], rec['dedupe_key'], before or 2**62, *LIVE_STATES))
         return (rows[0][0], rows[0][1], json.loads(rows[0][2])['record']) if rows else None
 
     def _already_told(self, destination, rec) -> bool:
         """A signal replayed as new after a restart, whose corrected form was already sent under another id."""
         last = self._latest(destination, rec)
-        return bool(last and last[0] in LIVE_STATES and last[2]['status'] != 'retract'
+        return bool(last and last[2]['status'] != 'retract'
                     and all(last[2].get(k) == rec.get(k) for k in ('signal', 'levels', 'trend')))
 
     def on_signal(self, entry: dict) -> int:

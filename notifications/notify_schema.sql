@@ -20,3 +20,7 @@ CREATE TABLE IF NOT EXISTS notify_pairing (
     used_ms     INTEGER,
     created_ms  INTEGER NOT NULL
 );
+
+-- Finds the earlier messages about one signal without scanning the outbox (Notifier._latest).
+CREATE INDEX IF NOT EXISTS notification_outbox_signal
+    ON notification_outbox(destination, json_extract(payload, '$.record.dedupe_key'), id);
