@@ -11,6 +11,7 @@ import json
 import math
 import time
 import threading
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import re
 import urllib.error
@@ -565,7 +566,7 @@ class OKXSpot(SpotWindow):
             raise ProviderError('Malformed stream payload') from None
 
 
-class CoinbaseSpot(SpotWindow):
+class CoinbaseSpot(SubscribeByMessage, SpotWindow):
     id, name, venue = 'coinbase', 'Coinbase Advanced Spot', 'COINBASE'
     finality_settle_ms = 1500   # docs/live/V6_FINALITY.md
     base, symbols, max_limit = 'https://api.coinbase.com/api/v3/brokerage', _USD, 350
@@ -574,6 +575,94 @@ class CoinbaseSpot(SpotWindow):
 
     def clock(self, body):
         return body['epochSeconds']
+
+    # ---- V7.1 WebSocket (I23). Source: https://docs.cdp.coinbase.com/coinbase-app/advanced-trade-apis/websocket/
+    # websocket-overview, .../websocket-channels, .../websocket-rate-limits and the candles/heartbeats API reference
+    # (read 2026-12-16). Public market-data endpoint, no JWT; one channel per subscribe message; disconnected if no
+    # subscribe within 5 s; 8 connections and 8 unauthenticated messages per second per IP; idle channels close within
+    # 60-90 s, so `heartbeats` (1/s) is subscribed too. The candles channel carries FIVE-MINUTE buckets only
+    # ("updated every second" in the doc; measured ~10 s on 2026-12-16) and NO closed flag: the stream is forming-only,
+    # M5 only, and every other timeframe stays on REST. `sequence_num` is per connection and gap-checked.
+    ws_url = 'wss://advanced-trade-ws.coinbase.com'
+    ws_forming_only = True
+    ws_min_reconnect_s = 1.0
+    ws_max_connects_per_10min = 60
+    ws_candle_timeframe = 'M5'
+
+    def _pair(self, symbol):
+        return self.check_symbol(symbol)[:-3] + '-USD'
+
+    def ws_streams(self, symbol, tf):
+        pair = self._pair(symbol)
+        self.interval(tf)
+        return [f'candles:{pair}'] if tf == self.ws_candle_timeframe else []
+
+    def _ws_sub(self, op, streams):
+        return json.dumps({'type': op, 'channel': 'candles', 'product_ids': [s.split(':', 1)[1] for s in streams]})
+
+    def ws_initial(self, streams, req_id):
+        self._seq = None                        # sequence numbers restart with every connection
+        return [self._ws_sub('subscribe', streams), json.dumps({'type': 'subscribe', 'channel': 'heartbeats'})]
+
+    def ws_subscribe(self, streams, req_id):
+        return [self._ws_sub('subscribe', streams)]
+
+    def ws_unsubscribe(self, streams, req_id):
+        return [self._ws_sub('unsubscribe', streams)]
+
+    def _ws_sequence(self, msg) -> bool:
+        """False = out-of-order or duplicate frame (dropped). A gap is counted and tolerated: the stream only feeds
+        the forming candle, and REST reconcile repairs the closed history."""
+        seq = msg.get('sequence_num')
+        if not isinstance(seq, int) or isinstance(seq, bool):
+            return True
+        last = getattr(self, '_seq', None)
+        if last is not None and seq <= last:
+            self.ws_count('seq_reorder')
+            return False
+        if last is not None and seq != last + 1:
+            self.ws_count('seq_gap')
+        self._seq = seq
+        return True
+
+    @staticmethod
+    def _rfc3339_ms(value) -> int | None:
+        m = re.fullmatch(r'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d+))?Z', str(value))
+        if not m:
+            return None
+        y, mo, d, h, mi, s = map(int, m.groups()[:6])
+        frac = int((m.group(7) or '0')[:3].ljust(3, '0'))
+        return int(datetime(y, mo, d, h, mi, s, tzinfo=timezone.utc).timestamp()) * 1000 + frac
+
+    def ws_parse(self, text):
+        """-> list of (stream, 'kline', (Bar(closed=False), event_ms)) or None."""
+        try:
+            msg = json.loads(text)
+            if not isinstance(msg, dict):
+                raise ValueError('frame')
+            if msg.get('type') == 'error' or msg.get('channel') == 'error':
+                self.ws_count('rejected')
+                return None
+            if not self._ws_sequence(msg):
+                return None
+            if msg.get('channel') != 'candles':
+                return None                                  # subscriptions, heartbeats
+            event_ms = self._rfc3339_ms(msg.get('timestamp'))
+            newest = {}
+            for event in msg['events']:
+                for c in event['candles']:
+                    start = int(c['start']) * 1000
+                    if c['product_id'] not in newest or start > newest[c['product_id']][0]:
+                        newest[c['product_id']] = (start, c)
+            out = []
+            for pid, (start, c) in newest.items():
+                bar = self.ws_bar('FIVE_MINUTE', start, float(c['open']), float(c['high']), float(c['low']),
+                                  float(c['close']), float(c['volume']), False)
+                if bar is not None:
+                    out.append((f'candles:{pid}', 'kline', (bar, event_ms)))
+            return out or None
+        except (TypeError, KeyError, ValueError, OverflowError, AttributeError, IndexError):
+            raise ProviderError('Malformed stream payload') from None
 
     def page(self, symbol, interval, start, end, limit):
         pair = symbol[:-3] + '-USD'

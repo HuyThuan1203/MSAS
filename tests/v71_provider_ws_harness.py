@@ -131,3 +131,28 @@ class Collector:
 
     def on_stream_state(self, up, detail):
         self.states.append(up)
+
+
+def series_with_real_hub(provider_id, symbol, tf, tmp):
+    """A real Series on the real StreamHub whose connect() always fails (no thread-visible network):
+    returns (manager, series, hub). REST answers come from the shared offline ``Venue`` of test_v6_providers."""
+    from market_gateway import config as C
+    from market_gateway.manager import LiveManager
+    from market_gateway.streaming import StreamHub
+    from market_gateway.adapters import PROVIDERS
+    from test_v6_providers import Venue
+
+    def refuse(url, timeout):
+        raise OSError('offline test')
+    extra = [] if provider_id in ('binance', 'bybit') else [provider_id]
+    cfg = C.load(Path(tmp) / 'none.json',
+                 {'realtime': {'enabled': True, 'autostart': [], 'history_limit': 50, 'additional_providers': extra,
+                               'finality_settle_ms': {p: 0 for p in PROVIDERS}},
+                  'storage': {'data_dir': str(Path(tmp) / 'md')}}, env={})
+    mgr = LiveManager(cfg, fetch=Venue(), start_threads=False,
+                      hub_factory=lambda fresh: StreamHub(fresh, connect=refuse))
+    s = mgr.subscribe(provider_id, symbol, tf)
+    s.step()
+    if s.provider.ws_url not in mgr.hubs:      # the shared offline Venue serves M1-spaced rows: a non-M1 REST
+        s._attach_stream()                     # bootstrap fails there, so attach exactly as bootstrap would
+    return mgr, s, mgr.hubs[s.provider.ws_url]

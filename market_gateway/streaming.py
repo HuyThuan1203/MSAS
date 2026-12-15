@@ -263,12 +263,12 @@ class StreamHub:
             self._conn_messages += 1
             if parsed is None:
                 continue
-            stream, kind, payload = parsed
-            with self.lock:
-                self.messages += 1
-                sinks = list(self.routes.get(stream, ()))
-            for sink in sinks:
-                try:
-                    sink.on_stream(stream, kind, payload, receive_ms)
-                except Exception:
-                    pass   # one broken sink never stops the shared connection
+            for stream, kind, payload in (parsed if isinstance(parsed, list) else [parsed]):   # a frame may carry several products
+                with self.lock:
+                    self.messages += 1
+                    sinks = list(self.routes.get(stream, ()))
+                for sink in sinks:
+                    try:
+                        sink.on_stream(stream, kind, payload, receive_ms)
+                    except Exception:
+                        pass   # one broken sink never stops the shared connection
