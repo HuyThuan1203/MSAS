@@ -1,8 +1,8 @@
-name: MSAS Desktop 1.0.0 candidate
+name: MSAS Windows desktop
 on:
   push:
-    branches: ['desktop-build/msas-1.0.0']
-    paths: ['scripts/build_desktop_windows.py', '.github/workflows/desktop-windows.yml']
+    branches: ['desktop-build/**']
+    paths: ['scripts/build_desktop_windows.py', 'VERSION', '.github/workflows/desktop-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,12 +32,16 @@ jobs:
             choco install innosetup --version=6.4.3 --yes --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Read product version
+        id: ver
+        shell: bash
+        run: echo "v=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
       - name: Compile native engine, verify parity, package and smoke-test
         run: python scripts/build_desktop_windows.py
       - name: Upload candidate only after build gates pass
         uses: actions/upload-artifact@v4
         with:
-          name: MSAS_1.0.0_Windows_x64
+          name: MSAS_${{ steps.ver.outputs.v }}_Windows_x64
           path: desktop-release/
           if-no-files-found: error
           retention-days: 7

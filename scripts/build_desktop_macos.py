@@ -16,7 +16,8 @@ from pathlib import Path
 from build_desktop_windows import BASE_JS, BASELINE, NATIVE_TAIL, ROOT, parity, run, stage_payload
 
 QUICKJS_COMMIT = "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
-VERSION = "1.1.0"
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+BUNDLE_VERSION = VERSION.split("-")[0]  # CFBundle*Version must be numeric
 MIN_MACOS = "13.0"
 
 
@@ -59,6 +60,9 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
         "--distpath", work / "dist", "--workpath", work / "pyinstaller", "--specpath", work,
         "--paths", ROOT, "--paths", ROOT / "app",
         "--collect-all", "webview", "--collect-data", "certifi",
+        "--collect-submodules", "market_gateway",
+        "--add-data", f"{ROOT / 'market_gateway' / 'db' / 'migrations'}:market_gateway/db/migrations",
+        "--add-data", f"{ROOT / 'VERSION'}:.",
         "--add-data", f"{stage / 'static'}:static", "--add-data", f"{stage / 'samples'}:samples",
         "--add-binary", f"{engine}:.", "--add-data", f"{stage / 'QUICKJS-LICENSE.txt'}:.",
         ROOT / "scripts" / "desktop_macos_entry.py",
@@ -68,7 +72,7 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
     with info.open("rb") as stream:
         metadata = plistlib.load(stream)
     metadata.update(
-        CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION,
+        CFBundleShortVersionString=BUNDLE_VERSION, CFBundleVersion=BUNDLE_VERSION, MSASReleaseVersion=VERSION,
         LSMinimumSystemVersion=MIN_MACOS, NSHighResolutionCapable=True,
         NSAppTransportSecurity={"NSAllowsLocalNetworking": True},
     )

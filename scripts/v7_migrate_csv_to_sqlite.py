@@ -163,6 +163,12 @@ def main(argv=None) -> int:
         except (OSError, ValueError, KeyError, TypeError, csv.Error, sqlite3.Error) as exc:
             item.update(status='FAIL', error=f'{type(exc).__name__}: {exc}')
         report['series'].append(item)
+    if conn is not None:  # whole-series parity: a series present only in the DB is an extra, not a pass
+        seen = {i['series_key'] for i in report['series']}
+        for (key,) in conn.execute('SELECT DISTINCT series_key FROM candle_revisions ORDER BY series_key'):
+            if key not in seen:
+                report['series'].append({'series': key, 'series_key': key, 'status': 'FAIL',
+                                         'error': 'series present in DB but absent from CSV tree'})
     if db is not None:
         report['integrity_check'] = db.integrity_check()
         report['db_info'] = db.info()

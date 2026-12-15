@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Windows x64 Desktop candidate 1.0.0. Build-only file, not distributed."""
+"""Windows x64 desktop build (version from the VERSION file). Build-only file, not distributed."""
 from __future__ import annotations
 import hashlib, json, os, random, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "1b28dea0e713c5f325a538b6ecf998a7483b6dd4"
-VERSION = "1.0.0"
+VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
 WORK = ROOT / "desktop-build-work"
 STAGE = WORK / "stage"
 RELEASE = ROOT / "desktop-release"
@@ -99,6 +99,7 @@ def main():
         "autostart":[{"provider":"binance","symbol":"BTCUSDT","timeframes":["M15"]}]},
       "storage":{"data_dir":str(home/"market_data")}
     },env={})
+    server.APP_VERSION=(BUNDLE/"VERSION").read_text("utf-8").strip()
     server.configure(cfg)
     class Handler(server.Handler):
         def allowed(self):
@@ -141,6 +142,7 @@ def main():
             with urllib.request.urlopen(req,timeout=30) as r: result=json.load(r)
             with urllib.request.urlopen(url,timeout=10) as r: html=r.read().decode()
             assert health["ok"] and result["end"]==len(candles)-1 and "advanced" in result
+            assert health["version"]==(BUNDLE/"VERSION").read_text("utf-8").strip()
             assert 'src="/engine.js"' not in html and 'src="/advanced_engine.js"' not in html
             for path in ("/engine.js","/advanced_engine.js"):
                 try:
@@ -150,7 +152,7 @@ def main():
             Path(a.self_test).write_text(json.dumps({"status":"PASS","health":health,"native_prefix":len(candles),"core_source_http":404}),encoding="utf-8")
         else:
             import webview
-            webview.create_window("MSAS 1.0.0",url,width=1440,height=900,min_size=(900,560))
+            webview.create_window("MSAS "+server.APP_VERSION,url,width=1440,height=900,min_size=(900,560))
             webview.start(gui="edgechromium",debug=False,private_mode=False,storage_path=str(home/"webview"))
     finally:
         http.shutdown()
@@ -170,14 +172,15 @@ if __name__=="__main__":
 INNO = r'''[Setup]
 AppId=MSAS.Desktop
 AppName=MSAS
-AppVersion=1.0.0
+AppVersion=@VERSION@
+VersionInfoVersion=@NUMERIC@
 DefaultDirName={localappdata}\Programs\MSAS
 DefaultGroupName=MSAS
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=desktop-release
-OutputBaseFilename=MSAS_1.0.0_Setup_x64
+OutputBaseFilename=MSAS_@VERSION@_Setup_x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -233,7 +236,7 @@ def stage_payload(destination):
 def stage():
     stage_payload(STAGE)
     (STAGE/"desktop_entry.py").write_text(ENTRY,encoding="utf-8")
-    (ROOT/"desktop-build.iss").write_text(INNO,encoding="utf-8")
+    (ROOT/"desktop-build.iss").write_text(INNO.replace("@VERSION@",VERSION).replace("@NUMERIC@",".".join((VERSION.split("-")[0].split(".")+["0"]*4)[:4])),encoding="utf-8")
 
 def compile_engine():
     qjs=WORK/"qjs.exe"
@@ -303,6 +306,7 @@ def main():
          "--distpath",WORK/"dist","--workpath",WORK/"pyinstaller","--specpath",WORK,
          "--paths",ROOT,"--paths",ROOT/"app","--hidden-import","server","--hidden-import","importer",
          "--collect-submodules","market_gateway","--collect-all","webview",
+         "--add-data",str(ROOT/"market_gateway"/"db"/"migrations")+";market_gateway/db/migrations","--add-data",str(ROOT/"VERSION")+";.",
          "--add-data",str(STAGE/"static")+";static","--add-data",str(STAGE/"samples")+";samples",
          "--add-binary",str(engine)+";.","--add-data",str(STAGE/"QUICKJS-LICENSE.txt")+";.",
          STAGE/"desktop_entry.py"],cwd=ROOT)
@@ -315,7 +319,7 @@ def main():
     iscc=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Inno Setup 6"/"ISCC.exe"
     assert iscc.is_file(),"Install Inno Setup 6"
     run([iscc,ROOT/"desktop-build.iss"],cwd=ROOT)
-    setup=RELEASE/"MSAS_1.0.0_Setup_x64.exe"
+    setup=RELEASE/f"MSAS_{VERSION}_Setup_x64.exe"
     assert setup.is_file() and setup.read_bytes()[:2]==b"MZ"
     (RELEASE/"SHA256SUMS.txt").write_text(hashlib.sha256(setup.read_bytes()).hexdigest()+"  "+setup.name+"\n",encoding="ascii")
     (RELEASE/"STATUS.txt").write_text("Windows x64 candidate; native parity and packaged HTTP smoke passed. Unsigned. WebView2 GUI, clean-machine install, real exchange connectivity and updater NOT VERIFIED. Requires Edge WebView2 runtime. Native executable contains recoverable bytecode, not machine-code algorithm. No public release.\\n",encoding="utf-8")

@@ -1,7 +1,7 @@
 name: MSAS macOS desktop
 on:
   push:
-    branches: ['desktop-build/msas-1.0.0-universal']
+    branches: ['desktop-build/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,9 @@ jobs:
             pyobjc-core==11.1 pyobjc-framework-Cocoa==11.1 pyobjc-framework-Quartz==11.1 \
             pyobjc-framework-WebKit==11.1 pyobjc-framework-Security==11.1 \
             pyobjc-framework-UniformTypeIdentifiers==11.1
+      - name: Read product version
+        id: ver
+        run: echo "v=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
       - name: Build DMG and smoke-test a clean copy
         env:
           MSAS_MACOS_ARCH: universal2
@@ -52,7 +55,7 @@ jobs:
       - name: Upload installable macOS build
         uses: actions/upload-artifact@v4
         with:
-          name: MSAS_1.0.0_macOS_${{ matrix.arch }}
+          name: MSAS_${{ steps.ver.outputs.v }}_macOS_${{ matrix.arch }}
           path: desktop-macos-release/
           if-no-files-found: error
           retention-days: 30

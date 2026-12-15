@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 import certifi
 
 BUNDLE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+VERSION = (BUNDLE / "VERSION").read_text(encoding="utf-8").strip() if (BUNDLE / "VERSION").is_file() else (BUNDLE.parent / "VERSION").read_text(encoding="utf-8").strip()
 PORT = 18765
 
 
@@ -62,6 +63,7 @@ def http_smoke(url: str, simulated: bool) -> dict:
 
     health = get("/api/health")
     assert health["ok"] and health["datasets"] >= 4 and health["realtime"] == simulated
+    assert health["version"] == VERSION
     candles = get("/api/datasets/btcusd-sample")["candles"][:12]
     request = urllib.request.Request(
         url + "/api/desktop/analyze",
@@ -120,7 +122,7 @@ def provider_smoke(report: Path) -> None:
 def show_window(url: str, home: Path, smoke: Path | None) -> None:
     import webview
 
-    window = webview.create_window("MSAS 1.1.0", url, width=1440, height=900, min_size=(900, 560))
+    window = webview.create_window("MSAS " + VERSION, url, width=1440, height=900, min_size=(900, 560))
 
     def gui_smoke() -> None:
         try:
@@ -179,6 +181,7 @@ def serve(args, home: Path) -> None:
             "okx", "coinbase", "kraken", "binance_usdm", "bybit_linear"
         ]
         config.validate(cfg)
+    server.APP_VERSION = VERSION
     server.configure(cfg)
 
     class Handler(server.Handler):

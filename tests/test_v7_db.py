@@ -397,14 +397,45 @@ class MigrationToolTests(unittest.TestCase):
         st = S.SqliteSeriesStore(db, self.data, 'binance', 'BTCUSDT', 'M1')
         self.assertEqual(st.load(), SeriesStore(self.data, 'binance', 'BTCUSDT', 'M1').load())
         db.close()
-        day = next((self.data / 'live' / 'binance' / 'BTCUSDT' / 'M1').glob('2*.csv'))
-        day.write_text(day.read_text().replace(',101.5,', ',101.25,'))
+        days = sorted((self.data / 'live' / 'binance' / 'BTCUSDT' / 'M1').glob('2*.csv'))
+        targets = [p for p in days if ',101.5,' in p.read_text(encoding='utf-8')]
+        self.assertEqual(len(targets), 1, 'fixture must contain the corrected candle')
+        day = targets[0]
+        original = day.read_bytes()
+        self.assertEqual(original.count(b',101.5,'), 1)
+        altered = original.replace(b',101.5,', b',101.25,', 1)
+        self.assertNotEqual(original, altered)
+        day.write_bytes(altered)
         code, rep = self.run_tool()
         self.assertEqual((code, rep['verdict']), (1, 'FAIL'))
         bad = [s for s in rep['series'] if s['status'] == 'FAIL']
         self.assertEqual(len(bad), 1)
         self.assertFalse(bad[0]['checks']['exact_ohlcv'])
         self.assertTrue(bad[0]['checks']['revision_set'])
+
+    def _verified_db(self):
+        self.assertEqual(self.run_tool('--apply')[0], 0)
+
+    def test_whole_series_missing_from_db_fails(self):
+        self._verified_db()
+        key = S.storage_key('bybit', 'ETHUSDT', 'H1')
+        con = sqlite3.connect(self.db)
+        with con:
+            con.execute('DELETE FROM candle_revisions WHERE series_key = ?', (key,))
+        con.close()
+        code, rep = self.run_tool()
+        self.assertEqual((code, rep['verdict']), (1, 'FAIL'))
+        bad = [s for s in rep['series'] if s['status'] == 'FAIL']
+        self.assertEqual([s['series_key'] for s in bad], [key])
+
+    def test_whole_series_extra_in_db_fails(self):
+        self._verified_db()
+        shutil.rmtree(self.data / 'live' / 'bybit')  # CSV side loses a whole series the DB still holds
+        code, rep = self.run_tool()
+        self.assertEqual((code, rep['verdict']), (1, 'FAIL'))
+        bad = [s for s in rep['series'] if s['status'] == 'FAIL']
+        self.assertEqual([s['series_key'] for s in bad], [S.storage_key('bybit', 'ETHUSDT', 'H1')])
+        self.assertIn('absent from CSV', bad[0]['error'])
 
 
 if __name__ == '__main__':
