@@ -69,19 +69,21 @@ Commit `9c5cae7`, 60 min each, REST reconcile every 30 s.
 The reference connection recorded only 28 and 6 finals in that hour, so 32 and 6 finals have no independent comparison.
 The owner reduced the soak from 3 hours to 1 hour. The 24 h extension was not run.
 
-## Browser end to end (Chromium, 15 min, Binance spot BTCUSDT M1, commit `9c5cae7`)
+## Browser end to end (Chromium, 15 min per run, Binance spot BTCUSDT M1, localhost)
 
-Forming updates are sent at most every 50 ms.
+Forming updates are sent at most every 50 ms. Commit `8a03a7e` is the first one with the history-gap fix.
 
-| Segment | p50 | p95 | p99 |
-|---|---|---|---|
-| Gateway receive → rendered frame | 6 ms | **61 ms** | 71 ms |
-| Closed candle: receive → frame | – | **28 ms** | – |
-| Venue event → rendered frame | 120 ms | 180 ms | – |
-| Candle end → closed candle rendered | 151 ms | 191 ms | – |
-| Gateway receive → durable commit | – | 12.3 ms | – |
-| Engine per closed bar | – | 0.6 ms | – |
+| Segment | `9c5cae7` p50 / p95 | `8a03a7e` p50 / p95 |
+|---|---|---|
+| Gateway receive → rendered frame (forming) | 6 / 61 ms | **0 / 54 ms** |
+| Gateway receive → rendered frame (closed) | – / 28 ms | 11 / 28 ms |
+| Venue event → rendered frame | 120 / 180 ms | 153 / 217 ms |
+| Candle end → closed candle rendered | 151 / 191 ms | 173 / 240 ms |
+| Gateway receive → durable commit | – / 12.3 ms | 7 / 20.2 ms |
+| Engine per closed bar | – / 0.6 ms | 0.2 / 0.3 ms |
 
+The second run had 2 991 events, 15 closed candles and no page errors, while the full test gate ran on the same machine.
+Its commit p95 (20.2 ms) is just over the 20 ms target, on 15 samples. The venue times carry a clock uncertainty of about 85 ms.
 With the earlier forming cadence, receive → frame p95 was 115 ms, above the 100 ms target.
 
 ## Load test
