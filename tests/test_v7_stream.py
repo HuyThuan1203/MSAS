@@ -511,3 +511,49 @@ class TestStreamHub(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestDurableBackends(unittest.TestCase):
+    """storage.backend shadow/sqlite through the real gateway: same events, durable cursors."""
+
+    def run_backend(self, backend):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = FakeExchange()
+            for i in range(5):
+                fake.add(i, 100 + i, 101 + i, 99 + i, 100.5 + i, 2.0)
+            fake.now = T0 + 5 * M1
+            cfg = C.load(Path(tmp) / 'none.json',
+                         {'realtime': {'enabled': True, 'autostart': [], 'history_limit': 50,
+                                       'finality_settle_ms': {p: 0 for p in PROVIDERS}},
+                          'storage': {'data_dir': str(Path(tmp) / 'md'), 'backend': backend}}, env={})
+            mgr = LiveManager(cfg, fetch=fake, start_threads=False, hub_factory=FakeHub)
+            s = mgr.subscribe('binance', 'BTCUSDT', 'M1')
+            q = s.listen(None).queue
+            s.step()
+            s.on_stream_state(True, 'up')
+            s.on_stream('x', 'kline', (kbar(5, 105, 106, 104, 105.5, 3.0, closed=True), T0 + 6 * M1), 1)
+            s.pump()
+            fake.add(5, 105, 106, 104, 105.7, 3.0)               # REST correction
+            fake.add(6, 106, 107, 105, 106.5, 1.0)
+            fake.now = T0 + 7 * M1
+            s.step()
+            evs = [e for e in drain(q) if e['type'] in ('candle.closed', 'candle.corrected')]
+            for e in evs:
+                self.assertEqual(validate(e), [], e)
+            rows = s.store.load()
+            stats = None if not hasattr(s.store, 'mismatches') else s.store.mismatches + s.store.errors
+            if mgr.db is not None:
+                mgr.db.close()
+            return [(e['type'], e['candle']['open_ms'], e['revision']) for e in evs], [e['cursor'] for e in evs], rows, stats
+
+    def test_csv_shadow_sqlite_agree(self):
+        base, cursors, rows, _ = self.run_backend('csv')
+        self.assertTrue(all(c is None for c in cursors))
+        for backend in ('shadow', 'sqlite'):
+            evs, cursors, rows2, stats = self.run_backend(backend)
+            self.assertEqual(evs, base, backend)
+            self.assertEqual(rows2, rows, backend)
+            self.assertTrue(all(isinstance(c, int) for c in cursors), backend)
+            self.assertEqual(cursors, sorted(cursors), backend)
+            if backend == 'shadow':
+                self.assertIn(stats, (0, None))

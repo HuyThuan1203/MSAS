@@ -45,6 +45,10 @@ DEFAULTS = {
     'storage': {
         # Relative paths are resolved against the repository root.
         'data_dir': 'market_data',
+        # V7: 'csv' (default, V6), 'shadow' (CSV authoritative + SQLite written and compared),
+        # 'sqlite' (explicit cutover only after scripts/v7_migrate_csv_to_sqlite.py PASS)
+        'backend': 'csv',
+        'db_file': 'msas.sqlite3',
         'retention_days': 30,
         'retention_days_by_timeframe': {'D1': 3650, 'W1': 3650, 'MN1': 3650},
         'cleanup_interval_minutes': 60,
@@ -107,6 +111,8 @@ def validate(cfg: dict) -> None:
         raise ValueError('realtime.poll_seconds must be >= 0.5 (provider rate limits)')
     if not 50 <= int(rt['history_limit']) <= 1000:
         raise ValueError('realtime.history_limit must be between 50 and 1000')
+    if str(st.get('backend', 'csv')) not in ('csv', 'shadow', 'sqlite'):
+        raise ValueError("storage.backend must be 'csv', 'shadow' or 'sqlite'")
     if int(st['retention_days']) < 1:
         raise ValueError('storage.retention_days must be >= 1')
     for tf, days in st.get('retention_days_by_timeframe', {}).items():

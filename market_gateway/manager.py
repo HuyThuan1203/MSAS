@@ -148,6 +148,12 @@ class Series:
                   'transport': transport, 'source_event_ms': source_event_ms,
                   'trace': {'receive_ms': None, 'normalize_ms': None, 'commit_ms': None, **(trace or {}),
                             'publish_ms': now}, **body}
+            if self.mgr.event_log is not None and typ in ('candle.closed', 'candle.corrected'):
+                try:   # durable cursor (DATA_CONTRACT 2/5); idempotent on event_id
+                    ev['cursor'] = self.mgr.event_log.append([{'event_id': ev['event_id'], 'series_key': self.series_key,
+                                                               'type': typ, 'payload': ev}])[0]
+                except OSError:
+                    pass          # the candle itself is already durable; cursor stays null
             self.ring.append(ev)
             if self.mgr.engine is not None and typ in ('history.reset', 'candle.closed', 'candle.corrected'):
                 self._feed_engine(typ, ev)
@@ -760,6 +766,12 @@ class LiveManager:
         self.st = cfg['storage']
         self.root = C.data_dir(cfg)
         ensure_layout(self.root)
+        self.backend = str(self.st.get('backend', 'csv'))
+        self.db = self.event_log = None
+        if self.backend != 'csv':
+            from .db import EventLog, open_db
+            self.db = open_db(self.root / str(self.st.get('db_file', 'msas.sqlite3')))
+            self.event_log = EventLog(self.db)
         self.fetch = fetch
         self.start_threads = start_threads
         self.series: dict[str, Series] = {}
@@ -798,7 +810,13 @@ class LiveManager:
         with self.lock:
             key = (provider, symbol, tf)
             if key not in self.stores:
-                self.stores[key] = SeriesStore(self.root, provider, symbol, tf)
+                if self.backend == 'csv':
+                    self.stores[key] = SeriesStore(self.root, provider, symbol, tf)
+                else:
+                    from .db import ShadowSeriesStore, SqliteSeriesStore
+                    lite = SqliteSeriesStore(self.db, self.root, provider, symbol, tf)
+                    self.stores[key] = (lite if self.backend == 'sqlite' else
+                                        ShadowSeriesStore(SeriesStore(self.root, provider, symbol, tf), lite))
             return self.stores[key]
 
     def allowed(self) -> list[str]:
