@@ -44,7 +44,7 @@ from market_gateway.manager import LiveManager      # noqa: E402
 from market_gateway.ws_client import WebSocket      # noqa: E402
 
 WS_BASE = {'binance': 'wss://stream.binance.com:9443/stream?streams=',
-           'binance_usdm': 'wss://fstream.binance.com/stream?streams='}
+           'binance_usdm': 'wss://fstream.binance.com/market/stream?streams='}
 TIME_URL = {'binance': 'https://api.binance.com/api/v3/time', 'binance_usdm': 'https://fapi.binance.com/fapi/v1/time'}
 TF_WS = {'M1': '1m', 'M3': '3m', 'M5': '5m', 'M15': '15m'}
 
