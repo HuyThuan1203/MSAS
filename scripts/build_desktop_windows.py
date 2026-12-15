@@ -198,7 +198,7 @@ def run(args, **kw):
 def stage_payload(destination):
     destination.mkdir(parents=True)
     static=destination/"static";static.mkdir()
-    for name in ("chart-theme.js","i18n.js","live_controller.js","studio.css","index.html","studio.js"):
+    for name in ("chart-theme.js","i18n.js","live_controller.js","drawings.js","studio.css","index.html","studio.js"):
         shutil.copy2(ROOT/"static"/name,static/name)
     html=(static/"index.html").read_text("utf-8")
     for name in ("engine.js","advanced_engine.js"):

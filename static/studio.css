@@ -174,3 +174,44 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .live-status[data-status="stale"]{background:#8d2f3f}
 .live-status[data-status="replay"],.live-status[data-status="syncing"]{background:#7a5a1e}
 .live-gap .stream,.live-gap .graph,.live-gap .structure-statusbar,.live-gap .overlaybar,.live-gap .quote{visibility:hidden}
+
+/* V6 layout: fill any viewport ratio (720p, 16:10, 21:9 ultrawide, portrait, phone). */
+.app{max-width:none}
+.chart-panel,.stream{height:max(560px, calc(100dvh - 32px));min-height:560px}
+.graph{min-height:300px}
+@media (max-width:840px){.chart-panel{height:auto}.graph{height:max(360px, 58dvh)}.stream{height:auto;max-height:none}.signal-list{max-height:335px}}
+/* Collapsible notification panel */
+.stream{position:relative;transition:width .2s}
+.workspace{transition:grid-template-columns .2s}
+.feed-toggle{position:absolute;top:10px;right:10px;z-index:3;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;border:1px solid #344b5b;background:#152734;color:#a7bdcc;cursor:pointer}
+.feed-toggle:hover{background:#1d3444}
+.feed-toggle svg{width:15px;height:15px;transition:transform .2s}
+.feed-badge{position:absolute;top:-7px;left:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#fa7989;color:#2b0b10;font-size:10px;font-weight:800;line-height:17px;text-align:center}
+.stream-top{padding-right:46px}
+body.feed-collapsed .workspace{grid-template-columns:minmax(0,1fr) 48px}
+body.feed-collapsed .stream>*:not(.feed-toggle){display:none}
+body.feed-collapsed .stream{min-height:0}
+body.feed-collapsed .feed-toggle{right:9px}
+body.feed-collapsed .feed-toggle svg{transform:rotate(180deg)}
+@media (max-width:840px){
+ body.feed-collapsed .workspace{grid-template-columns:1fr}
+ body.feed-collapsed .stream{height:48px}
+ .feed-toggle svg{transform:rotate(90deg)}body.feed-collapsed .feed-toggle svg{transform:rotate(-90deg)}
+}
+/* Drawing tools (static/drawings.js) */
+.draw-tools{position:absolute;z-index:5;left:6px;top:8px;bottom:34px;display:flex;flex-direction:column;gap:3px;width:34px;padding:4px 3px;overflow-y:auto;scrollbar-width:none;
+ background:#0f1c26e6;border:1px solid #2c4454;border-radius:9px;box-shadow:0 6px 18px #0005}
+.draw-tools::-webkit-scrollbar{display:none}
+.draw-btn{flex:none;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;border:1px solid transparent;background:transparent;color:#a9c2d1;cursor:pointer;padding:0}
+.draw-btn svg{width:16px;height:16px}
+.draw-btn:hover{background:#1c3343;color:#e8f6fd}
+.draw-btn[aria-pressed=true]{background:#24506b;border-color:#4a86ad;color:#fff}
+.draw-btn:disabled{opacity:.35;cursor:default}
+.draw-sep{flex:none;height:1px;margin:3px 2px;background:#2c4454}
+.draw-swatch svg{fill:var(--swatch,#1f4e8c);stroke:#d9e8f0}
+.draw-text-input{position:absolute;z-index:7;min-width:150px;height:24px;padding:2px 6px;border:1px solid #1f4e8c;border-radius:5px;background:#fff;color:#111;font:600 12px system-ui,sans-serif}
+body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
+.axis-legend{left:52px}
+@media (max-width:480px){.draw-tools{width:28px;left:3px;padding:3px 1px}.draw-btn{width:24px;height:24px}.draw-btn svg{width:14px;height:14px}.axis-legend{left:40px}}
+@media (max-height:860px){.draw-tools{gap:1px;padding:3px 2px;width:30px}.draw-btn{width:24px;height:23px}.draw-btn svg{width:14px;height:14px}.draw-sep{margin:2px}}
+@media (max-height:700px){.draw-btn{height:20px}.draw-btn svg{width:13px;height:13px}}

@@ -29,14 +29,14 @@ NODE_SUITES = (
     "tests/test_ui_theme_i18n.js",
     "tests/test_immediate_swings.js",
     "tests/test_stream_causal.js",
-    "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js",
+    "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
 )
 
 
 def run(label: str, argv: list[str], timeout: int = 120) -> dict:
     started = time.monotonic()
     try:
-        completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+        completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    timeout=timeout, check=False)
         detail = (completed.stdout + completed.stderr).strip()
         status = "PASS" if completed.returncode == 0 else "FAIL"
@@ -97,6 +97,7 @@ def main() -> int:
         results.append(run("Playwright browser UI + API integration",
                            [sys.executable, "scripts/browser_smoke.py"], timeout=150))
         results.append(run("SSE live parity", [sys.executable, "scripts/v6_browser_parity.py"], timeout=180))
+        results.append(run("Drawing tools / feed toggle / responsive E2E", [sys.executable, "scripts/ui_tools_e2e.py"], timeout=600))
     if args.docker:
         docker = shutil.which("docker")
         if docker:

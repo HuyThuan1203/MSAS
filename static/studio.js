@@ -212,6 +212,7 @@ function updateFeed(animate){
  const important=materialEvents();
  const history=important.filter(ev=>ev!==lead).sort((a,b)=>b.at-a.at || (PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)).slice(0,4);
  $('eventCount').textContent=t('eventCount',{count:important.length});
+ feedBadge(important.length);
  const root=$('events');
  if(!history.length){root.innerHTML='<div class="empty">'+escaped(t('emptyEvents'))+'</div>';return;}
  root.innerHTML=history.map(ev=>{
@@ -230,7 +231,7 @@ function measure(){
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
  const {ctx,w,h}=measure();if(w<80||h<100)return;
- const left=w<480?17:27,right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  const count=Math.max(1,Math.min(candles.length+(livePartial?1:0),visibleBars));
  const rightIndex=Math.min(current,viewRight===null?current:viewRight);
  // Following the newest closed candle in live mode: keep one slot for the forming candle.
@@ -240,7 +241,7 @@ function draw(now=performance.now()){
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt};
+ geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt,min,max};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
  ctx.font='10px ui-monospace, monospace';
@@ -432,6 +433,8 @@ function draw(now=performance.now()){
   ctx.shadowBlur=0;ctx.fillStyle='#286b63';ctx.beginPath();ctx.arc(marker,bottom+3,2.4,0,Math.PI*2);ctx.fill();ctx.restore();
  }
  if(hover!==null&&hover<=current&&hover>=first){const xh=xAt(hover);ctx.setLineDash([3,5]);ctx.strokeStyle='#506b7f';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(xh,top);ctx.lineTo(xh,bottom);ctx.stroke();ctx.setLineDash([]);}
+ // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
+ window.MSASDraw?.render(ctx,geo,{candles,current,key:$('datasetSelect').value||datasetId});
 }
 function tick(now){
  request=null;if(!lastFrame)lastFrame=now;
@@ -649,6 +652,26 @@ $('chart').addEventListener('mousemove',evt=>{
 $('chart').addEventListener('mouseleave',()=>{hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
 $('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
+// The chart box changes size without a window resize (panel collapse, layout breakpoints).
+if(window.ResizeObserver)new ResizeObserver(schedule).observe($('chartBox'));
+// Collapsible notification panel: the chart takes the freed width; new events while hidden show as a badge.
+var feedSeen=null;   // var: updateFeed may run before this line during boot
+function feedBadge(count){
+ const collapsed=document.body.classList.contains('feed-collapsed'),badge=$('feedBadge');
+ if(!collapsed||feedSeen===null||count<=feedSeen){if(!collapsed)feedSeen=count;else if(feedSeen===null||count<feedSeen)feedSeen=count;badge.hidden=true;return;}
+ badge.hidden=false;badge.textContent=String(count-feedSeen);badge.title=t('feedNew',{count:count-feedSeen});
+}
+function setFeedCollapsed(collapsed){
+ document.body.classList.toggle('feed-collapsed',collapsed);
+ const b=$('feedToggle'),label=t(collapsed?'feedShow':'feedHide');
+ b.setAttribute('aria-expanded',String(!collapsed));b.title=label;b.setAttribute('aria-label',label);
+ if(!collapsed)$('feedBadge').hidden=true;
+ try{localStorage.setItem('msas.feedCollapsed',collapsed?'1':'0');}catch(_){}
+ schedule();
+}
+$('feedToggle').addEventListener('click',()=>setFeedCollapsed(!document.body.classList.contains('feed-collapsed')));
+$('languageSelect').addEventListener('change',()=>queueMicrotask(()=>setFeedCollapsed(document.body.classList.contains('feed-collapsed'))));
+try{setFeedCollapsed(localStorage.getItem('msas.feedCollapsed')==='1');}catch(_){setFeedCollapsed(false);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
 document.addEventListener('keydown',evt=>{
  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
@@ -660,6 +683,7 @@ $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // of earlier prefixes are kept untouched: a new candle never changes the past.
 window.MSASStudio={
  returnLive,
+ redraw(){schedule();},
  load(payload){
   const oldTime=liveMode&&current<candles.length-1&&(datasetDetails.meta.series_key||datasetDetails.meta.lineage_id)===(payload.meta.series_key||payload.meta.lineage_id)?
     candles[current].time:null;

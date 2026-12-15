@@ -186,6 +186,47 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .live-status[data-status="replay"],.live-status[data-status="syncing"]{background:#7a5a1e}
 .live-gap .stream,.live-gap .graph,.live-gap .structure-statusbar,.live-gap .overlaybar,.live-gap .quote{visibility:hidden}
 
+/* V6 layout: fill any viewport ratio (720p, 16:10, 21:9 ultrawide, portrait, phone). */
+.app{max-width:none}
+.chart-panel,.stream{height:max(560px, calc(100dvh - 32px));min-height:560px}
+.graph{min-height:300px}
+@media (max-width:840px){.chart-panel{height:auto}.graph{height:max(360px, 58dvh)}.stream{height:auto;max-height:none}.signal-list{max-height:335px}}
+/* Collapsible notification panel */
+.stream{position:relative;transition:width .2s}
+.workspace{transition:grid-template-columns .2s}
+.feed-toggle{position:absolute;top:10px;right:10px;z-index:3;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;border:1px solid #344b5b;background:#152734;color:#a7bdcc;cursor:pointer}
+.feed-toggle:hover{background:#1d3444}
+.feed-toggle svg{width:15px;height:15px;transition:transform .2s}
+.feed-badge{position:absolute;top:-7px;left:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#fa7989;color:#2b0b10;font-size:10px;font-weight:800;line-height:17px;text-align:center}
+.stream-top{padding-right:46px}
+body.feed-collapsed .workspace{grid-template-columns:minmax(0,1fr) 48px}
+body.feed-collapsed .stream>*:not(.feed-toggle){display:none}
+body.feed-collapsed .stream{min-height:0}
+body.feed-collapsed .feed-toggle{right:9px}
+body.feed-collapsed .feed-toggle svg{transform:rotate(180deg)}
+@media (max-width:840px){
+ body.feed-collapsed .workspace{grid-template-columns:1fr}
+ body.feed-collapsed .stream{height:48px}
+ .feed-toggle svg{transform:rotate(90deg)}body.feed-collapsed .feed-toggle svg{transform:rotate(-90deg)}
+}
+/* Drawing tools (static/drawings.js) */
+.draw-tools{position:absolute;z-index:5;left:6px;top:8px;bottom:34px;display:flex;flex-direction:column;gap:3px;width:34px;padding:4px 3px;overflow-y:auto;scrollbar-width:none;
+ background:#0f1c26e6;border:1px solid #2c4454;border-radius:9px;box-shadow:0 6px 18px #0005}
+.draw-tools::-webkit-scrollbar{display:none}
+.draw-btn{flex:none;width:26px;height:26px;border-radius:6px;display:grid;place-items:center;border:1px solid transparent;background:transparent;color:#a9c2d1;cursor:pointer;padding:0}
+.draw-btn svg{width:16px;height:16px}
+.draw-btn:hover{background:#1c3343;color:#e8f6fd}
+.draw-btn[aria-pressed=true]{background:#24506b;border-color:#4a86ad;color:#fff}
+.draw-btn:disabled{opacity:.35;cursor:default}
+.draw-sep{flex:none;height:1px;margin:3px 2px;background:#2c4454}
+.draw-swatch svg{fill:var(--swatch,#1f4e8c);stroke:#d9e8f0}
+.draw-text-input{position:absolute;z-index:7;min-width:150px;height:24px;padding:2px 6px;border:1px solid #1f4e8c;border-radius:5px;background:#fff;color:#111;font:600 12px system-ui,sans-serif}
+body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
+.axis-legend{left:52px}
+@media (max-width:480px){.draw-tools{width:28px;left:3px;padding:3px 1px}.draw-btn{width:24px;height:24px}.draw-btn svg{width:14px;height:14px}.axis-legend{left:40px}}
+@media (max-height:860px){.draw-tools{gap:1px;padding:3px 2px;width:30px}.draw-btn{width:24px;height:23px}.draw-btn svg{width:14px;height:14px}.draw-sep{margin:2px}}
+@media (max-height:700px){.draw-btn{height:20px}.draw-btn svg{width:13px;height:13px}}
+
 </style>
 </head>
 <body>
@@ -233,7 +274,8 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 <div class="timeline"><span class="mono" id="firstTime">--:--</span><input aria-label="Replay timeline" class="scrubber" data-i18n-aria="timeline" id="scrubber" max="39" min="0" step="1" type="range" value="39"/><span class="mono" id="lastTime">--:--</span></div>
 </div>
 </section>
-<aside aria-label="Replay event notifications" class="stream" data-i18n-aria="feedAria">
+<aside aria-label="Replay event notifications" class="stream" data-i18n-aria="feedAria" id="feedPanel">
+<button aria-controls="feedPanel" aria-expanded="true" class="feed-toggle" id="feedToggle" type="button"><svg viewbox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg><span class="feed-badge mono" hidden id="feedBadge"></span></button>
 <div class="stream-top"><div><div class="stream-heading"><i class="beacon" id="livePulse"></i><h2 data-i18n="notifications">Notifications</h2></div><p data-i18n="updatedOnClose">Updated after each candle closes</p></div><span class="mode" id="modeBadge">OFFLINE REPLAY</span></div>
 <div class="asof"><span data-i18n="candleClose">LAST CLOSED CANDLE</span><b class="mono" id="feedTime">--</b></div>
 <div aria-live="polite" class="structure-snapshot" id="structureSnapshot">
@@ -489,10 +531,10 @@ root.MSASOfflineAPI=api;
 'use strict';
 const UI={
  en:{
-  data:'DATA',chooseDataset:'Select dataset',connecting:'Connecting…',upload:'+ Import',uploadTitle:'Import CSV, TSV, TXT, JSON or XLSX',removeTitle:'Remove imported dataset',chartTitle:'Market structure',loading:'Loading data…',indicators:'INDICATORS',structure:'Structure',inside:'Inside bar',candidates:'Candidates',timeline:'Replay timeline',replaySpeed:'SPEED',play:'Play',pause:'Pause',firstCandle:'First candle',previousCandle:'Previous candle',nextCandle:'Next candle',closed:'CLOSED CANDLES',notifications:'Notifications',updatedOnClose:'Updated after each candle closes',candleClose:'LAST CLOSED CANDLE',latestEvents:'RECENT EVENTS',awaiting:'AWAITING DATA',noneCategory:'CANDLE CLOSED',noneCount:'NO NEW SIGNAL',noSignal:'No new structural event',noSignalDetail:'The candle has closed. No new Swing or market-structure change has been confirmed.',closeMeta:'CLOSED CANDLE {time}',eventCount:'{count} events',atCandle:'{count} ON THIS CANDLE',emptyEvents:'No previous structural events. Move forward to see events when candles close.',jumpTo:'Jump to {time}',replay:'REPLAY',chartAria:'Candlestick chart and market-structure overlays',feedAria:'Replay event notifications',timeframeAria:'Replay timeline',mappingTitle:'Confirm column mapping',mappingReason:'Could not identify the source columns with confidence.',timestamp:'Timestamp',volumeOptional:'Volume (optional)',dateOrder:'Date format',dateAuto:'Auto-detect',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Preview of the first three rows · verify column assignments before applying',cancel:'Cancel',applyMapping:'Apply mapping',noVolume:'(No volume)',chooseColumn:'-- Select a column --',unnamedColumn:'(unnamed)',dateAndTime:'Date + time',dragHint:'Drop a data file to import',loadingDataset:'Loading dataset',metaCandles:'{count} candles',metaGap:'{count} irregular interval(s)',metaMain:'Main',metaInternal:'Internal',metaPending:'pending confirmation',metaUp:'UP',metaDown:'DOWN',metaUnknown:'UNKNOWN',imported:'Imported {name} · {count} candles · {volume} volume.',volumeYes:'with',volumeNo:'without',gapsWarning:'Imported {count} candles. {gaps} irregular time interval(s); no synthetic candles were created.',loadFailed:'Could not open dataset: {message}',uploadFailed:'Could not import {name}: {message}',serverUnavailable:'Cannot connect to the application server: {message}',invalidServer:'The server returned an invalid response.',requestFailed:'The request failed.',invalidCandles:'No valid candles in this dataset.',invalidOHLC:'Invalid normalized OHLC data.',importRemoved:'Imported dataset removed.',confirmRemove:'Remove the selected imported dataset? The original file on your computer will not be affected.',mappingMissing:'Choose Timestamp, Open, High, Low and Close before continuing.',mappingHint:'Confirm the source columns to avoid incorrectly assigning prices.',fileNotRecognized:'Input could not be validated. Check the file, column mapping, timestamp or OHLC values.',errorMapping:'Column mapping is required.',errorDate:'Ambiguous date order. Select DMY or MDY.',errorOHLC:'OHLC values are inconsistent. Check the affected source row.',errorTimes:'Timestamps are duplicated or not in ascending order.',errorLarge:'File exceeds the allowed size or row limit.',errorUnsupported:'Unsupported input format.',errorGeneral:'Unable to process the input. Check source file and format.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'WARM-UP',forming:'FORMING',live_syncing:'SYNCING',returnLive:'Return to live',liveGroup:'Live market data',samplesGroup:'Samples & imports',liveProvider:'Provider',liveSymbol:'Symbol',liveTimeframe:'Timeframe',liveConnect:'Open live',liveCustom:'Live: custom symbol…',live_connecting:'CONNECTING',live_backfilling:'BACKFILLING',live_live:'LIVE',live_reconnecting:'RECONNECTING',live_source_changed:'SOURCE CHANGED',live_gap:'GAP',live_offline:'OFFLINE',live_error:'ERROR',live_stale:'STALE',liveFormingCandle:'forming (not analysed)',liveSourceChanged:'Data source changed: history reloaded as a new series.',liveFailed:'Live data error: {message}',liveStorage:'Stored in {path}'
+  data:'DATA',chooseDataset:'Select dataset',connecting:'Connecting…',upload:'+ Import',uploadTitle:'Import CSV, TSV, TXT, JSON or XLSX',removeTitle:'Remove imported dataset',chartTitle:'Market structure',loading:'Loading data…',indicators:'INDICATORS',structure:'Structure',inside:'Inside bar',candidates:'Candidates',timeline:'Replay timeline',replaySpeed:'SPEED',play:'Play',pause:'Pause',firstCandle:'First candle',previousCandle:'Previous candle',nextCandle:'Next candle',closed:'CLOSED CANDLES',notifications:'Notifications',updatedOnClose:'Updated after each candle closes',candleClose:'LAST CLOSED CANDLE',latestEvents:'RECENT EVENTS',awaiting:'AWAITING DATA',noneCategory:'CANDLE CLOSED',noneCount:'NO NEW SIGNAL',noSignal:'No new structural event',noSignalDetail:'The candle has closed. No new Swing or market-structure change has been confirmed.',closeMeta:'CLOSED CANDLE {time}',eventCount:'{count} events',atCandle:'{count} ON THIS CANDLE',emptyEvents:'No previous structural events. Move forward to see events when candles close.',jumpTo:'Jump to {time}',replay:'REPLAY',chartAria:'Candlestick chart and market-structure overlays',feedAria:'Replay event notifications',timeframeAria:'Replay timeline',mappingTitle:'Confirm column mapping',mappingReason:'Could not identify the source columns with confidence.',timestamp:'Timestamp',volumeOptional:'Volume (optional)',dateOrder:'Date format',dateAuto:'Auto-detect',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Preview of the first three rows · verify column assignments before applying',cancel:'Cancel',applyMapping:'Apply mapping',noVolume:'(No volume)',chooseColumn:'-- Select a column --',unnamedColumn:'(unnamed)',dateAndTime:'Date + time',dragHint:'Drop a data file to import',loadingDataset:'Loading dataset',metaCandles:'{count} candles',metaGap:'{count} irregular interval(s)',metaMain:'Main',metaInternal:'Internal',metaPending:'pending confirmation',metaUp:'UP',metaDown:'DOWN',metaUnknown:'UNKNOWN',imported:'Imported {name} · {count} candles · {volume} volume.',volumeYes:'with',volumeNo:'without',gapsWarning:'Imported {count} candles. {gaps} irregular time interval(s); no synthetic candles were created.',loadFailed:'Could not open dataset: {message}',uploadFailed:'Could not import {name}: {message}',serverUnavailable:'Cannot connect to the application server: {message}',invalidServer:'The server returned an invalid response.',requestFailed:'The request failed.',invalidCandles:'No valid candles in this dataset.',invalidOHLC:'Invalid normalized OHLC data.',importRemoved:'Imported dataset removed.',confirmRemove:'Remove the selected imported dataset? The original file on your computer will not be affected.',mappingMissing:'Choose Timestamp, Open, High, Low and Close before continuing.',mappingHint:'Confirm the source columns to avoid incorrectly assigning prices.',fileNotRecognized:'Input could not be validated. Check the file, column mapping, timestamp or OHLC values.',errorMapping:'Column mapping is required.',errorDate:'Ambiguous date order. Select DMY or MDY.',errorOHLC:'OHLC values are inconsistent. Check the affected source row.',errorTimes:'Timestamps are duplicated or not in ascending order.',errorLarge:'File exceeds the allowed size or row limit.',errorUnsupported:'Unsupported input format.',errorGeneral:'Unable to process the input. Check source file and format.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'WARM-UP',forming:'FORMING',live_syncing:'SYNCING',returnLive:'Return to live',liveGroup:'Live market data',samplesGroup:'Samples & imports',liveProvider:'Provider',liveSymbol:'Symbol',liveTimeframe:'Timeframe',liveConnect:'Open live',liveCustom:'Live: custom symbol…',live_connecting:'CONNECTING',live_backfilling:'BACKFILLING',live_live:'LIVE',live_reconnecting:'RECONNECTING',live_source_changed:'SOURCE CHANGED',live_gap:'GAP',live_offline:'OFFLINE',live_error:'ERROR',live_stale:'STALE',liveFormingCandle:'forming (not analysed)',liveSourceChanged:'Data source changed: history reloaded as a new series.',liveFailed:'Live data error: {message}',liveStorage:'Stored in {path}',drawCursor:'Cursor (Esc)',drawTrend:'Trend line (Alt+T)',drawRay:'Ray (Alt+R)',drawHLine:'Horizontal line (Alt+H)',drawVLine:'Vertical line (Alt+V)',drawRect:'Rectangle zone (Alt+B)',drawFib:'Fibonacci retracement (Alt+F)',drawMeasure:'Price range measure (Alt+M)',drawText:'Text note',drawMagnet:'Magnet: snap to Open/High/Low/Close',drawColor:'Drawing colour',drawHide:'Hide / show drawings',drawClear:'Remove all drawings',drawClearConfirm:'Remove all drawings on this chart?',drawTextPrompt:'Type a note, Enter to save',drawBars:'bars',feedHide:'Hide notifications',feedShow:'Show notifications',feedNew:'{count} new'
  },
  vi:{
-  data:'DỮ LIỆU',chooseDataset:'Chọn bộ dữ liệu',connecting:'Đang kết nối…',upload:'+ Nạp file',uploadTitle:'Nạp CSV, TSV, TXT, JSON hoặc XLSX',removeTitle:'Xóa bộ dữ liệu đã nhập',chartTitle:'Biểu đồ cấu trúc',loading:'Đang tải dữ liệu…',indicators:'CHỈ BÁO',structure:'Cấu trúc',inside:'Inside bar',candidates:'Ứng viên',timeline:'Thanh thời gian phát lại',replaySpeed:'TỐC ĐỘ',play:'Phát',pause:'Dừng',firstCandle:'Nến đầu tiên',previousCandle:'Nến trước',nextCandle:'Nến tiếp theo',closed:'NẾN ĐÃ ĐÓNG',notifications:'Thông báo',updatedOnClose:'Cập nhật khi nến đóng',candleClose:'MỐC NẾN ĐÃ ĐÓNG',latestEvents:'SỰ KIỆN GẦN ĐÂY',awaiting:'ĐANG CHỜ DỮ LIỆU',noneCategory:'NẾN ĐÃ ĐÓNG',noneCount:'CHƯA CÓ TÍN HIỆU',noSignal:'Chưa có tín hiệu cấu trúc mới',noSignalDetail:'Nến đã đóng. Không phát sinh Swing hoặc thay đổi cấu trúc mới tại thời điểm này.',closeMeta:'NẾN {time} ĐÃ ĐÓNG',eventCount:'{count} sự kiện',atCandle:'{count} TẠI NẾN NÀY',emptyEvents:'Chưa có sự kiện cấu trúc trước đó. Tiến thêm nến để quan sát diễn biến.',jumpTo:'Chuyển đến {time}',replay:'PHÁT LẠI',chartAria:'Biểu đồ nến và cấu trúc thị trường',feedAria:'Thông báo sự kiện phát lại',timeframeAria:'Thanh thời gian phát lại',mappingTitle:'Xác nhận ánh xạ cột',mappingReason:'Không thể tự nhận diện tên cột một cách chắc chắn.',timestamp:'Thời gian',volumeOptional:'Volume (tùy chọn)',dateOrder:'Thứ tự ngày/tháng',dateAuto:'Tự nhận diện',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Xem trước ba hàng đầu · đối chiếu cột trước khi áp dụng',cancel:'Hủy',applyMapping:'Áp dụng ánh xạ',noVolume:'(Không có Volume)',chooseColumn:'-- Chọn cột --',unnamedColumn:'(không tên)',dateAndTime:'Ngày + giờ',dragHint:'Thả file dữ liệu để nạp',loadingDataset:'Đang tải dữ liệu',metaCandles:'{count} nến',metaGap:'{count} khoảng lệch nhịp',metaMain:'Chính',metaInternal:'Phụ',metaPending:'chờ xác nhận',metaUp:'TĂNG',metaDown:'GIẢM',metaUnknown:'CHƯA RÕ',imported:'Đã nạp {name} · {count} nến · {volume} Volume.',volumeYes:'có',volumeNo:'không có',gapsWarning:'Đã nạp {count} nến. Có {gaps} khoảng lệch nhịp; không tạo nến giả.',loadFailed:'Không thể mở dữ liệu: {message}',uploadFailed:'Không thể nạp {name}: {message}',serverUnavailable:'Không kết nối được máy chủ: {message}',invalidServer:'Máy chủ trả về dữ liệu không hợp lệ.',requestFailed:'Yêu cầu thất bại.',invalidCandles:'Nguồn dữ liệu không có nến hợp lệ.',invalidOHLC:'OHLC không hợp lệ sau chuẩn hóa.',importRemoved:'Đã xóa bộ dữ liệu đã nạp.',confirmRemove:'Xóa bộ dữ liệu đã chọn? File gốc trên máy không bị ảnh hưởng.',mappingMissing:'Cần chọn đủ Timestamp, Open, High, Low và Close.',mappingHint:'Hãy xác nhận ánh xạ cột để tránh chọn nhầm giá.',fileNotRecognized:'Không thể kiểm tra dữ liệu. Hãy kiểm tra file, ánh xạ cột, timestamp hoặc OHLC.',errorMapping:'Cần xác nhận ánh xạ cột.',errorDate:'Ngày tháng không rõ thứ tự. Chọn DMY hoặc MDY.',errorOHLC:'Dữ liệu OHLC không nhất quán. Kiểm tra dòng nguồn.',errorTimes:'Timestamp bị trùng hoặc không tăng.',errorLarge:'File vượt giới hạn dung lượng hoặc số nến.',errorUnsupported:'Định dạng chưa hỗ trợ.',errorGeneral:'Không thể xử lý dữ liệu. Kiểm tra nguồn và định dạng.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'CHƯA ĐỦ LỊCH SỬ',forming:'ĐANG TẠO',live_syncing:'ĐANG ĐỒNG BỘ',returnLive:'Về trực tiếp',liveGroup:'Dữ liệu thị trường trực tiếp',samplesGroup:'Dữ liệu mẫu & file nạp',liveProvider:'Nguồn',liveSymbol:'Mã',liveTimeframe:'Khung',liveConnect:'Mở trực tiếp',liveCustom:'Trực tiếp: mã tự chọn…',live_connecting:'ĐANG KẾT NỐI',live_backfilling:'ĐANG BÙ DỮ LIỆU',live_live:'TRỰC TIẾP',live_reconnecting:'ĐANG KẾT NỐI LẠI',live_source_changed:'ĐỔI NGUỒN',live_gap:'THIẾU NẾN',live_offline:'NGOẠI TUYẾN',live_error:'LỖI',live_stale:'CHẬM',liveFormingCandle:'đang hình thành (không phân tích)',liveSourceChanged:'Đã đổi nguồn dữ liệu: tải lại lịch sử như chuỗi mới.',liveFailed:'Lỗi dữ liệu trực tiếp: {message}',liveStorage:'Lưu tại {path}'
+  data:'DỮ LIỆU',chooseDataset:'Chọn bộ dữ liệu',connecting:'Đang kết nối…',upload:'+ Nạp file',uploadTitle:'Nạp CSV, TSV, TXT, JSON hoặc XLSX',removeTitle:'Xóa bộ dữ liệu đã nhập',chartTitle:'Biểu đồ cấu trúc',loading:'Đang tải dữ liệu…',indicators:'CHỈ BÁO',structure:'Cấu trúc',inside:'Inside bar',candidates:'Ứng viên',timeline:'Thanh thời gian phát lại',replaySpeed:'TỐC ĐỘ',play:'Phát',pause:'Dừng',firstCandle:'Nến đầu tiên',previousCandle:'Nến trước',nextCandle:'Nến tiếp theo',closed:'NẾN ĐÃ ĐÓNG',notifications:'Thông báo',updatedOnClose:'Cập nhật khi nến đóng',candleClose:'MỐC NẾN ĐÃ ĐÓNG',latestEvents:'SỰ KIỆN GẦN ĐÂY',awaiting:'ĐANG CHỜ DỮ LIỆU',noneCategory:'NẾN ĐÃ ĐÓNG',noneCount:'CHƯA CÓ TÍN HIỆU',noSignal:'Chưa có tín hiệu cấu trúc mới',noSignalDetail:'Nến đã đóng. Không phát sinh Swing hoặc thay đổi cấu trúc mới tại thời điểm này.',closeMeta:'NẾN {time} ĐÃ ĐÓNG',eventCount:'{count} sự kiện',atCandle:'{count} TẠI NẾN NÀY',emptyEvents:'Chưa có sự kiện cấu trúc trước đó. Tiến thêm nến để quan sát diễn biến.',jumpTo:'Chuyển đến {time}',replay:'PHÁT LẠI',chartAria:'Biểu đồ nến và cấu trúc thị trường',feedAria:'Thông báo sự kiện phát lại',timeframeAria:'Thanh thời gian phát lại',mappingTitle:'Xác nhận ánh xạ cột',mappingReason:'Không thể tự nhận diện tên cột một cách chắc chắn.',timestamp:'Thời gian',volumeOptional:'Volume (tùy chọn)',dateOrder:'Thứ tự ngày/tháng',dateAuto:'Tự nhận diện',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Xem trước ba hàng đầu · đối chiếu cột trước khi áp dụng',cancel:'Hủy',applyMapping:'Áp dụng ánh xạ',noVolume:'(Không có Volume)',chooseColumn:'-- Chọn cột --',unnamedColumn:'(không tên)',dateAndTime:'Ngày + giờ',dragHint:'Thả file dữ liệu để nạp',loadingDataset:'Đang tải dữ liệu',metaCandles:'{count} nến',metaGap:'{count} khoảng lệch nhịp',metaMain:'Chính',metaInternal:'Phụ',metaPending:'chờ xác nhận',metaUp:'TĂNG',metaDown:'GIẢM',metaUnknown:'CHƯA RÕ',imported:'Đã nạp {name} · {count} nến · {volume} Volume.',volumeYes:'có',volumeNo:'không có',gapsWarning:'Đã nạp {count} nến. Có {gaps} khoảng lệch nhịp; không tạo nến giả.',loadFailed:'Không thể mở dữ liệu: {message}',uploadFailed:'Không thể nạp {name}: {message}',serverUnavailable:'Không kết nối được máy chủ: {message}',invalidServer:'Máy chủ trả về dữ liệu không hợp lệ.',requestFailed:'Yêu cầu thất bại.',invalidCandles:'Nguồn dữ liệu không có nến hợp lệ.',invalidOHLC:'OHLC không hợp lệ sau chuẩn hóa.',importRemoved:'Đã xóa bộ dữ liệu đã nạp.',confirmRemove:'Xóa bộ dữ liệu đã chọn? File gốc trên máy không bị ảnh hưởng.',mappingMissing:'Cần chọn đủ Timestamp, Open, High, Low và Close.',mappingHint:'Hãy xác nhận ánh xạ cột để tránh chọn nhầm giá.',fileNotRecognized:'Không thể kiểm tra dữ liệu. Hãy kiểm tra file, ánh xạ cột, timestamp hoặc OHLC.',errorMapping:'Cần xác nhận ánh xạ cột.',errorDate:'Ngày tháng không rõ thứ tự. Chọn DMY hoặc MDY.',errorOHLC:'Dữ liệu OHLC không nhất quán. Kiểm tra dòng nguồn.',errorTimes:'Timestamp bị trùng hoặc không tăng.',errorLarge:'File vượt giới hạn dung lượng hoặc số nến.',errorUnsupported:'Định dạng chưa hỗ trợ.',errorGeneral:'Không thể xử lý dữ liệu. Kiểm tra nguồn và định dạng.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'CHƯA ĐỦ LỊCH SỬ',forming:'ĐANG TẠO',live_syncing:'ĐANG ĐỒNG BỘ',returnLive:'Về trực tiếp',liveGroup:'Dữ liệu thị trường trực tiếp',samplesGroup:'Dữ liệu mẫu & file nạp',liveProvider:'Nguồn',liveSymbol:'Mã',liveTimeframe:'Khung',liveConnect:'Mở trực tiếp',liveCustom:'Trực tiếp: mã tự chọn…',live_connecting:'ĐANG KẾT NỐI',live_backfilling:'ĐANG BÙ DỮ LIỆU',live_live:'TRỰC TIẾP',live_reconnecting:'ĐANG KẾT NỐI LẠI',live_source_changed:'ĐỔI NGUỒN',live_gap:'THIẾU NẾN',live_offline:'NGOẠI TUYẾN',live_error:'LỖI',live_stale:'CHẬM',liveFormingCandle:'đang hình thành (không phân tích)',liveSourceChanged:'Đã đổi nguồn dữ liệu: tải lại lịch sử như chuỗi mới.',liveFailed:'Lỗi dữ liệu trực tiếp: {message}',liveStorage:'Lưu tại {path}',drawCursor:'Con trỏ (Esc)',drawTrend:'Đường xu hướng (Alt+T)',drawRay:'Tia (Alt+R)',drawHLine:'Đường ngang (Alt+H)',drawVLine:'Đường dọc (Alt+V)',drawRect:'Vùng chữ nhật (Alt+B)',drawFib:'Fibonacci thoái lui (Alt+F)',drawMeasure:'Đo khoảng giá (Alt+M)',drawText:'Ghi chú chữ',drawMagnet:'Nam châm: bắt vào Open/High/Low/Close',drawColor:'Màu nét vẽ',drawHide:'Ẩn / hiện hình vẽ',drawClear:'Xóa tất cả hình vẽ',drawClearConfirm:'Xóa tất cả hình vẽ trên biểu đồ này?',drawTextPrompt:'Nhập ghi chú, Enter để lưu',drawBars:'nến',feedHide:'Ẩn thông báo',feedShow:'Hiện thông báo',feedNew:'{count} mới'
  }
 };
 // Current-state labels live outside the event translator, so a candle without
@@ -614,13 +656,46 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
   // Private cursor owns its mutable arrays. Consumers must take a value copy
   // for historical snapshots. Corrections start a new cursor and replay.
   function createCursor(){
-    const candles=[],cursor={zones:[],inside:[],swings:[],path:[],accepted:[],events:[],
+    return cursorOf([],{zones:[],inside:[],swings:[],path:[],accepted:[],events:[],
       running:[],trend:'unknown',active:null,summary:{insideRejected:0,insideCandles:0,
-        superseded:0,ignored:0,isbRejected:0,ambiguous:0,pending:0}};
+        superseded:0,ignored:0,isbRejected:0,ambiguous:0,pending:0}},null);
+  }
+
+  // JSON-safe deep copy: undefined, NaN, +-Infinity and -0 are tagged so a
+  // JSON round trip cannot change them. Decoding returns fresh objects.
+  const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Object.is(v,-0))?{$n:String(v)}:
+    Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
+  const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
+    Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
+
+  function cursorOf(candles,cursor,tail){
+    const view=()=>candles.length?{candles,zones:cursor.zones,insideByIndex:cursor.inside,swings:cursor.swings,
+      path:cursor.path,confirmed:cursor.path,accepted:cursor.accepted,events:cursor.events,trend:cursor.trend,
+      reason:tail.reason,summary:cursor.summary,lastH:tail.lastH,lastL:tail.lastL,end:candles.length-1}:null;
     return {append(bar){
       candles.push(bar);
-      return analyze(candles,undefined,cursor);
+      const out=analyze(candles,undefined,cursor),r=out.result;
+      tail={reason:r.reason,lastH:r.lastH,lastL:r.lastL};
+      return out;
+    },view,
+    // Checkpoint: pivot objects are shared between swings/path/accepted/running
+    // and mutated later, so the three lists are stored as indexes into swings.
+    snapshot(){
+      const ref=list=>list.map(p=>{const i=cursor.swings.indexOf(p);if(i<0)throw Error('Checkpoint: pivot outside swings.');return i;});
+      return enc({format:'msas-cursor-checkpoint',version:1,candles,zones:cursor.zones,inside:cursor.inside,
+        swings:cursor.swings,events:cursor.events,trend:cursor.trend,active:cursor.active,summary:cursor.summary,
+        path:ref(cursor.path),accepted:ref(cursor.accepted),running:ref(cursor.running),tail});
     }};
+  }
+
+  function restoreCursor(snap){
+    const d=dec(snap);
+    if(!d||d.format!=='msas-cursor-checkpoint'||d.version!==1)throw Error('Checkpoint cursor: unsupported format/version.');
+    const list=['candles','zones','inside','swings','events','path','accepted','running'];
+    if(!list.every(k=>Array.isArray(d[k]))||d.inside.length!==d.candles.length)throw Error('Checkpoint cursor: corrupted.');
+    const pick=ix=>ix.map(i=>{if(!Number.isInteger(i)||!d.swings[i])throw Error('Checkpoint cursor: corrupted pivot reference.');return d.swings[i];});
+    return cursorOf(d.candles,{zones:d.zones,inside:d.inside,swings:d.swings,path:pick(d.path),accepted:pick(d.accepted),
+      events:d.events,running:pick(d.running),trend:d.trend,active:d.active,summary:d.summary},d.tail);
   }
 
   function analyze(candles,upto,cursor){
@@ -830,7 +905,7 @@ return {UI,KIND,text,eventLabel,eventText,serverError};
     return {candles:c,zones,insideByIndex,swings,path,confirmed,accepted,events,trend,reason,summary,lastH,lastL,end};
   }
 
-  return {analyzePrefix,createCursor};
+  return {analyzePrefix,createCursor,restoreCursor};
 });
 
 </script><script data-module="advanced_engine.js">
@@ -1323,10 +1398,25 @@ function analyzeAdvancedPrefix(candles,upto,base){
 }
 // Append-only LIVE head. The result is a borrowed view, not a historical
 // snapshot. Rebuild the stream from durable source on correction or reset.
-function createStream(){
- const basic=(typeof require==='function'?require('./engine.js'):globalThis.MarketStructureEngine).createCursor();
- const state=makeState(),events=[];
- let head=null;
+const ENGINE_VERSION='v6.0',CHECKPOINT_FORMAT='msas-stream-checkpoint';
+const engineApi=()=>typeof require==='function'?require('./engine.js'):globalThis.MarketStructureEngine;
+// Deterministic pure-JS FNV-1a (two independent 32-bit halves) over the closed
+// candles in order; identical in browsers, Node and QuickJS.
+function prefixHash(candles){
+ let a=0x811c9dc5,b=0xcbf29ce4;
+ for(const c of candles){
+  const t=[c.time,c.open,c.high,c.low,c.close,c.volume,c.revision,c.lineage_id].map(v=>v===undefined||v===null?'':String(v)).join('|')+'\n';
+  for(let i=0;i<t.length;i++){const k=t.charCodeAt(i);a=Math.imul(a^k,0x01000193);b=Math.imul(b^k,0x9e3779b1);}
+ }
+ return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
+}
+// JSON-safe deep copy (see engine.js): undefined/NaN/Infinity/-0 are tagged.
+const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Object.is(v,-0))?{$n:String(v)}:
+ Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
+const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
+ Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
+function createStream(){return streamOf(engineApi().createCursor(),makeState(),[],null);}
+function streamOf(basic,state,events,head){
  return {current:()=>head,append(candle){
   if(!candle||!['open','high','low','close'].every(k=>Number.isFinite(candle[k])))throw Error('Invalid closed OHLC');
   const step=basic.append(candle),offset=state.events.length;
@@ -1334,9 +1424,26 @@ function createStream(){
   events.push(...step.events,...state.events.slice(offset));
   head={...step.result,advanced:snapshot(state),events};
   return head;
+ },
+ snapshot(){
+  const view=basic.view(),candles=view?view.candles:[];
+  return {format:CHECKPOINT_FORMAT,version:1,engineVersion:ENGINE_VERSION,count:candles.length,
+   prefixHash:prefixHash(candles),basic:basic.snapshot(),advanced:enc(state),events:enc(events)};
  }};
 }
-return {createStream,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
+function restoreStream(snap,candles){
+ if(!snap||snap.format!==CHECKPOINT_FORMAT)throw Error('Checkpoint: wrong format.');
+ if(snap.version!==1)throw Error('Checkpoint: unsupported version '+snap.version+'.');
+ if(snap.engineVersion!==ENGINE_VERSION)throw Error('Checkpoint: engine version '+snap.engineVersion+' != '+ENGINE_VERSION+'.');
+ if(!Array.isArray(candles)||candles.length!==snap.count)throw Error('Checkpoint: candle count '+(candles&&candles.length)+' != '+snap.count+'.');
+ if(prefixHash(candles)!==snap.prefixHash)throw Error('Checkpoint: candle prefix hash mismatch.');
+ const basic=engineApi().restoreCursor(snap.basic),view=basic.view();
+ if((view?view.candles.length:0)!==snap.count||prefixHash(view?view.candles:[])!==snap.prefixHash)throw Error('Checkpoint: corrupted cursor candles.');
+ const state=dec(snap.advanced),events=dec(snap.events);
+ if(!state||!Array.isArray(events)||state.at!==snap.count-1||!Array.isArray(state.closed)||state.closed.length!==snap.count)throw Error('Checkpoint: corrupted advanced state.');
+ return streamOf(basic,state,events,view?{...view,advanced:snapshot(state),events}:null);
+}
+return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
 });
 
 
@@ -1364,6 +1471,7 @@ const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
 const t=(k,p={})=>I.text(k,lang(),p);
 let cfg=null,es=null,key=null,lineage=null,boot=null,status='offline',detail='',storage='',gen=0;
 const opened=new Set();
+let quiet=false;   // programmatic bar sync: refresh the bar without opening another series
 let replay=false,blocked=false,warmup=false;
 function view(history){
  replay=history;setStatus(status,detail);
@@ -1393,11 +1501,19 @@ function configuredKeys(){
  return [...new Set(keys)];
 }
 function decorate(select){
- select.querySelector('optgroup[data-live]')?.remove();
+ select.querySelectorAll('optgroup[data-live]').forEach(g=>g.remove());
  if(!cfg?.enabled)return;
- const group=document.createElement('optgroup');group.dataset.live='1';group.label=t('liveGroup');
- for(const k of configuredKeys()){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
- select.insertBefore(group,select.firstChild);
+ // One group per venue, in the configured provider order, so each exchange's live series are separate.
+ const byVenue=new Map((cfg.providers||[]).map(p=>[p.id,[]]));
+ for(const k of configuredKeys()){const p=k.split(':')[0];if(!byVenue.has(p))byVenue.set(p,[]);byVenue.get(p).push(k);}
+ const first=select.firstChild;
+ for(const [p,keys] of byVenue){
+  if(!keys.length)continue;
+  const group=document.createElement('optgroup');group.dataset.live=p;
+  group.label=t('liveGroup')+' · '+((cfg.providers||[]).find(x=>x.id===p)?.name||p);
+  for(const k of keys){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
+  select.insertBefore(group,first);
+ }
 }
 function setStatus(s,d=''){
  status=s||status;detail=d||'';
@@ -1515,7 +1631,7 @@ async function open(k){
  if(selected&&[...selected.options].some(o=>o.value===provider)){
   selected.value=provider;
   $('liveSymbol').value=symbol;
-  selected.dispatchEvent(new Event('change'));
+  quiet=true;try{selected.dispatchEvent(new Event('change'));}finally{quiet=false;}
   $('liveTimeframe').value=timeframe;
  }
  setStatus(view.status,view.detail);
@@ -1533,15 +1649,23 @@ function buildBar(){
  for(const p of cfg.providers){const o=document.createElement('option');o.value=p.id;o.textContent=p.name;prov.appendChild(o);}
  prov.value=cfg.providers.some(p=>p.id===cfg.default_provider)?cfg.default_provider:cfg.providers[0]?.id;
  const sym=document.createElement('input');sym.id='liveSymbol';sym.value=(cfg.autostart?.[0]?.symbol||'BTCUSDT').toUpperCase();
+ const list=document.createElement('datalist');list.id='liveSymbols';sym.setAttribute('list',list.id);
  sym.maxLength=20;sym.spellcheck=false;sym.setAttribute('aria-label','Symbol');sym.size=9;
  const tf=document.createElement('select');tf.id='liveTimeframe';tf.setAttribute('aria-label','Timeframe');
  const fillTf=()=>{
   const symbols=cfg.providers.find(p=>p.id===prov.value)?.symbols;
-  if(symbols?.length&&!symbols.includes(sym.value))sym.value=symbols[0];
+  const offer=symbols?.length?symbols:['BTCUSDT','ETHUSDT','SOLUSDT'];
+  list.replaceChildren(...offer.map(s=>Object.assign(document.createElement('option'),{value:s})));
+  if(symbols?.length&&!symbols.includes(sym.value)){
+   const base=sym.value.replace(/(USDT|USDC|USD)$/,'');
+   sym.value=symbols.find(s=>s.replace(/(USDT|USDC|USD)$/,'')===base)||symbols[0];
+  }
   const allowed=new Set(cfg.providers.find(p=>p.id===prov.value)?.timeframes||[]);const keep=tf.value||'M15';tf.replaceChildren();
   for(const x of cfg.timeframes)if(allowed.has(x.id)){const o=document.createElement('option');o.value=x.id;o.textContent=x.label;tf.appendChild(o);}
   tf.value=[...tf.options].some(o=>o.value===keep)?keep:(tf.options[0]?.value||'');};
- prov.addEventListener('change',fillTf);fillTf();
+ prov.addEventListener('change',()=>{fillTf();if(!quiet)go.click();});fillTf();
+ tf.addEventListener('change',()=>{if(!quiet)go.click();});
+ sym.addEventListener('keydown',e=>{if(e.key==='Enter')go.click();});
  const go=document.createElement('button');go.type='button';go.className='upload-btn';go.id='liveOpen';
  go.addEventListener('click',()=>{
   const symbol=sym.value.trim().toUpperCase();
@@ -1553,7 +1677,7 @@ function buildBar(){
  const pill=document.createElement('span');pill.id='liveStatus';pill.className='live-status mono';pill.hidden=true;pill.setAttribute('role','status');
  const back=document.createElement('button');back.type='button';back.id='returnLive';back.className='upload-btn';
  back.hidden=true;back.addEventListener('click',()=>S().returnLive());
- bar.append(prov,sym,tf,go,pill,back);
+ bar.append(prov,sym,list,tf,go,pill,back);
  anchor.insertAdjacentElement('afterend',bar);
  relabel();
  $('languageSelect')?.addEventListener('change',relabel);
@@ -1575,6 +1699,277 @@ const ready=(async()=>{
 })();
 window.MSASLive={view,ready,open,close,decorate,status:()=>({key,lineage,status,detail,generation:gen,blocked})};
 })();
+
+</script><script data-module="drawings.js">
+/* MSAS chart drawing tools: presentation only, never an engine input.
+ *
+ * TradingView-style annotations drawn on the replay/live chart: trend line,
+ * ray, horizontal and vertical line, rectangle zone, Fibonacci retracement,
+ * price-range measure and text note. Points are stored in DATA coordinates
+ * (candle time + fractional bar offset, price), so drawings stay attached to
+ * the candles through zoom, pan, auto price-scale, resize and live appends.
+ * Saved per dataset in localStorage. studio.js calls render() at the end of
+ * draw() and gutter() for the toolbar margin; no market-structure logic here.
+ */
+(function(){
+'use strict';
+const I=window.MSASI18N;
+const $=id=>document.getElementById(id);
+const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
+const t=k=>I.text(k,lang());
+const STORE='msas.drawings.v1:';
+const COLORS=['#1f4e8c','#c0392b','#1e8449','#b9770e','#6c3483','#111111'];
+const FIB=[0,.236,.382,.5,.618,.786,1];
+const TWO=new Set(['trend','ray','rect','fib','measure']);
+const TOOLS=[
+ ['cursor','drawCursor','M5 3l14 9-6 1.5L10 20z'],
+ ['trend','drawTrend','M4 19 20 5M4 19h0M20 5h0'],
+ ['ray','drawRay','M4 19 15 8m2-2 3-3'],
+ ['hline','drawHLine','M3 12h18'],
+ ['vline','drawVLine','M12 3v18'],
+ ['rect','drawRect','M4 6h16v12H4z'],
+ ['fib','drawFib','M3 5h18M3 9h18M3 13h18M3 19h18'],
+ ['measure','drawMeasure','M6 4v16M18 4v16M6 12h12m-3-3 3 3-3 3'],
+ ['text','drawText','M5 5h14M12 5v14M9 19h6'],
+];
+let tool='cursor',items=[],key=null,selected=null,draft=null,drag=null,consume=false;
+let color=COLORS[0],magnet=false,hidden=false,undo=[],geo=null,info=null,editor=null,map=null,mapFor=null;
+
+/* ---- coordinates ---------------------------------------------------- */
+function indexOfTime(time){
+ const c=info.candles;
+ if(mapFor!==c||map.size!==c.length){map=new Map(c.map((x,i)=>[x.time,i]));mapFor=c;}
+ return map.get(time);
+}
+function toPx(pt){
+ const i=indexOfTime(pt.t);if(i===undefined)return null;
+ return {x:geo.xAt(i+pt.d),y:geo.yAt(pt.p)};
+}
+function toPt(x,y){
+ const c=info.candles,fi=(x-geo.left)/geo.step+geo.first-.5;
+ const base=Math.max(0,Math.min(c.length-1,Math.round(fi)));
+ let d=fi-base,p=geo.max-(y-geo.top)/geo.innerH*(geo.max-geo.min);
+ if(magnet&&c[base]&&Math.abs(d)<.5){   // snap to the nearest OHLC of the candle under the cursor
+  let best=null;for(const k of ['open','high','low','close']){const dy=Math.abs(geo.yAt(c[base][k])-y);if(dy<16&&(!best||dy<best.dy))best={dy,v:c[base][k]};}
+  if(best){p=best.v;d=0;}
+ }
+ return {t:c[base].time,d,p};
+}
+function local(evt){const r=$('chart').getBoundingClientRect();return {x:evt.clientX-r.left,y:evt.clientY-r.top};}
+const inPlot=pt=>geo&&pt.x>=geo.left&&pt.x<=geo.left+geo.innerW&&pt.y>=geo.top&&pt.y<=geo.bottom;
+
+/* ---- persistence and history ---------------------------------------- */
+function save(){try{localStorage.setItem(STORE+key,JSON.stringify(items));}catch(_){}}
+function load(k){
+ key=k;selected=null;draft=null;undo=[];
+ try{items=JSON.parse(localStorage.getItem(STORE+k)||'[]');if(!Array.isArray(items))items=[];}catch(_){items=[];}
+ items=items.filter(d=>d&&typeof d.type==='string'&&Array.isArray(d.pts)&&d.pts.every(p=>typeof p.t==='string'&&Number.isFinite(p.d)&&Number.isFinite(p.p)));
+ syncToolbar();
+}
+function remember(){undo.push(JSON.stringify(items));if(undo.length>50)undo.shift();}
+function commit(){save();refresh();}
+function refresh(){window.MSASStudio?.redraw?.();syncToolbar();}
+
+/* ---- geometry / hit testing ----------------------------------------- */
+function segDist(p,a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;let u=l?((p.x-a.x)*dx+(p.y-a.y)*dy)/l:0;u=Math.max(0,Math.min(1,u));
+ return Math.hypot(p.x-a.x-u*dx,p.y-a.y-u*dy);
+}
+function rayEnd(a,b){const dx=b.x-a.x,dy=b.y-a.y,n=Math.hypot(dx,dy)||1,far=4*(geo.w+geo.h);return {x:a.x+dx/n*far,y:a.y+dy/n*far};}
+function points(d){const ps=d.pts.map(toPx);return ps.some(p=>!p)?null:ps;}
+function fibY(a,b,lv){return b.y+(a.y-b.y)*lv;}   // TradingView: level 0 at the second point, 1 at the first
+function hit(d,p){
+ const ps=points(d);if(!ps)return false;const [a,b]=ps,tol=6;
+ if(d.type==='trend')return segDist(p,a,b)<tol;
+ if(d.type==='ray')return segDist(p,a,rayEnd(a,b))<tol;
+ if(d.type==='hline')return Math.abs(p.y-a.y)<tol;
+ if(d.type==='vline')return Math.abs(p.x-a.x)<tol;
+ if(d.type==='text')return p.x>=a.x-4&&p.x<=a.x+(d.w||60)+4&&p.y>=a.y-16&&p.y<=a.y+6;
+ const x1=Math.min(a.x,b.x),x2=Math.max(a.x,b.x),y1=Math.min(a.y,b.y),y2=Math.max(a.y,b.y);
+ if(d.type==='fib')return p.x>=x1-tol&&p.x<=x2+tol&&FIB.some(lv=>Math.abs(p.y-fibY(a,b,lv))<tol);
+ return p.x>=x1-tol&&p.x<=x2+tol&&p.y>=y1-tol&&p.y<=y2+tol;   // rect, measure
+}
+function handleAt(d,p){const ps=points(d);if(!ps)return -1;return ps.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<8);}
+
+/* ---- rendering ------------------------------------------------------ */
+const fmt=v=>Math.abs(v)>=1000?v.toLocaleString('en-US',{maximumFractionDigits:2}):v.toLocaleString('en-US',{maximumFractionDigits:6});
+function rgba(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
+function axisPill(ctx,y,label,col){
+ ctx.save();ctx.font='bold 10px ui-monospace,monospace';ctx.fillStyle=col;
+ const x=geo.left+geo.innerW+3,w=Math.max(40,ctx.measureText(label).width+10);
+ ctx.beginPath();ctx.roundRect(x,y-9,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(label,x+5,y+3.5);ctx.restore();
+}
+function paint(ctx,d,isSel){
+ const ps=points(d);if(!ps)return;const [a,b]=ps,col=d.color||COLORS[0];
+ ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=isSel?2.2:1.6;ctx.setLineDash([]);
+ const L=geo.left,R=geo.left+geo.innerW;
+ if(d.type==='trend'||d.type==='ray'){const e=d.type==='ray'?rayEnd(a,b):b;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(e.x,e.y);ctx.stroke();}
+ else if(d.type==='hline'){ctx.beginPath();ctx.moveTo(L,a.y);ctx.lineTo(R,a.y);ctx.stroke();}
+ else if(d.type==='vline'){ctx.beginPath();ctx.moveTo(a.x,geo.top);ctx.lineTo(a.x,geo.bottom);ctx.stroke();}
+ else if(d.type==='rect'){ctx.fillStyle=rgba(col,.14);ctx.fillRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));ctx.strokeRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));}
+ else if(d.type==='fib'){
+  const x1=Math.min(a.x,b.x),x2=Math.max(a.x,b.x),hi=d.pts[0].p,lo=d.pts[1].p;
+  ctx.font='10px ui-monospace,monospace';ctx.textAlign='left';
+  FIB.forEach((lv,n)=>{const y=fibY(a,b,lv);
+   if(n){ctx.fillStyle=rgba(col,n%2?.07:.12);const yp=fibY(a,b,FIB[n-1]);ctx.fillRect(x1,Math.min(y,yp),x2-x1,Math.abs(y-yp));}
+   ctx.strokeStyle=col;ctx.lineWidth=lv===.5||lv===.618?1.6:1;ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+   ctx.fillStyle=col;ctx.fillText(`${lv} (${fmt(lo+(hi-lo)*lv)})`,x1+3,y-3);});
+ }
+ else if(d.type==='measure'){
+  const dp=d.pts[1].p-d.pts[0].p,pct=d.pts[0].p?dp/d.pts[0].p*100:0,bars=Math.round((indexOfTime(d.pts[1].t)+d.pts[1].d)-(indexOfTime(d.pts[0].t)+d.pts[0].d));
+  const c=dp>=0?'#1e6fb8':'#b03a3a';ctx.fillStyle=rgba(c,.16);ctx.strokeStyle=c;
+  ctx.fillRect(Math.min(a.x,b.x),Math.min(a.y,b.y),Math.abs(b.x-a.x),Math.abs(b.y-a.y));
+  ctx.beginPath();ctx.moveTo((a.x+b.x)/2,a.y);ctx.lineTo((a.x+b.x)/2,b.y);ctx.stroke();
+  const label=`${dp>=0?'+':''}${fmt(dp)} (${pct>=0?'+':''}${pct.toFixed(2)}%) · ${bars} ${t('drawBars')}`;
+  ctx.font='bold 11px ui-monospace,monospace';const w=ctx.measureText(label).width+12,lx=(a.x+b.x)/2-w/2,ly=dp>=0?Math.min(a.y,b.y)-24:Math.max(a.y,b.y)+6;
+  ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(lx,ly,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(label,lx+6,ly+13);
+ }
+ else if(d.type==='text'){
+  ctx.font='bold 12px system-ui,sans-serif';const w=ctx.measureText(d.text||'').width;d.w=w;
+  ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillRect(a.x-3,a.y-14,w+6,18);ctx.fillStyle=col;ctx.textAlign='left';ctx.fillText(d.text||'',a.x,a.y);
+ }
+ if(isSel){ctx.fillStyle='#fff';ctx.strokeStyle=col;ctx.lineWidth=1.5;for(const q of ps){ctx.beginPath();ctx.arc(q.x,q.y,4.5,0,Math.PI*2);ctx.fill();ctx.stroke();}}
+}
+function render(ctx,g,ctxInfo){
+ geo=g;info=ctxInfo;
+ if(ctxInfo.key!==key)load(ctxInfo.key);
+ if(!info.candles.length)return;
+ ctx.save();ctx.beginPath();ctx.rect(g.left,g.top,g.innerW,g.innerH);ctx.clip();
+ const list=hidden?[]:items;
+ for(const d of list)paint(ctx,d,d.id===selected);
+ if(draft)paint(ctx,draft,true);
+ ctx.restore();
+ for(const d of list){   // price labels on the axis for horizontal levels
+  if(d.type!=='hline')continue;const p=toPx(d.pts[0]);if(p&&p.y>=g.top&&p.y<=g.bottom)axisPill(ctx,p.y,fmt(d.pts[0].p),d.color||COLORS[0]);
+ }
+}
+
+/* ---- interaction ---------------------------------------------------- */
+function newDrawing(type,pt){return {id:'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),type,color,pts:TWO.has(type)?[pt,{...pt}]:[pt]};}
+function setTool(next){
+ tool=next;draft=null;closeEditor();if(next!=='cursor')selected=null;
+ document.body.classList.toggle('drawing-active',next!=='cursor');refresh();
+}
+function finish(){
+ remember();items.push(draft);selected=draft.id;draft=null;tool='cursor';
+ document.body.classList.remove('drawing-active');commit();
+}
+function openEditor(pt,existing){
+ closeEditor();const p=toPx(pt);if(!p)return;
+ editor=document.createElement('input');editor.id='drawTextInput';editor.className='draw-text-input';editor.maxLength=80;
+ editor.placeholder=t('drawTextPrompt');editor.value=existing?.text||'';
+ editor.style.left=Math.round(p.x)+'px';editor.style.top=Math.round(p.y-16)+'px';
+ $('chartBox').appendChild(editor);editor.focus();
+ const done=ok=>{
+  const value=editor?.value.trim();closeEditor();
+  if(!ok||!value)return refresh();
+  remember();
+  if(existing)existing.text=value;else{const d=newDrawing('text',pt);d.text=value;items.push(d);selected=d.id;}
+  tool='cursor';document.body.classList.remove('drawing-active');commit();
+ };
+ editor.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')done(true);else if(e.key==='Escape')done(false);});
+ editor.addEventListener('blur',()=>done(true));
+}
+function closeEditor(){const e=editor;editor=null;e?.remove();}
+function onDown(evt){
+ consume=false;
+ if(evt.target.closest?.('.draw-tools,.draw-text-input'))return;
+ if(!geo||evt.button!==0||!info?.candles.length)return;
+ const p=local(evt);
+ if(tool!=='cursor'){
+  consume=true;evt.preventDefault();evt.stopPropagation();
+  if(!inPlot(p))return;
+  const pt=toPt(p.x,p.y);
+  if(tool==='text')return openEditor(pt);
+  if(!TWO.has(tool)){draft=newDrawing(tool,pt);return finish();}
+  if(draft){draft.pts[1]=pt;return finish();}
+  draft=newDrawing(tool,pt);drag={mode:'create',x:p.x,y:p.y};refresh();return;
+ }
+ const sel=items.find(d=>d.id===selected);
+ const h=sel&&!hidden?handleAt(sel,p):-1;
+ const target=h>=0?sel:hidden?null:[...items].reverse().find(d=>hit(d,p));
+ if(!target){if(selected){selected=null;refresh();}return;}   // empty chart: normal pan / click
+ consume=true;evt.preventDefault();evt.stopPropagation();
+ selected=target.id;remember();
+ if(target.type==='text'&&evt.detail>=2)return openEditor(target.pts[0],target);
+ drag={mode:h>=0?'handle':'move',handle:h,start:p,orig:JSON.parse(JSON.stringify(target.pts)),id:target.id,moved:false};refresh();
+}
+function onMove(evt){
+ if(!geo||!info)return;
+ const p=local(evt);
+ if(draft&&TWO.has(draft.type)){draft.pts[1]=toPt(p.x,p.y);if(drag?.mode==='create'&&Math.hypot(p.x-drag.x,p.y-drag.y)>6)drag.moved=true;refresh();return;}
+ if(!drag||drag.mode==='create')return;
+ const d=items.find(x=>x.id===drag.id);if(!d)return;
+ drag.moved=true;evt.stopPropagation();
+ if(drag.mode==='handle'){d.pts[drag.handle]=toPt(p.x,p.y);}
+ else{
+  const dx=(p.x-drag.start.x)/geo.step,dp=-(p.y-drag.start.y)/geo.innerH*(geo.max-geo.min);
+  d.pts=drag.orig.map(q=>{const i=indexOfTime(q.t)+q.d+dx,c=info.candles,base=Math.max(0,Math.min(c.length-1,Math.round(i)));return {t:c[base].time,d:i-base,p:q.p+dp};});
+ }
+ refresh();
+}
+function onUp(){
+ if(drag?.mode==='create'){if(drag.moved&&draft)finish();drag=null;return;}   // click-click also works: draft waits
+ if(drag){if(!drag.moved)undo.pop();else commit();drag=null;}
+}
+function block(evt){if(consume||tool!=='cursor'){evt.stopPropagation();evt.preventDefault?.();if(evt.type==='click')consume=false;}}
+function onKey(evt){
+ if(['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;
+ const k=evt.key;
+ if(k==='Escape'&&(tool!=='cursor'||selected||draft)){setTool('cursor');selected=null;refresh();return;}
+ if((k==='Delete'||k==='Backspace')&&selected){evt.preventDefault();remember();items=items.filter(d=>d.id!==selected);selected=null;commit();return;}
+ if((evt.ctrlKey||evt.metaKey)&&k.toLowerCase()==='z'&&undo.length){evt.preventDefault();items=JSON.parse(undo.pop());selected=null;commit();return;}
+ if(evt.altKey&&!evt.ctrlKey){const m={t:'trend',r:'ray',h:'hline',v:'vline',f:'fib',m:'measure',b:'rect'}[k.toLowerCase()];if(m){evt.preventDefault();setTool(m);}}
+}
+
+/* ---- toolbar -------------------------------------------------------- */
+function icon(path){return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;}
+function buildToolbar(){
+ const box=$('chartBox');if(!box||$('drawTools'))return;
+ const bar=document.createElement('div');bar.id='drawTools';bar.className='draw-tools';bar.setAttribute('role','toolbar');
+ for(const [id,label,path] of TOOLS){
+  const b=document.createElement('button');b.type='button';b.className='draw-btn';b.dataset.tool=id;b.dataset.label=label;b.innerHTML=icon(path);
+  b.addEventListener('click',()=>setTool(tool===id&&id!=='cursor'?'cursor':id));bar.appendChild(b);
+ }
+ bar.appendChild(Object.assign(document.createElement('span'),{className:'draw-sep'}));
+ const extra=(id,label,path,fn)=>{const b=document.createElement('button');b.type='button';b.className='draw-btn';b.id=id;b.dataset.label=label;b.innerHTML=icon(path);b.addEventListener('click',fn);bar.appendChild(b);return b;};
+ extra('drawMagnet','drawMagnet','M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3z',()=>{magnet=!magnet;syncToolbar();});
+ const sw=extra('drawColor','drawColor','M12 3a9 9 0 1 0 0 18c1 0 2-1 2-2s-1-2 0-3h2a5 5 0 0 0 5-5c0-4-4-8-9-8z',()=>{
+  color=COLORS[(COLORS.indexOf(color)+1)%COLORS.length];
+  const d=items.find(x=>x.id===selected);if(d){remember();d.color=color;commit();}else syncToolbar();});
+ sw.classList.add('draw-swatch');
+ extra('drawHide','drawHide','M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',()=>{hidden=!hidden;selected=null;refresh();});
+ extra('drawClear','drawClear','M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',()=>{
+  if(!items.length||!window.confirm(t('drawClearConfirm')))return;remember();items=[];selected=null;commit();});
+ box.appendChild(bar);
+ box.addEventListener('pointerdown',onDown,true);
+ window.addEventListener('pointermove',onMove);
+ window.addEventListener('pointerup',onUp);
+ for(const type of ['mousedown','click','dblclick'])box.addEventListener(type,e=>{if(e.target.closest?.('.draw-tools,.draw-text-input'))return;block(e);},true);
+ document.addEventListener('keydown',onKey);
+ $('languageSelect')?.addEventListener('change',syncToolbar);
+ syncToolbar();
+}
+function syncToolbar(){
+ const bar=$('drawTools');if(!bar)return;
+ for(const b of bar.querySelectorAll('.draw-btn')){const label=t(b.dataset.label);b.title=label;b.setAttribute('aria-label',label);}
+ for(const b of bar.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b.dataset.tool===tool));
+ $('drawMagnet').setAttribute('aria-pressed',String(magnet));
+ $('drawHide').setAttribute('aria-pressed',String(hidden));
+ $('drawColor').style.setProperty('--swatch',color);
+ $('drawClear').disabled=!items.length;
+ bar.dataset.count=String(items.length);
+}
+const gutter=w=>w<480?34:42;
+
+window.MSASDraw={render,gutter,
+ // Narrow read-only surface for tests and diagnostics.
+ state:()=>({tool,selected,count:items.length,hidden,magnet,color,key,items:JSON.parse(JSON.stringify(items))}),
+ setTool,
+ toCanvas:pt=>geo&&info?toPx(pt):null};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',buildToolbar);else buildToolbar();
+})();
+
 
 </script><script data-module="studio.js">
 (function(){
@@ -1791,6 +2186,7 @@ function updateFeed(animate){
  const important=materialEvents();
  const history=important.filter(ev=>ev!==lead).sort((a,b)=>b.at-a.at || (PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)).slice(0,4);
  $('eventCount').textContent=t('eventCount',{count:important.length});
+ feedBadge(important.length);
  const root=$('events');
  if(!history.length){root.innerHTML='<div class="empty">'+escaped(t('emptyEvents'))+'</div>';return;}
  root.innerHTML=history.map(ev=>{
@@ -1809,7 +2205,7 @@ function measure(){
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
  const {ctx,w,h}=measure();if(w<80||h<100)return;
- const left=w<480?17:27,right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  const count=Math.max(1,Math.min(candles.length+(livePartial?1:0),visibleBars));
  const rightIndex=Math.min(current,viewRight===null?current:viewRight);
  // Following the newest closed candle in live mode: keep one slot for the forming candle.
@@ -1819,7 +2215,7 @@ function draw(now=performance.now()){
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt};
+ geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt,min,max};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
  ctx.font='10px ui-monospace, monospace';
@@ -2011,6 +2407,8 @@ function draw(now=performance.now()){
   ctx.shadowBlur=0;ctx.fillStyle='#286b63';ctx.beginPath();ctx.arc(marker,bottom+3,2.4,0,Math.PI*2);ctx.fill();ctx.restore();
  }
  if(hover!==null&&hover<=current&&hover>=first){const xh=xAt(hover);ctx.setLineDash([3,5]);ctx.strokeStyle='#506b7f';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(xh,top);ctx.lineTo(xh,bottom);ctx.stroke();ctx.setLineDash([]);}
+ // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
+ window.MSASDraw?.render(ctx,geo,{candles,current,key:$('datasetSelect').value||datasetId});
 }
 function tick(now){
  request=null;if(!lastFrame)lastFrame=now;
@@ -2228,6 +2626,26 @@ $('chart').addEventListener('mousemove',evt=>{
 $('chart').addEventListener('mouseleave',()=>{hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
 $('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
+// The chart box changes size without a window resize (panel collapse, layout breakpoints).
+if(window.ResizeObserver)new ResizeObserver(schedule).observe($('chartBox'));
+// Collapsible notification panel: the chart takes the freed width; new events while hidden show as a badge.
+var feedSeen=null;   // var: updateFeed may run before this line during boot
+function feedBadge(count){
+ const collapsed=document.body.classList.contains('feed-collapsed'),badge=$('feedBadge');
+ if(!collapsed||feedSeen===null||count<=feedSeen){if(!collapsed)feedSeen=count;else if(feedSeen===null||count<feedSeen)feedSeen=count;badge.hidden=true;return;}
+ badge.hidden=false;badge.textContent=String(count-feedSeen);badge.title=t('feedNew',{count:count-feedSeen});
+}
+function setFeedCollapsed(collapsed){
+ document.body.classList.toggle('feed-collapsed',collapsed);
+ const b=$('feedToggle'),label=t(collapsed?'feedShow':'feedHide');
+ b.setAttribute('aria-expanded',String(!collapsed));b.title=label;b.setAttribute('aria-label',label);
+ if(!collapsed)$('feedBadge').hidden=true;
+ try{localStorage.setItem('msas.feedCollapsed',collapsed?'1':'0');}catch(_){}
+ schedule();
+}
+$('feedToggle').addEventListener('click',()=>setFeedCollapsed(!document.body.classList.contains('feed-collapsed')));
+$('languageSelect').addEventListener('change',()=>queueMicrotask(()=>setFeedCollapsed(document.body.classList.contains('feed-collapsed'))));
+try{setFeedCollapsed(localStorage.getItem('msas.feedCollapsed')==='1');}catch(_){setFeedCollapsed(false);}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
 document.addEventListener('keydown',evt=>{
  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
@@ -2239,6 +2657,7 @@ $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // of earlier prefixes are kept untouched: a new candle never changes the past.
 window.MSASStudio={
  returnLive,
+ redraw(){schedule();},
  load(payload){
   const oldTime=liveMode&&current<candles.length-1&&(datasetDetails.meta.series_key||datasetDetails.meta.lineage_id)===(payload.meta.series_key||payload.meta.lineage_id)?
     candles[current].time:null;

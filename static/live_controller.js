@@ -21,6 +21,7 @@ const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
 const t=(k,p={})=>I.text(k,lang(),p);
 let cfg=null,es=null,key=null,lineage=null,boot=null,status='offline',detail='',storage='',gen=0;
 const opened=new Set();
+let quiet=false;   // programmatic bar sync: refresh the bar without opening another series
 let replay=false,blocked=false,warmup=false;
 function view(history){
  replay=history;setStatus(status,detail);
@@ -50,11 +51,19 @@ function configuredKeys(){
  return [...new Set(keys)];
 }
 function decorate(select){
- select.querySelector('optgroup[data-live]')?.remove();
+ select.querySelectorAll('optgroup[data-live]').forEach(g=>g.remove());
  if(!cfg?.enabled)return;
- const group=document.createElement('optgroup');group.dataset.live='1';group.label=t('liveGroup');
- for(const k of configuredKeys()){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
- select.insertBefore(group,select.firstChild);
+ // One group per venue, in the configured provider order, so each exchange's live series are separate.
+ const byVenue=new Map((cfg.providers||[]).map(p=>[p.id,[]]));
+ for(const k of configuredKeys()){const p=k.split(':')[0];if(!byVenue.has(p))byVenue.set(p,[]);byVenue.get(p).push(k);}
+ const first=select.firstChild;
+ for(const [p,keys] of byVenue){
+  if(!keys.length)continue;
+  const group=document.createElement('optgroup');group.dataset.live=p;
+  group.label=t('liveGroup')+' · '+((cfg.providers||[]).find(x=>x.id===p)?.name||p);
+  for(const k of keys){const o=document.createElement('option');o.value='live:'+k;o.textContent=label(k);group.appendChild(o);}
+  select.insertBefore(group,first);
+ }
 }
 function setStatus(s,d=''){
  status=s||status;detail=d||'';
@@ -172,7 +181,7 @@ async function open(k){
  if(selected&&[...selected.options].some(o=>o.value===provider)){
   selected.value=provider;
   $('liveSymbol').value=symbol;
-  selected.dispatchEvent(new Event('change'));
+  quiet=true;try{selected.dispatchEvent(new Event('change'));}finally{quiet=false;}
   $('liveTimeframe').value=timeframe;
  }
  setStatus(view.status,view.detail);
@@ -190,15 +199,23 @@ function buildBar(){
  for(const p of cfg.providers){const o=document.createElement('option');o.value=p.id;o.textContent=p.name;prov.appendChild(o);}
  prov.value=cfg.providers.some(p=>p.id===cfg.default_provider)?cfg.default_provider:cfg.providers[0]?.id;
  const sym=document.createElement('input');sym.id='liveSymbol';sym.value=(cfg.autostart?.[0]?.symbol||'BTCUSDT').toUpperCase();
+ const list=document.createElement('datalist');list.id='liveSymbols';sym.setAttribute('list',list.id);
  sym.maxLength=20;sym.spellcheck=false;sym.setAttribute('aria-label','Symbol');sym.size=9;
  const tf=document.createElement('select');tf.id='liveTimeframe';tf.setAttribute('aria-label','Timeframe');
  const fillTf=()=>{
   const symbols=cfg.providers.find(p=>p.id===prov.value)?.symbols;
-  if(symbols?.length&&!symbols.includes(sym.value))sym.value=symbols[0];
+  const offer=symbols?.length?symbols:['BTCUSDT','ETHUSDT','SOLUSDT'];
+  list.replaceChildren(...offer.map(s=>Object.assign(document.createElement('option'),{value:s})));
+  if(symbols?.length&&!symbols.includes(sym.value)){
+   const base=sym.value.replace(/(USDT|USDC|USD)$/,'');
+   sym.value=symbols.find(s=>s.replace(/(USDT|USDC|USD)$/,'')===base)||symbols[0];
+  }
   const allowed=new Set(cfg.providers.find(p=>p.id===prov.value)?.timeframes||[]);const keep=tf.value||'M15';tf.replaceChildren();
   for(const x of cfg.timeframes)if(allowed.has(x.id)){const o=document.createElement('option');o.value=x.id;o.textContent=x.label;tf.appendChild(o);}
   tf.value=[...tf.options].some(o=>o.value===keep)?keep:(tf.options[0]?.value||'');};
- prov.addEventListener('change',fillTf);fillTf();
+ prov.addEventListener('change',()=>{fillTf();if(!quiet)go.click();});fillTf();
+ tf.addEventListener('change',()=>{if(!quiet)go.click();});
+ sym.addEventListener('keydown',e=>{if(e.key==='Enter')go.click();});
  const go=document.createElement('button');go.type='button';go.className='upload-btn';go.id='liveOpen';
  go.addEventListener('click',()=>{
   const symbol=sym.value.trim().toUpperCase();
@@ -210,7 +227,7 @@ function buildBar(){
  const pill=document.createElement('span');pill.id='liveStatus';pill.className='live-status mono';pill.hidden=true;pill.setAttribute('role','status');
  const back=document.createElement('button');back.type='button';back.id='returnLive';back.className='upload-btn';
  back.hidden=true;back.addEventListener('click',()=>S().returnLive());
- bar.append(prov,sym,tf,go,pill,back);
+ bar.append(prov,sym,list,tf,go,pill,back);
  anchor.insertAdjacentElement('afterend',bar);
  relabel();
  $('languageSelect')?.addEventListener('change',relabel);

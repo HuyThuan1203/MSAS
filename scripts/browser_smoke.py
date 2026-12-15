@@ -35,7 +35,9 @@ def free_port() -> int:
 async def main() -> None:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(port), "DATA_DIR": str(OUT / "data")}
+    env = {**os.environ, "HOST": "127.0.0.1", "PORT": str(port), "DATA_DIR": str(OUT / "data"),
+           # Offline UI smoke: a local msas.config.json with real-time on must not leak in.
+           "MSAS_REALTIME": "false"}
     OUT.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen([sys.executable, "app/server.py"], cwd=ROOT,
                                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
