@@ -6,7 +6,9 @@ imported files never needs the network.
 """
 from __future__ import annotations
 
+import hmac
 import json
+import time
 import mimetypes
 import os
 import queue
@@ -124,10 +126,54 @@ def datasets():
     return results
 
 
+# V7 private API (docs/v7/SECURITY_AND_DATA_RIGHTS.md). Token from env only, never from a
+# repo file. Unset = V6 behaviour (loopback desktop/replay use). MSAS_REQUIRE_TOKEN=1 makes
+# a missing token a startup error (the private always-on service sets it).
+API_TOKEN=os.environ.get('MSAS_API_TOKEN','')
+_FAILS={}            # ip -> [count, window_start]
+FAIL_LIMIT,FAIL_WINDOW=10,60.0
+
+
+def token_ok(value: str) -> bool:
+    return bool(API_TOKEN) and bool(value) and hmac.compare_digest(value.encode(),API_TOKEN.encode())
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version='MarketStructureStudio/5.0'
+
+    def authorized(self, parsed) -> bool:
+        """Every /api/* except /api/health needs the token when one is configured:
+        'Authorization: Bearer <t>', the HttpOnly cookie set by /?token=<t>, or ?token= (EventSource)."""
+        if not API_TOKEN or not parsed.path.startswith('/api/') or parsed.path=='/api/health':
+            return True
+        ip=self.client_address[0];now=time.monotonic()
+        count,start=_FAILS.get(ip,(0,now))
+        if now-start>FAIL_WINDOW: count,start=0,now
+        if count>=FAIL_LIMIT:
+            self.reply_json(429,{'error':'Too many failed authentication attempts.','code':'AUTH_RATE_LIMIT'});return False
+        auth=self.headers.get('Authorization','')
+        cookie=next((c.split('=',1)[1] for c in self.headers.get('Cookie','').split('; ') if c.startswith('msas_token=')),'')
+        query=(parse_qs(parsed.query).get('token') or [''])[0]
+        if token_ok(auth[7:] if auth.startswith('Bearer ') else '') or token_ok(cookie) or token_ok(query):
+            return True
+        _FAILS[ip]=(count+1,start)
+        self.reply_json(401,{'error':'Authentication required.','code':'AUTH_REQUIRED'});return False
+
+    def token_login(self, parsed) -> bool:
+        """/?token=<t>: set an HttpOnly cookie and drop the token from the address bar."""
+        q=parse_qs(parsed.query)
+        if parsed.path.startswith('/api/') or 'token' not in q or not token_ok(q['token'][0]):
+            return False
+        rest='&'.join(f'{k}={v}' for k,vs in q.items() if k!='token' for v in vs)
+        self.send_response(303)
+        self.send_header('Set-Cookie',f'msas_token={API_TOKEN}; HttpOnly; SameSite=Strict; Path=/')
+        self.send_header('Location',parsed.path+('?'+rest if rest else ''))
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+        return True
     def log_message(self, fmt, *args):
-        print('%s %s' % (self.address_string(),fmt%args),file=sys.stderr,flush=True)
+        line=re.sub(r'token=[^&\s"]+','token=***',fmt%args)     # never log the API token
+        print('%s %s' % (self.address_string(),line),file=sys.stderr,flush=True)
 
     def reply_json(self, status: int, data):
         payload=json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
@@ -213,6 +259,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed=urlparse(self.path);path=parsed.path
+        if self.token_login(parsed) or not self.authorized(parsed): return
         try:
             if path.startswith('/api/live/'):
                 return self.live_get(path,parse_qs(parsed.query))
@@ -239,6 +286,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed=urlparse(self.path)
+        if not self.authorized(parsed): return
         if parsed.path=='/api/live/subscriptions':
             if not LIVE:
                 return self.reply_json(503,{'error':'Real-time data is disabled.','code':'REALTIME_DISABLED'})
@@ -293,6 +341,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_json(500,{'error':'Lỗi máy chủ trong quá trình nhập tệp.'})
 
     def do_DELETE(self):
+        if not self.authorized(urlparse(self.path)): return
         path=urlparse(self.path).path
         if path.startswith('/api/live/subscriptions/'):
             key=unquote(path.removeprefix('/api/live/subscriptions/'))
@@ -336,6 +385,11 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
     global LIVE
     if cfg is not None:
         configure(cfg)
+    loopback=HOST in ('127.0.0.1','localhost','::1')
+    if not API_TOKEN and os.environ.get('MSAS_REQUIRE_TOKEN')=='1':
+        raise SystemExit('MSAS_REQUIRE_TOKEN=1 but MSAS_API_TOKEN is not set; refusing to start.')
+    if not API_TOKEN and not loopback:
+        print(f'WARNING: listening on {HOST} without MSAS_API_TOKEN; anyone who can reach this port can use the API.',flush=True)
     server=ThreadingHTTPServer((HOST,PORT),Handler)
     server.daemon_threads=True
     url=f'http://{HOST}:{PORT}'
