@@ -22,7 +22,11 @@ MAX_MESSAGE = 4 * 1024 * 1024   # a kline/trade message is < 2 KB; refuse anythi
 
 
 class WebSocketError(Exception):
-    pass
+    """``status`` = HTTP status of a refused upgrade (429, 403, 451 ...); ``retry_after`` seconds from its header."""
+
+    def __init__(self, message: str = '', status: int | None = None, retry_after: float = 0.0):
+        super().__init__(message)
+        self.status, self.retry_after = status, retry_after
 
 
 class WebSocketClosed(WebSocketError):
@@ -57,7 +61,11 @@ class WebSocket:
             self._buf = b''
             status, head = self._read_head()
             if status != 101:
-                raise WebSocketError(f'handshake HTTP {status}')
+                try:
+                    wait = max(0.0, float(head.get('retry-after', 0)))
+                except ValueError:
+                    wait = 0.0
+                raise WebSocketError(f'handshake HTTP {status}', status=status, retry_after=wait)
             expect = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
             if head.get('sec-websocket-accept') != expect:
                 raise WebSocketError('bad Sec-WebSocket-Accept')

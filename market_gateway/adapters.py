@@ -140,6 +140,13 @@ def native_final_allowed(provider, strict: bool = False) -> bool:
     return st['eligible'] or (st['waived'] and not strict)
 
 
+class SubscribeByMessage:
+    """Venues that subscribe with a message after the upgrade (everything except Binance) open one fixed URL."""
+
+    def ws_open_url(self, streams) -> str:
+        return self.ws_url
+
+
 class Provider:
     feed = 'spot'
     symbols = ()
@@ -151,6 +158,11 @@ class Provider:
     max_limit = 1000
     ws_url = None   # V7: set by adapters that implement ws_streams/ws_parse
     ws_native_final = False
+    # V7.1 venue limits honoured by StreamHub (docs/v7/PROVIDER_MATRIX.md has the source of each number)
+    ws_ping_text = None               # application-level keepalive text sent after an idle interval
+    ws_min_reconnect_s = 0.0          # floor between two connection attempts
+    ws_max_connects_per_10min = 0     # rolling connect budget (0 = not limited by us)
+    ws_forming_only = False           # True: the stream carries no closed flag, so it can never publish a final
     # REST klines keep aggregating trades for a moment after the candle end:
     # a bar is final only when the provider clock is >= end + this (measured
     # per venue, docs/live/V6_FINALITY.md). Overridable: realtime.finality_settle_ms.
@@ -159,6 +171,25 @@ class Provider:
     def __init__(self, fetch: Callable[[str, float], object] = http_get_json, timeout: float = 10):
         self.fetch = fetch
         self.timeout = timeout
+        self.ws_stats: dict[str, int] = {}   # per hub instance: frames dropped/rejected, shown in StreamHub.status()
+
+    def ws_count(self, key: str) -> None:
+        self.ws_stats[key] = self.ws_stats.get(key, 0) + 1
+
+    def ws_bar(self, tf_interval: str, start_ms: int, o, h, l, c, v, closed: bool) -> 'Bar | None':
+        """Validated stream bar or None (dropped and counted). A malformed number raises ProviderError upstream;
+        a well-formed but impossible candle (NaN, high < low, negative volume) is never forwarded."""
+        tf = next((k for k, val in self.intervals.items() if val == tf_interval), None)
+        if tf is None:
+            raise ProviderError('Unsupported interval')
+        if tf in T.FIXED_MS and (start_ms - (4 * T.FIXED_MS['D1'] if tf == 'W1' else 0)) % T.FIXED_MS[tf]:
+            raise ProviderError('Misaligned candle timestamp')
+        vals = (o, h, l, c)
+        if not (all(math.isfinite(x) and x > 0 for x in vals) and (v is None or math.isfinite(v) and v >= 0)
+                and l <= min(o, c) <= max(o, c) <= h):
+            self.ws_count('invalid_ohlc')
+            return None
+        return Bar(start_ms, o, h, l, c, v, closed)
 
     def capabilities(self) -> dict:
         return {'id': self.id, 'name': self.name, 'venue': self.venue, 'asset_class': 'crypto_' + self.feed,
@@ -269,7 +300,7 @@ class BinanceSpot(Provider):
         return None
 
 
-class BybitSpot(Provider):
+class BybitSpot(SubscribeByMessage, Provider):
     category = 'spot'
     id, name, venue, base = 'bybit', 'Bybit Spot', 'BYBIT', 'https://api.bybit.com'
     finality_settle_ms = 1500   # docs/live/V6_FINALITY.md
@@ -288,6 +319,64 @@ class BybitSpot(Provider):
             return int(body.get('time') or int(body['result']['timeNano']) // 1_000_000)
         except (TypeError, KeyError, ValueError, OverflowError):
             raise ProviderError('Malformed time payload') from None
+
+    # ---- V7.1 WebSocket (I23). Source: https://bybit-exchange.github.io/docs/v5/ws/connect and
+    # .../websocket/public/kline, .../public/trade (read 2026-12-16). Public, no auth. Subscribe by message,
+    # `{"op":"subscribe","args":["kline.1.BTCUSDT"]}`; spot allows <= 10 args per request; recommended ping every 20 s
+    # `{"op":"ping"}`; idle connection cut after 10 min; < 500 connections / 5 min / domain. The kline topic pushes
+    # every 1-60 s with `confirm` (true = closed). No stream final is used: a NEW adapter starts REST-final.
+    ws_url = 'wss://stream.bybit.com/v5/public/spot'
+    ws_ping_text = '{"op":"ping"}'
+    ws_min_reconnect_s = 1.0
+    ws_max_connects_per_10min = 100
+    ws_args_per_request = 10
+
+    def ws_streams(self, symbol, tf):
+        s = self.check_symbol(symbol)
+        return [f'kline.{self.interval(tf)}.{s}', f'publicTrade.{s}']
+
+    def _ws_msgs(self, op, streams, req_id):
+        n = self.ws_args_per_request
+        return [json.dumps({'req_id': f'{req_id}.{i // n}', 'op': op, 'args': streams[i:i + n]})
+                for i in range(0, len(streams), n)]
+
+    def ws_initial(self, streams, req_id):
+        return self._ws_msgs('subscribe', streams, req_id)
+
+    def ws_subscribe(self, streams, req_id):
+        return self._ws_msgs('subscribe', streams, req_id)
+
+    def ws_unsubscribe(self, streams, req_id):
+        return self._ws_msgs('unsubscribe', streams, req_id)
+
+    def ws_parse(self, text):
+        """-> (stream, kind, payload) or None. kline: (Bar, ts) with closed=False/True from `confirm`; trade: (T, p, ts)."""
+        try:
+            msg = json.loads(text)
+            if not isinstance(msg, dict):
+                raise ValueError('frame')
+            topic = msg.get('topic')
+            if topic is None:
+                if msg.get('success') is False:
+                    self.ws_count('rejected')          # failed subscribe / ping: REST keeps the series alive
+                return None                            # acks, pong
+            ts, rows = int(msg['ts']), msg['data']
+            if topic.startswith('kline.'):
+                _, interval, _symbol = topic.split('.')
+                row = max(rows, key=lambda r: int(r['start']))
+                if str(row['interval']) != interval or not isinstance(row['confirm'], bool):
+                    raise ValueError('kline row')
+                bar = self.ws_bar(interval, int(row['start']), float(row['open']), float(row['high']),
+                                  float(row['low']), float(row['close']), float(row['volume']), row['confirm'])
+                return None if bar is None else (topic, 'kline', (bar, ts))
+            if topic.startswith('publicTrade.'):
+                if not rows:
+                    return None
+                last = max(rows, key=lambda r: int(r['T']))
+                return topic, 'trade', (int(last['T']), float(last['p']), ts)
+        except (TypeError, KeyError, ValueError, OverflowError, AttributeError, IndexError):
+            raise ProviderError('Malformed stream payload') from None
+        return None
 
     def klines(self, symbol, tf, limit, start_ms=None, now_ms=None):
         params = {'category': self.category, 'symbol': self.check_symbol(symbol), 'interval': self.interval(tf),
@@ -383,6 +472,7 @@ class BybitLinear(BybitSpot):
     id, name = 'bybit_linear', 'Bybit USDT linear perpetual'
     finality_settle_ms = 4000   # docs/live/V6_FINALITY.md
     feed, symbols, category = 'linear_perpetual', _USDT, 'linear'
+    ws_url = 'wss://stream.bybit.com/v5/public/linear'
     intervals = {'M1': '1', 'M5': '5', 'M15': '15', 'H1': '60'}
 
 

@@ -10,6 +10,14 @@ Supervision: exponential backoff with jitter (1 s .. 30 s), a heartbeat ping
 after ``idle`` seconds without data and a reconnect after a second silent
 interval, planned rotation before the venue's 24 h connection limit, and
 resubscription of every stream on reconnect.
+
+Venue limits (V7.1 / I23): a provider may declare ``ws_min_reconnect_s`` (floor between connects),
+``ws_max_connects_per_10min`` (rolling connect budget) and ``ws_ping_text``. A refused upgrade with HTTP 429/418 or a
+close with a policy code (1008/1013) starts a long escalating cooldown (60 s .. 5 min, ``Retry-After`` honoured); a
+region/WAF refusal (403/451) is retried only every 5 min. The failure counter is reset by a connection that lived
+``STABLE_SECONDS`` and delivered data, so one hiccup no longer pins the delay at 30 s. A frame the adapter cannot parse
+is counted and dropped; ``MALFORMED_LIMIT`` consecutive ones reconnect. A stream list that is empty (a timeframe the
+venue has no channel for) registers nothing: the series stays on REST and is never marked as stream-owned.
 """
 from __future__ import annotations
 
@@ -20,9 +28,14 @@ import time
 import urllib.parse
 
 from .adapters import ProviderError
-from .ws_client import WebSocket, WebSocketError
+from .ws_client import WebSocket, WebSocketClosed, WebSocketError
 
 ROTATE_SECONDS = 23 * 3600
+STABLE_SECONDS = 60.0         # a connection this old that delivered data resets the failure counter
+MALFORMED_LIMIT = 5           # consecutive unparsable frames before the connection is considered broken
+LIMITED_STATUS = (418, 429)   # HTTP refusals that mean "you are going too fast"
+BLOCKED_STATUS = (403, 451)   # WAF / region refusal: retrying fast only makes it worse
+POLICY_CLOSE = (1008, 1013)   # policy violation / try again later
 
 
 class StreamHub:
@@ -42,9 +55,16 @@ class StreamHub:
         self.messages = 0
         self.errors = 0
         self.last_error = ''
+        self.malformed = 0
+        self._conn_messages = 0
+        self.limit_hits = 0                   # consecutive rate-limit/policy refusals (escalates the cooldown)
+        self.connect_log: list[float] = []    # monotonic times of recent connection attempts
+        self.last_delay = 0.0
 
     # ---- subscriptions ------------------------------------------------------
     def add(self, streams: list[str], sink) -> None:
+        if not streams:
+            return        # no channel for this series on this venue: REST owns it, the sink is never told "stream up"
         new = []
         with self.lock:
             for s in streams:
@@ -76,11 +96,13 @@ class StreamHub:
             self.req_id += 1
             return self.req_id
 
-    def _send(self, ws, text: str) -> None:
-        try:
-            ws.send_text(text)
-        except OSError:
-            pass   # the reader thread notices the broken connection and reconnects
+    def _send(self, ws, text) -> None:
+        """``text``: one message or a list (venues limit the arguments of one subscribe request)."""
+        for one in ([text] if isinstance(text, str) else text):
+            try:
+                ws.send_text(one)
+            except OSError:
+                return   # the reader thread notices the broken connection and reconnects
 
     def start(self) -> None:
         with self.lock:
@@ -98,7 +120,8 @@ class StreamHub:
         with self.lock:
             return {'provider': self.provider.id, 'up': self.up, 'streams': len(self.routes),
                     'connects': self.connects, 'messages': self.messages, 'errors': self.errors,
-                    'last_error': self.last_error}
+                    'last_error': self.last_error, 'malformed': self.malformed, 'limit_hits': self.limit_hits,
+                    'last_delay_s': round(self.last_delay, 1), 'venue': dict(getattr(self.provider, 'ws_stats', {}))}
 
     # ---- connection loop ------------------------------------------------------
     def _url(self, streams) -> str:
@@ -117,6 +140,34 @@ class StreamHub:
             except Exception:
                 pass
 
+    def _delay(self, failures: int, exc=None) -> float:
+        """Seconds to wait before the next connection attempt (bounded exponential backoff + jitter + venue limits)."""
+        base = min(30.0, 2.0 ** min(max(failures, 1), 5))
+        status = getattr(exc, 'status', None)
+        limited = (status in LIMITED_STATUS or
+                   (isinstance(exc, WebSocketClosed) and exc.code in POLICY_CLOSE) or
+                   (isinstance(exc, ProviderError) and exc.status in LIMITED_STATUS))
+        blocked = status in BLOCKED_STATUS
+        if limited:
+            self.limit_hits += 1
+            base = max(base, min(300.0, 60.0 * 2 ** (self.limit_hits - 1)))
+        elif blocked:
+            base = max(base, 300.0)
+        retry = min(600.0, float(getattr(exc, 'retry_after', 0) or 0))      # the venue's own Retry-After
+        delay = max(base * random.uniform(0.8, 1.2), retry,
+                    float(getattr(self.provider, 'ws_min_reconnect_s', 0) or 0))
+        self.last_delay = delay
+        return delay
+
+    def _budget_wait(self) -> float:
+        """Seconds until the rolling 10-minute connect budget of the venue allows another attempt (0 = go)."""
+        cap = int(getattr(self.provider, 'ws_max_connects_per_10min', 0) or 0)
+        now = self.clock()
+        self.connect_log = [t for t in self.connect_log if now - t < 600.0]
+        if not cap or len(self.connect_log) < cap:
+            return 0.0
+        return 600.0 - (now - self.connect_log[0]) + 1.0
+
     def run(self) -> None:
         failures = 0
         while not self.stopped.is_set():
@@ -125,12 +176,18 @@ class StreamHub:
             if not streams:
                 self.stopped.wait(0.5)
                 continue
+            wait = self._budget_wait()
+            if wait:
+                self._failed(WebSocketError('venue connect budget used up; waiting'))
+                self.stopped.wait(wait)
+                continue
+            self.connect_log.append(self.clock())
             try:
                 ws = self.connect(self._url(streams), timeout=10)
             except (OSError, WebSocketError) as exc:
                 failures += 1
                 self._failed(exc)
-                self.stopped.wait(min(30.0, 2.0 ** min(failures, 5)) * random.uniform(0.8, 1.2))
+                self.stopped.wait(self._delay(failures, exc))
                 continue
             with self.lock:
                 self.ws = ws
@@ -143,10 +200,17 @@ class StreamHub:
                 self._send(ws, self.provider.ws_subscribe(late, self._next_id()))
             self._broadcast(True, 'stream connected')
             started = self.clock()
+            self._conn_messages = 0
+            error = None
             try:
                 self._read(ws, started)
                 failures = 0
+                self.limit_hits = 0
             except (OSError, WebSocketError, ProviderError) as exc:
+                error = exc
+                if self._conn_messages and self.clock() - started >= STABLE_SECONDS:
+                    failures = 0          # a long, productive connection is not part of a failure streak
+                    self.limit_hits = 0
                 failures += 1
                 self._failed(exc)
             finally:
@@ -156,7 +220,7 @@ class StreamHub:
                 if not self.stopped.is_set():
                     self._broadcast(False, 'stream reconnecting')
             if failures and not self.stopped.is_set():
-                self.stopped.wait(min(30.0, 2.0 ** min(failures, 5)) * random.uniform(0.8, 1.2))
+                self.stopped.wait(self._delay(failures, error))
 
     def _failed(self, exc) -> None:
         with self.lock:
@@ -166,6 +230,7 @@ class StreamHub:
     def _read(self, ws, started: float) -> None:
         ws.settimeout(self.idle)
         pinged = False
+        bad = 0
         while not self.stopped.is_set():
             if self.clock() - started > ROTATE_SECONDS:
                 return                                  # planned rotation
@@ -185,7 +250,17 @@ class StreamHub:
             receive_ms = time.time_ns() // 1_000_000
             if not isinstance(text, str):
                 continue
-            parsed = self.provider.ws_parse(text)
+            try:
+                parsed = self.provider.ws_parse(text)
+            except ProviderError:
+                with self.lock:
+                    self.malformed += 1
+                bad += 1
+                if bad >= MALFORMED_LIMIT:
+                    raise
+                continue          # one bad frame is dropped and counted; the series stays on its last good state
+            bad = 0
+            self._conn_messages += 1
             if parsed is None:
                 continue
             stream, kind, payload = parsed
