@@ -149,12 +149,27 @@ class Series:
                   'trace': {'receive_ms': None, 'normalize_ms': None, 'commit_ms': None, **(trace or {}),
                             'publish_ms': now}, **body}
             self.ring.append(ev)
+            if self.mgr.engine is not None and typ in ('history.reset', 'candle.closed', 'candle.corrected'):
+                self._feed_engine(typ, ev)
             for lst in list(self.listeners):
                 try:
                     lst.queue.put_nowait(ev)
                 except queue.Full:
                     lst.overflow = True   # never drop silently: that client resyncs
             return ev
+
+    def engine_meta(self) -> dict:
+        return {'provider': self.provider.id, 'symbol': self.symbol, 'tf': self.tf, 'lineage': self.lineage_id,
+                'lineage_override': self.lineage_id}
+
+    def _feed_engine(self, typ: str, ev: dict) -> None:   # lock held; enqueue only, never blocks
+        eng = self.mgr.engine
+        if typ == 'history.reset':
+            eng.submit_open(self.id, self.engine_meta(), list(self.candles))
+        elif typ == 'candle.closed':
+            eng.submit_append(self.id, ev['candle'])
+        else:
+            eng.submit_correct(self.id, ev['candle']['index'], ev['candle'])
 
     def _set_status(self, status: str, detail: str = '') -> None:
         with self.lock:
@@ -738,6 +753,9 @@ class LiveManager:
         self.cfg = cfg
         self.hub_factory = hub_factory   # tests inject a fake hub; None -> real StreamHub when threads run
         self.hubs: dict[str, object] = {}
+        self.engine = None               # engine_worker.host.EngineHost (server-side canonical engine)
+        self.signals: collections.deque = collections.deque(maxlen=1000)
+        self.signal_listeners: list = []
         self.rt = cfg['realtime']
         self.st = cfg['storage']
         self.root = C.data_dir(cfg)
@@ -823,6 +841,8 @@ class LiveManager:
         with self.lock:
             s = self.series.pop(key, None)
         if s:
+            if self.engine is not None:
+                self.engine.submit_close(key)
             s.stopped.set()
             s._wake.set()
             s._detach_stream()
@@ -851,7 +871,47 @@ class LiveManager:
                 print('market_data cleanup failed:', exc, flush=True)
             self.stopped.wait(period)
 
+    def start_engine(self, host=None) -> None:
+        """Server-side canonical engine for alerts (no browser needed). 'auto':
+        on when Node is installed; failures leave the gateway running without it."""
+        mode = str(self.rt.get('engine_worker', 'auto')).lower()
+        if host is None and (mode == 'off' or not self.start_threads):
+            return
+        try:
+            if host is None:
+                from engine_worker.host import EngineHost, find_node
+                if not find_node():
+                    print('engine worker off: node not found', flush=True)
+                    return
+                host = EngineHost(on_records=self._on_records, history=self._engine_history).start()
+            self.engine = host
+        except Exception as exc:
+            print('engine worker failed to start:', exc, flush=True)
+
+    def _engine_history(self, key: str):
+        s = self.series.get(key)
+        if s is None:
+            return None
+        with s.lock:
+            return s.engine_meta(), list(s.candles)
+
+    def _on_records(self, key: str, records: list, reply: dict) -> None:
+        now = time.time_ns() // 1_000_000
+        for rec in records:
+            entry = {'key': key, 'received_ms': now, 'record': rec}
+            self.signals.append(entry)
+            for fn in list(self.signal_listeners):
+                try:
+                    fn(entry)
+                except Exception as exc:
+                    print('signal listener failed:', type(exc).__name__, flush=True)
+
+    def recent_signals(self, key: str | None = None, limit: int = 100) -> list:
+        rows = [e for e in list(self.signals) if key is None or e['key'] == key]
+        return rows[-max(1, min(int(limit), 1000)):]
+
     def start(self) -> None:
+        self.start_engine()
         if self.start_threads:
             threading.Thread(target=self._cleanup_loop, name='market-data-retention', daemon=True).start()
         for item in self.rt.get('autostart', []):
@@ -867,6 +927,8 @@ class LiveManager:
             self.release(key)
         for hub in list(self.hubs.values()):
             hub.stop()
+        if self.engine is not None:
+            self.engine.stop()
 
     def public_config(self) -> dict:
         return {'enabled': True, 'default_provider': self.rt['default_provider'],
@@ -874,6 +936,7 @@ class LiveManager:
                 'providers': self.providers(), 'timeframes': [{'id': tf, 'label': T.LABELS[tf]} for tf in T.TIMEFRAMES],
                 'autostart': self.rt.get('autostart', []), 'poll_seconds': self.rt['poll_seconds'],
                 'transport': self.rt.get('transport', 'auto'), 'contract': CONTRACT,
+                'engine': self.engine.status() if self.engine is not None else None,
                 'streams': [h.status() for h in list(self.hubs.values()) if hasattr(h, 'status')],
                 'storage': {'data_dir': '.', 'retention_days': self.st['retention_days'],
                             'retention_days_by_timeframe': self.st.get('retention_days_by_timeframe', {})},

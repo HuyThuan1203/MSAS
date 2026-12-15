@@ -33,6 +33,8 @@ DEFAULTS = {
         # still bootstraps, reconciles and repairs); 'rest' is the V6 rollback.
         'transport': 'auto',
         'ws_reconcile_seconds': 30,
+        # server-side canonical engine for alerts: 'auto' (on when Node exists) | 'off'
+        'engine_worker': 'auto',
         'history_limit': 500,
         'max_subscriptions': 16,
         'idle_release_minutes': 10,

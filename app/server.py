@@ -165,6 +165,13 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/live/events':
             s=self.live_series(qs)
             return s and self.stream_events(s,qs)
+        if path=='/api/live/signals':
+            # V7: notification records from the server-side canonical engine (closed candles only)
+            key=(qs.get('subscription_id') or [None])[0]
+            try: limit=int((qs.get('limit') or ['100'])[0])
+            except ValueError: limit=100
+            return self.reply_json(200,{'engine':LIVE.engine.status() if LIVE.engine else None,
+                                        'signals':LIVE.recent_signals(key,limit)})
         return self.reply_json(404,{'error':'API không tồn tại.'})
 
     def stream_events(self, s, qs):
