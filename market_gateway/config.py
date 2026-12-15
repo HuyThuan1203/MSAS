@@ -45,6 +45,8 @@ DEFAULTS = {
     # V7 alerts (notifications/__init__.py); OFF by default, real Telegram sends also need
     # env MSAS_TELEGRAM_BOT_TOKEN and notifications.telegram.enabled=true.
     'notifications': {'enabled': False},
+    # V7 plugins: list of 'id@version' from plugins/builtin; empty = plugin host not started
+    'plugins': {'enabled': [], 'config': {}},
     'storage': {
         # Relative paths are resolved against the repository root.
         'data_dir': 'market_data',

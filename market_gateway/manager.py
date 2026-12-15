@@ -155,6 +155,8 @@ class Series:
                 except OSError:
                     pass          # the candle itself is already durable; cursor stays null
             self.ring.append(ev)
+            if self.mgr.plugin_host is not None:
+                self.mgr.plugin_host.on_event(ev)   # non-blocking; each plugin receives its own copy
             if self.mgr.engine is not None and typ in ('history.reset', 'candle.closed', 'candle.corrected'):
                 self._feed_engine(typ, ev)
             for lst in list(self.listeners):
@@ -763,6 +765,7 @@ class LiveManager:
         self.engine = None               # engine_worker.host.EngineHost (server-side canonical engine)
         self.signals: collections.deque = collections.deque(maxlen=1000)
         self.signal_listeners: list = []
+        self.plugin_host = None          # plugins.runtime.PluginHost when plugins.enabled (display/export only)
         self.rt = cfg['realtime']
         self.st = cfg['storage']
         self.root = C.data_dir(cfg)
@@ -948,6 +951,8 @@ class LiveManager:
             hub.stop()
         if self.engine is not None:
             self.engine.stop()
+        if self.plugin_host is not None:
+            self.plugin_host.stop()
 
     def public_config(self) -> dict:
         return {'enabled': True, 'default_provider': self.rt['default_provider'],

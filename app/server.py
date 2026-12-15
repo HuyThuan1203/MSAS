@@ -183,8 +183,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply_json(self, status: int, data):
         payload=json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
+        self.reply(status,payload,'application/json; charset=utf-8')
+
+    def reply(self, status: int, payload: bytes, ctype: str):
         self.send_response(status)
-        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Content-Type',ctype)
         self.send_header('Content-Length',str(len(payload)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
@@ -224,6 +227,12 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError: limit=100
             return self.reply_json(200,{'engine':LIVE.engine.status() if LIVE.engine else None,
                                         'signals':LIVE.recent_signals(key,limit)})
+        if path=='/api/diagnostics/snapshot':
+            from market_gateway import diagnostics
+            return self.reply_json(200,diagnostics.snapshot(LIVE,LIVE.plugin_host))
+        if path=='/api/diagnostics/metrics':
+            from market_gateway import diagnostics
+            return self.reply(200,diagnostics.metrics(LIVE,LIVE.plugin_host).encode('utf-8'),'text/plain; version=0.0.4; charset=utf-8')
         return self.reply_json(404,{'error':'API không tồn tại.'})
 
     def stream_events(self, s, qs):
@@ -267,7 +276,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed=urlparse(self.path);path=parsed.path
         if self.token_login(parsed) or not self.authorized(parsed): return
         try:
-            if path.startswith('/api/live/'):
+            if path.startswith('/api/live/') or path.startswith('/api/diagnostics/'):
                 return self.live_get(path,parse_qs(parsed.query))
             if path=='/api/health':
                 return self.reply_json(200,{'ok':True,'service':'market-structure','version':'5.5.0','schema_version':'1.0.0','datasets':len(datasets()),
@@ -409,6 +418,12 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
             db=LIVE.db or open_db(LIVE.root/str(CONFIG['storage'].get('db_file','msas.sqlite3')))
             NOTIFIER=attach(LIVE,CONFIG,db)
             print('Notifications ON (transport: %s)'%('telegram' if NOTIFIER and NOTIFIER.bot else 'none - outbox only'),flush=True)
+        plug=CONFIG.get('plugins') or {}
+        if plug.get('enabled'):
+            from plugins.runtime import PluginHost  # a bad id@version raises here: fail closed
+            LIVE.plugin_host=PluginHost(enabled=plug['enabled'],config=plug.get('config'),data_dir=LIVE.root/'plugins')
+            LIVE.signal_listeners.append(LIVE.plugin_host.on_signal)
+            print('Plugins ON: %s'%(', '.join(LIVE.plugin_host.slots) or 'none accepted'),flush=True)
         print(f'Real-time data ON  -> {LIVE.root} (retention {CONFIG["storage"]["retention_days"]} days)',flush=True)
     else:
         print('Real-time data OFF (replay/import only). Enable: python run.py --realtime true',flush=True)
