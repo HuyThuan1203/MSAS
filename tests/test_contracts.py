@@ -65,7 +65,8 @@ class TestContract(unittest.TestCase):
             schema=json.loads(f.read_text('utf-8'))
             self.assertEqual(schema.get('$schema'),'https://json-schema.org/draft/2020-12/schema')
             self.assertIn('title',schema)
-        self.assertEqual(len(list((ROOT/'schemas').glob('*.json'))),3)
+        self.assertEqual(sorted(f.name for f in (ROOT/'schemas').glob('*.json')),
+                         ['advanced_event.schema.json','advanced_state.schema.json','dataset.schema.json','live_event.v7.schema.json'])
         s=json.loads((ROOT/'fixtures/advanced_slide13_synthetic.json').read_text('utf-8'))
         self.assertTrue(s['is_synthetic'])
         self.assertTrue(s['not_market_data'])

@@ -29,6 +29,10 @@ DEFAULTS = {
         'fallback_providers': ['bybit'],
         'fallback_after_failures': 5,
         'poll_seconds': 2.0,
+        # V7: 'auto' streams over WebSocket where the adapter supports it (REST
+        # still bootstraps, reconciles and repairs); 'rest' is the V6 rollback.
+        'transport': 'auto',
+        'ws_reconcile_seconds': 30,
         'history_limit': 500,
         'max_subscriptions': 16,
         'idle_release_minutes': 10,
@@ -95,6 +99,8 @@ def validate(cfg: dict) -> None:
     if not isinstance(names, list) or any(not isinstance(n, str) or n not in EXTRA_PROVIDERS for n in names):
         raise ValueError('Unknown additional provider. Choose from: ' + ', '.join(EXTRA_PROVIDERS))
     rt['enabled'] = parse_bool(rt['enabled'])
+    if str(rt.get('transport', 'auto')).lower() not in ('auto', 'ws', 'rest'):
+        raise ValueError("realtime.transport must be 'auto', 'ws' or 'rest'")
     if float(rt['poll_seconds']) < 0.5:
         raise ValueError('realtime.poll_seconds must be >= 0.5 (provider rate limits)')
     if not 50 <= int(rt['history_limit']) <= 1000:
