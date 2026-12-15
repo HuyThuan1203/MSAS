@@ -338,7 +338,8 @@ class BinanceUSDM(BinanceSpot):
     finality_settle_ms = 7000   # docs/live/V6_FINALITY.md
     feed, symbols, prefix, max_limit = 'linear_perpetual', _USDT, '/fapi/v1', 499
     ws_url = 'wss://fstream.binance.com/market/stream'   # 2026-12-15: /stream connects but carries no data
-    ws_native_final = False  # REST settles 7 s after close; stream final not yet proven equal
+    ws_native_final = True   # 2026-12-15: stream final == REST settled 30/30 (PROVIDER_MATRIX.md);
+                             # REST reconcile + settle verify stay on and emit candle.corrected on any diff
     intervals = {'M1': '1m', 'M5': '5m', 'M15': '15m', 'H1': '1h'}
 
 

@@ -50,6 +50,9 @@ def run(label: str, argv: list[str], timeout: int = 120) -> dict:
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):  # cp1252 consoles cannot print child UTF-8 output
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-node", action="store_true",
                         help="Fail if Node.js is not installed (recommended in CI)")

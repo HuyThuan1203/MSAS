@@ -23,6 +23,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +37,8 @@ from market_gateway.streaming import StreamHub  # noqa: E402
 from market_gateway.ws_client import GUID, WebSocket, WebSocketClosed, WebSocketError  # noqa: E402
 from test_live_gateway import M1, T0, FakeExchange, drain  # noqa: E402
 from test_v7_contract import validate  # noqa: E402
+
+NATIVE_DEFAULTS = {k: PROVIDERS[k].ws_native_final for k in ('binance', 'binance_usdm', 'okx')}
 
 
 # ---------------------------------------------------------------- ws server --
@@ -378,6 +381,15 @@ class TestSeriesStream(StreamCase):
 
 class TestUntrustedStreamFinal(StreamCase):
     provider = 'binance_usdm'
+
+    def setUp(self):
+        patcher = mock.patch.object(PROVIDERS['binance_usdm'], 'ws_native_final', False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        super().setUp()
+
+    def test_native_final_defaults(self):
+        self.assertEqual(NATIVE_DEFAULTS, {'binance': True, 'binance_usdm': True, 'okx': False})
 
     def test_usdm_final_comes_from_rest_settle(self):
         self.assertFalse(PROVIDERS['binance_usdm'].ws_native_final)
