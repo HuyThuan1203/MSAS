@@ -28,6 +28,9 @@ NODE_SUITES = (
     "tests/test_fvg.js",
     "tests/test_ui_theme_i18n.js",
     "tests/test_immediate_swings.js",
+    "tests/test_v71_parity.js",
+    "tests/test_v71_signal_semantics.js",
+    "tests/test_v71_stream_ui.js",
     "tests/test_stream_causal.js",
     "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
 )
@@ -108,6 +111,7 @@ def main() -> int:
         results.append(run("Playwright browser UI + API integration",
                            [sys.executable, "scripts/browser_smoke.py"], timeout=150))
         results.append(run("SSE live parity", [sys.executable, "scripts/v6_browser_parity.py"], timeout=180))
+        results.append(run("Rendered chart vs engine parity (V7.1)", [sys.executable, "scripts/qa/v71_render_parity.py"], timeout=240))
         results.append(run("Drawing tools / feed toggle / responsive E2E", [sys.executable, "scripts/ui_tools_e2e.py"], timeout=600))
         results.append(run("V7 settings / status badge E2E", [sys.executable, "scripts/v7_ui_settings_e2e.py"], timeout=600))
     if args.docker:
