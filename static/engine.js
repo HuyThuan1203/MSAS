@@ -21,13 +21,46 @@
   // Private cursor owns its mutable arrays. Consumers must take a value copy
   // for historical snapshots. Corrections start a new cursor and replay.
   function createCursor(){
-    const candles=[],cursor={zones:[],inside:[],swings:[],path:[],accepted:[],events:[],
+    return cursorOf([],{zones:[],inside:[],swings:[],path:[],accepted:[],events:[],
       running:[],trend:'unknown',active:null,summary:{insideRejected:0,insideCandles:0,
-        superseded:0,ignored:0,isbRejected:0,ambiguous:0,pending:0}};
+        superseded:0,ignored:0,isbRejected:0,ambiguous:0,pending:0}},null);
+  }
+
+  // JSON-safe deep copy: undefined, NaN, +-Infinity and -0 are tagged so a
+  // JSON round trip cannot change them. Decoding returns fresh objects.
+  const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Object.is(v,-0))?{$n:String(v)}:
+    Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
+  const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
+    Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
+
+  function cursorOf(candles,cursor,tail){
+    const view=()=>candles.length?{candles,zones:cursor.zones,insideByIndex:cursor.inside,swings:cursor.swings,
+      path:cursor.path,confirmed:cursor.path,accepted:cursor.accepted,events:cursor.events,trend:cursor.trend,
+      reason:tail.reason,summary:cursor.summary,lastH:tail.lastH,lastL:tail.lastL,end:candles.length-1}:null;
     return {append(bar){
       candles.push(bar);
-      return analyze(candles,undefined,cursor);
+      const out=analyze(candles,undefined,cursor),r=out.result;
+      tail={reason:r.reason,lastH:r.lastH,lastL:r.lastL};
+      return out;
+    },view,
+    // Checkpoint: pivot objects are shared between swings/path/accepted/running
+    // and mutated later, so the three lists are stored as indexes into swings.
+    snapshot(){
+      const ref=list=>list.map(p=>{const i=cursor.swings.indexOf(p);if(i<0)throw Error('Checkpoint: pivot outside swings.');return i;});
+      return enc({format:'msas-cursor-checkpoint',version:1,candles,zones:cursor.zones,inside:cursor.inside,
+        swings:cursor.swings,events:cursor.events,trend:cursor.trend,active:cursor.active,summary:cursor.summary,
+        path:ref(cursor.path),accepted:ref(cursor.accepted),running:ref(cursor.running),tail});
     }};
+  }
+
+  function restoreCursor(snap){
+    const d=dec(snap);
+    if(!d||d.format!=='msas-cursor-checkpoint'||d.version!==1)throw Error('Checkpoint cursor: unsupported format/version.');
+    const list=['candles','zones','inside','swings','events','path','accepted','running'];
+    if(!list.every(k=>Array.isArray(d[k]))||d.inside.length!==d.candles.length)throw Error('Checkpoint cursor: corrupted.');
+    const pick=ix=>ix.map(i=>{if(!Number.isInteger(i)||!d.swings[i])throw Error('Checkpoint cursor: corrupted pivot reference.');return d.swings[i];});
+    return cursorOf(d.candles,{zones:d.zones,inside:d.inside,swings:d.swings,path:pick(d.path),accepted:pick(d.accepted),
+      events:d.events,running:pick(d.running),trend:d.trend,active:d.active,summary:d.summary},d.tail);
   }
 
   function analyze(candles,upto,cursor){
@@ -237,5 +270,5 @@
     return {candles:c,zones,insideByIndex,swings,path,confirmed,accepted,events,trend,reason,summary,lastH,lastL,end};
   }
 
-  return {analyzePrefix,createCursor};
+  return {analyzePrefix,createCursor,restoreCursor};
 });

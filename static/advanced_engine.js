@@ -487,10 +487,25 @@ function analyzeAdvancedPrefix(candles,upto,base){
 }
 // Append-only LIVE head. The result is a borrowed view, not a historical
 // snapshot. Rebuild the stream from durable source on correction or reset.
-function createStream(){
- const basic=(typeof require==='function'?require('./engine.js'):globalThis.MarketStructureEngine).createCursor();
- const state=makeState(),events=[];
- let head=null;
+const ENGINE_VERSION='v6.0',CHECKPOINT_FORMAT='msas-stream-checkpoint';
+const engineApi=()=>typeof require==='function'?require('./engine.js'):globalThis.MarketStructureEngine;
+// Deterministic pure-JS FNV-1a (two independent 32-bit halves) over the closed
+// candles in order; identical in browsers, Node and QuickJS.
+function prefixHash(candles){
+ let a=0x811c9dc5,b=0xcbf29ce4;
+ for(const c of candles){
+  const t=[c.time,c.open,c.high,c.low,c.close,c.volume,c.revision,c.lineage_id].map(v=>v===undefined||v===null?'':String(v)).join('|')+'\n';
+  for(let i=0;i<t.length;i++){const k=t.charCodeAt(i);a=Math.imul(a^k,0x01000193);b=Math.imul(b^k,0x9e3779b1);}
+ }
+ return (a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
+}
+// JSON-safe deep copy (see engine.js): undefined/NaN/Infinity/-0 are tagged.
+const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Object.is(v,-0))?{$n:String(v)}:
+ Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
+const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
+ Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
+function createStream(){return streamOf(engineApi().createCursor(),makeState(),[],null);}
+function streamOf(basic,state,events,head){
  return {current:()=>head,append(candle){
   if(!candle||!['open','high','low','close'].every(k=>Number.isFinite(candle[k])))throw Error('Invalid closed OHLC');
   const step=basic.append(candle),offset=state.events.length;
@@ -498,8 +513,25 @@ function createStream(){
   events.push(...step.events,...state.events.slice(offset));
   head={...step.result,advanced:snapshot(state),events};
   return head;
+ },
+ snapshot(){
+  const view=basic.view(),candles=view?view.candles:[];
+  return {format:CHECKPOINT_FORMAT,version:1,engineVersion:ENGINE_VERSION,count:candles.length,
+   prefixHash:prefixHash(candles),basic:basic.snapshot(),advanced:enc(state),events:enc(events)};
  }};
 }
-return {createStream,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
+function restoreStream(snap,candles){
+ if(!snap||snap.format!==CHECKPOINT_FORMAT)throw Error('Checkpoint: wrong format.');
+ if(snap.version!==1)throw Error('Checkpoint: unsupported version '+snap.version+'.');
+ if(snap.engineVersion!==ENGINE_VERSION)throw Error('Checkpoint: engine version '+snap.engineVersion+' != '+ENGINE_VERSION+'.');
+ if(!Array.isArray(candles)||candles.length!==snap.count)throw Error('Checkpoint: candle count '+(candles&&candles.length)+' != '+snap.count+'.');
+ if(prefixHash(candles)!==snap.prefixHash)throw Error('Checkpoint: candle prefix hash mismatch.');
+ const basic=engineApi().restoreCursor(snap.basic),view=basic.view();
+ if((view?view.candles.length:0)!==snap.count||prefixHash(view?view.candles:[])!==snap.prefixHash)throw Error('Checkpoint: corrupted cursor candles.');
+ const state=dec(snap.advanced),events=dec(snap.events);
+ if(!state||!Array.isArray(events)||state.at!==snap.count-1||!Array.isArray(state.closed)||state.closed.length!==snap.count)throw Error('Checkpoint: corrupted advanced state.');
+ return streamOf(basic,state,events,view?{...view,advanced:snapshot(state),events}:null);
+}
+return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
 });
 
