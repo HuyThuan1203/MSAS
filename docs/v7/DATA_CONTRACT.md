@@ -132,24 +132,29 @@ Crash rule (at least once, deduplicated by a deterministic id):
 
 * The candle revision is committed first. Its event follows in a second
   transaction (`event_log`, SQLite backends only).
-* At every bootstrap the gateway compares the store with the last logged event
-  and logs each final or correction that is missing. These events reach the
-  durable log and the plugins; browser clients get `history.reset` instead.
+* At every bootstrap the gateway checks the current revision of every candle
+  since the first logged one and logs those that are missing. These events reach
+  the durable log and the plugins; browser clients get `history.reset` instead.
+  A superseded revision that was never logged is not reconstructed.
 * The engine is opened with the candles known before the bootstrap, minus the
   last 3, and then rebased onto the full history. Signals of candles that closed
   or were revised while the gateway was down are therefore emitted, and those of
-  the last 3 candles may be emitted again with the same record `id`. The
-  notification outbox ignores the repeat, and the notifier age limit drops old
-  alerts.
+  the last 3 candles may be emitted again; the notification outbox ignores the
+  repeat. Older candles fetched for the first time are context and stay silent.
 * A late candle that fills a gap also rebases the engine: only the differences
   (new, update, retract) are emitted.
+* After a rebase, `new` signals older than the alert age limit
+  (`notifications.max_age_timeframes` + 1 candles, at least 3) are not
+  published to any listener. Updates and retractions always are.
+* An update or retraction finds the message it corrects by record `id`, else by
+  `dedupe_key` (the id of an earlier update is not known after a restart).
 * If the engine worker dies, it is reopened from the candles it had
   acknowledged, and every unacknowledged request runs again.
 
 `commit_derived` and `engine_checkpoints` exist in the schema and are tested,
-but the gateway does not use them yet. Known limit: an alert corrected within
-its last 3 candles and followed by a restart can be sent a second time, because
-the corrected record has a new `id`.
+but the gateway does not use them yet. Known limit: if the process dies after a
+correction is stored and before its retraction is queued (milliseconds), that
+retraction is not sent.
 
 ## 6. Versioning
 

@@ -153,8 +153,10 @@ class Series:
 
     # ---- events -----------------------------------------------------------
     def _emit(self, typ: str, *, event_id: str | None = None, transport: str = 'rest',
-              source_event_ms: int | None = None, trace: dict | None = None, live: bool = True, **body) -> dict:
-        """live=False: durable log and plugins only. For candles whose clients reload through history.reset."""
+              source_event_ms: int | None = None, trace: dict | None = None, live: bool = True,
+              batch: list | None = None, **body) -> dict:
+        """live=False: durable log and plugins only. For candles whose clients reload through history.reset.
+        With `batch` the event is only collected; the caller stores all of them with _flush."""
         with self.lock:
             if live:
                 self.seq += 1
@@ -166,6 +168,9 @@ class Series:
                   'transport': transport, 'source_event_ms': source_event_ms,
                   'trace': {'receive_ms': None, 'normalize_ms': None, 'commit_ms': None, **(trace or {}),
                             'publish_ms': now}, **body}
+            if batch is not None:
+                batch.append(ev)
+                return ev
             if self.mgr.event_log is not None and typ in ('candle.closed', 'candle.corrected'):
                 try:   # durable cursor (DATA_CONTRACT 2/5); idempotent on event_id
                     ev['cursor'] = self.mgr.event_log.append([{'event_id': ev['event_id'], 'series_key': self.series_key,
@@ -201,23 +206,44 @@ class Series:
         """Candles that closed or were revised while nothing was running are finals like any other: log them and
         let the engine report their signals (the notifier's age limit drops old alerts). `prior` is what the store
         held before this bootstrap; empty on a first run, where history is only seeded."""
-        seed = prior[:-REPLAY_CANDLES] if prior else self.candles
+        # Older history fetched now (a larger history_limit) is context, not news: it is seeded too.
+        seed = ([r for r in self.candles if r['open_ms'] < prior[0]['open_ms']] + prior[:-REPLAY_CANDLES]
+                if prior else self.candles)
         if self.mgr.engine is not None:
             self.mgr.engine.submit_open(self.id, self.engine_meta(), list(seed))
             if prior:
                 self.mgr.engine.submit_rebase(self.id, self.engine_meta(), list(self.candles))
         if not prior:
             return
-        old = {r['open_ms']: r for r in prior}
-        logged = self.mgr.event_log.last_open_ms(self.series_key) if self.mgr.event_log is not None else None
-        # Without a logged offset (CSV backend, or the database was just enabled) start after the stored candles.
-        through = logged if logged is not None else prior[-1]['open_ms']
+        old, log = {r['open_ms']: r for r in prior}, self.mgr.event_log
+        todo = {r['open_ms'] for r in self.candles if old.get(r['open_ms']) != r and r['open_ms'] >= prior[0]['open_ms']}
+        first = log.first_open_ms(self.series_key) if log is not None else None
+        if first is not None:      # also whatever an earlier crash or a busy database kept out of the log
+            ids = {self._event_id(r): r['open_ms'] for r in self.candles if r['open_ms'] >= first}
+            todo |= {ids[x] for x in log.missing(ids)}
+        batch: list[dict] = []
         for i, rec in enumerate(self.candles):
-            before = old.get(rec['open_ms'])
-            if before is not None and before != rec:
-                self._candle_event('candle.corrected', rec, i, True, 'corrected', live=False)
-            elif rec['open_ms'] > through or (before is None and rec['open_ms'] > prior[0]['open_ms']):
-                self._candle_event('candle.closed', rec, i, True, 'final_settled', live=False)
+            if rec['open_ms'] in todo:
+                fixed = rec.get('revision', 1) > 1
+                self._candle_event('candle.corrected' if fixed else 'candle.closed', rec, i, True,
+                                   'corrected' if fixed else 'final_settled', live=False, batch=batch)
+        self._flush(batch)
+
+    def _flush(self, batch: list[dict]) -> None:
+        log = self.mgr.event_log
+        for at in range(0, len(batch), 500):              # one transaction per 500, not one per candle
+            part = batch[at:at + 500]
+            if log is not None:
+                try:
+                    cursors = log.append([{'event_id': e['event_id'], 'series_key': self.series_key, 'type': e['type'],
+                                           'payload': e} for e in part])
+                    for e, c in zip(part, cursors):
+                        e['cursor'] = c
+                except OSError:
+                    pass                                  # candles are durable; the next start logs them
+            if self.mgr.plugin_host is not None:
+                for e in part:
+                    self.mgr.plugin_host.on_event(e)
 
     def _set_status(self, status: str, detail: str = '') -> None:
         with self.lock:
@@ -232,15 +258,19 @@ class Series:
                 'revision': rec['revision'], 'open': rec['open'], 'high': rec['high'], 'low': rec['low'],
                 'close': rec['close'], 'volume': rec['volume'], 'index': index}
 
+    def _event_id(self, rec: dict) -> str:
+        return f'{self.series_key}|{rec["open_ms"]}|r{rec.get("revision", 1)}'
+
     def _candle_event(self, typ: str, rec: dict, index: int, closed: bool, finality: str,
                       transport: str = 'rest', source_event_ms: int | None = None, trace: dict | None = None,
-                      live: bool = True) -> None:
+                      live: bool = True, batch: list | None = None) -> None:
         rev = rec.get('revision', 1)
-        event_id = (f'{self.series_key}|{rec["open_ms"]}|r{rev}' if closed
+        event_id = (self._event_id(rec) if closed
                     else f'{self.lineage_id}|p|{rec["open_ms"]}|{self.seq + 1}')
         if trace is None:
             trace = {'receive_ms': self.received_ms, 'commit_ms': self.committed_ms if closed else None}
         self._emit(typ, event_id=event_id, transport=transport, source_event_ms=source_event_ms, trace=trace, live=live,
+                   batch=batch,
                    finality=finality, closed=closed, revision=rev,
                    received_ms=self.received_ms, committed_ms=self.committed_ms if closed else None,
                    timestamps={'candle_open_utc': T.iso(rec['open_ms']),
@@ -981,6 +1011,11 @@ class LiveManager:
 
     def _on_records(self, key: str, records: list, reply: dict) -> None:
         now = time.time_ns() // 1_000_000
+        if reply.get('op') == 'rebased':
+            # Catch-up after downtime or a gap fill: alerts are for recent candles. Corrections always pass.
+            age = (self.cfg.get('notifications') or {}).get('max_age_timeframes', 2)
+            oldest = reply['count'] - max(REPLAY_CANDLES, math.ceil(age) + 1)
+            records = [r for r in records if r['status'] != 'new' or r['candle']['index'] >= oldest]
         for rec in records:
             entry = {'key': key, 'received_ms': now, 'record': rec}
             self.signals.append(entry)

@@ -480,12 +480,21 @@ class EventLog:
         return [{'cursor': r[0], 'event_id': r[1], 'series_key': r[2], 'type': r[3],
                  'payload': json.loads(r[4]), 'created_ms': r[5]} for r in rows]
 
-    def last_open_ms(self, series_key: str) -> int | None:
-        """Open time of the last logged candle of a series. After a late correction this is the corrected, older
-        candle: the caller then logs a few candles again, which append() ignores (unique event_id)."""
+    def first_open_ms(self, series_key: str) -> int | None:
+        """Open time of the first logged candle of a series: from there on the log must be complete."""
         rows = self.db.query("SELECT json_extract(payload, '$.candle.open_ms') FROM event_log WHERE series_key = ? "
-                             'ORDER BY cursor DESC LIMIT 1', (series_key,))
+                             'ORDER BY cursor LIMIT 1', (series_key,))
         return int(rows[0][0]) if rows and rows[0][0] is not None else None
+
+    def missing(self, event_ids) -> set[str]:
+        """Those of `event_ids` that are not in the log."""
+        ids = list(event_ids)
+        gone = set(ids)
+        for i in range(0, len(ids), 500):
+            part = ids[i:i + 500]
+            gone.difference_update(r[0] for r in self.db.query(
+                f"SELECT event_id FROM event_log WHERE event_id IN ({','.join('?' * len(part))})", tuple(part)))
+        return gone
 
     def high_watermark(self) -> int:
         return self.db.query('SELECT COALESCE(MAX(cursor), 0) FROM event_log')[0][0]

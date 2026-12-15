@@ -10,6 +10,8 @@ from __future__ import annotations
 import shutil
 import sys
 import tempfile
+import time
+import types
 import unittest
 from pathlib import Path
 
@@ -18,7 +20,10 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
 from engine_worker.host import EngineHost  # noqa: E402
 from market_gateway import config as C  # noqa: E402
 from market_gateway.adapters import PROVIDERS, Bar  # noqa: E402
+from market_gateway.db import open_db  # noqa: E402
 from market_gateway.manager import REPLAY_CANDLES, LiveManager  # noqa: E402
+from notifications import attach  # noqa: E402
+from notifications.telegram import FakeTransport  # noqa: E402
 from test_live_gateway import M1, T0, FakeExchange  # noqa: E402
 from test_v7_engine_worker import SAMPLES, batch, candles_of, meta  # noqa: E402
 
@@ -152,6 +157,79 @@ class TestNoLostSignals(Gateway):
         back = [r for r in signals(mgr2) if r['status'] == 'retract']
         self.assertEqual([r['supersedes'] for r in back], [sent['id']])
 
+    def test_long_outage_does_not_flood_listeners(self):
+        # S+ closed long ago while the gateway was down: no alert, and no flood for plugins or the signal list
+        first, after, mgr, *_ = self.restart_run(self.k - 4, len(ROWS))
+        self.assertEqual([r['candle']['index'] for r in first + after if r['candle']['index'] == self.k], [])
+        self.assertTrue(all(e['record']['candle']['index'] >= len(ROWS) - 3 for e in mgr.recent_signals(limit=1000)))
+
+    def test_older_history_is_context_not_news(self):
+        for i in range(self.k + 1):
+            self.put(i)
+        self.fake.now = T0 + (self.k + 1) * M1
+        mgr, host = self.manager()
+        mgr.rt['history_limit'] = 12                      # below the config minimum: the sample has 48 candles
+        s = mgr.subscribe('binance', 'BTCUSDT', 'M1')
+        s.step()
+        self.assertTrue(host.drain())
+        mgr.stop()
+        n = len(s.candles)
+        mgr2, host2 = self.manager()
+        s2 = mgr2.subscribe('binance', 'BTCUSDT', 'M1')
+        s2.step()
+        self.assertTrue(host2.drain())
+        self.assertGreater(len(s2.candles), n)
+        recent = len(s2.candles) - REPLAY_CANDLES
+        self.assertEqual([e for e in mgr2.recent_signals(limit=1000) if e['record']['candle']['index'] < recent
+                          or e['record']['status'] != 'new'], [])
+
+    def test_updated_alert_is_still_retracted_after_a_restart(self):
+        m = meta(SAMPLES[0], 'XAUUSDT')
+        tx, db = FakeTransport(), open_db(self.tmp / 'n.sqlite3')
+        self.addCleanup(db.close)
+        mgr = types.SimpleNamespace(signal_listeners=[])
+        notifier = attach(mgr, {'notifications': {'enabled': True, 'max_age_timeframes': 10**9}}, db, transport=tx,
+                          start_worker=False)
+        self.addCleanup(notifier.stop)
+        notifier.destinations.upsert('42')
+        sent = []
+
+        def start(rows, seed):
+            def on_records(key, recs, reply):
+                sent.extend(recs)
+                for r in recs:
+                    notifier.on_signal({'key': key, 'record': r})
+            host = EngineHost(on_records=on_records, history=lambda key: None).start()
+            self.addCleanup(host.stop)
+            host.submit_open('k', m, rows[:seed])
+            for c in rows[seed:]:
+                host.submit_append('k', c)
+            return host
+
+        key = self.sp['dedupe_key']
+        rows = [dict(r) for r in ROWS[:self.k + 1]]
+        host = start(rows, self.k)
+        up = self.sp['signal']['direction'] == 'up'
+        rows[self.k] = {**rows[self.k], 'close': rows[self.k]['high' if up else 'low'], 'revision': 2}
+        host.submit_correct('k', self.k, rows[self.k])
+        self.assertTrue(host.drain())
+        self.assertEqual([r['status'] for r in sent if r['dedupe_key'] == key], ['new', 'update'])
+        host.stop()
+        host = start(rows, self.k)                        # restart: the S+ candle is replayed as `new`
+        self.assertTrue(host.drain())
+        base = int(time.time() * 1000)
+        for j in range(6):
+            notifier.run_once(now=base + j * 2000)
+        self.assertEqual(len(tx.calls), 2, 'alert and update once each; the replay is recognised')
+        rows[self.k] = {**rows[self.k], 'close': self.sp['signal']['level_broken'], 'revision': 3}
+        host.submit_correct('k', self.k, rows[self.k])
+        self.assertTrue(host.drain())
+        for j in range(6, 12):
+            notifier.run_once(now=base + j * 2000)
+        back = [c for c in tx.calls if 'RETRACTED' in c['text']]
+        self.assertEqual(len(back), 1)
+        self.assertIsNotNone(back[0]['reply_to'])
+
     def correction(self, crash):
         rows, got = [dict(r) for r in ROWS], []
         m = meta(SAMPLES[0], 'XAUUSDT')
@@ -241,6 +319,23 @@ class TestDurableEvents(Gateway):
         mgr2, _ = self.manager(engine=False, backend='sqlite')
         mgr2.subscribe('binance', 'BTCUSDT', 'M1').step()
         self.assertEqual([x[0] for x in self.logged(mgr2)], [5, 6])
+
+    def test_lost_middle_and_corrected_events_are_repaired(self):
+        mgr, s = self.first_run('sqlite', n=9)
+        c = ROWS[7]
+        self.fake.add(7, c['open'], c['high'], c['low'], c['close'], 2.0)
+        s.step()
+        before = set(self.logged(mgr))
+        self.assertIn((7, 'candle.corrected', 'r2'), before)
+        with mgr.db.transaction('test') as t:
+            t.execute('DELETE FROM event_log WHERE event_id LIKE ? OR event_id LIKE ?',
+                      (f'%|{T0 + 6 * M1}|r1', f'%|{T0 + 7 * M1}|r2'))
+        mgr.stop()
+        mgr.db.close()
+        mgr2, _ = self.manager(engine=False, backend='sqlite')
+        mgr2.subscribe('binance', 'BTCUSDT', 'M1').step()
+        rows = self.logged(mgr2)
+        self.assertEqual((set(rows), len(rows)), (before, len(before)))
 
     def test_gap_fill_logs_the_filled_and_the_new_candle(self):
         mgr, s = self.first_run('sqlite')

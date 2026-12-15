@@ -5,6 +5,7 @@ Exactly-once is NOT promised: a crash/timeout after the request left the process
 unknown, so the row is parked as `uncertain` and is never resent automatically."""
 from __future__ import annotations
 
+import json
 import logging
 import random
 import threading
@@ -90,10 +91,31 @@ class Notifier:
             return False
         return now - close > self.max_age_timeframes * int(mins) * 60_000
 
-    def _original(self, destination, event_id):
+    def _original(self, destination, rec, before=None):
+        """(state, message_ref) of the message `rec` corrects. The exact id first; otherwise the latest message about
+        the same signal: after a restart the engine no longer knows the id of an update it sent earlier."""
         rows = self.db.query('SELECT state, message_ref FROM notification_outbox WHERE destination = ? AND '
-                             'event_id = ? AND revision = 0', (destination, event_id))
-        return rows[0] if rows else None
+                             'event_id = ? AND revision = 0', (destination, rec['supersedes']))
+        if rows:
+            return rows[0]
+        last = self._latest(destination, rec, before)
+        return last[:2] if last and last[2]['status'] != 'retract' else None
+
+    def _latest(self, destination, rec, before=None):
+        """(state, message_ref, record) of the newest other message about the same signal, or None.
+        `before`: only outbox rows older than this id."""
+        if not rec.get('dedupe_key'):
+            return None
+        rows = self.db.query("SELECT state, message_ref, payload FROM notification_outbox WHERE destination = ? AND "
+                             "event_id <> ? AND json_extract(payload, '$.record.dedupe_key') = ? AND id < ? ORDER BY id DESC LIMIT 1",
+                             (destination, rec['id'], rec['dedupe_key'], before or 2**62))
+        return (rows[0][0], rows[0][1], json.loads(rows[0][2])['record']) if rows else None
+
+    def _already_told(self, destination, rec) -> bool:
+        """A signal replayed as new after a restart, whose corrected form was already sent under another id."""
+        last = self._latest(destination, rec)
+        return bool(last and last[0] in LIVE_STATES and last[2]['status'] != 'retract'
+                    and all(last[2].get(k) == rec.get(k) for k in ('signal', 'levels', 'trend')))
 
     def on_signal(self, entry: dict) -> int:
         """Signal listener. Returns number of outbox rows requested. Never raises into ingestion."""
@@ -110,12 +132,15 @@ class Notifier:
             dest, bypass, due = d['destination'], False, now
             sup = rec.get('supersedes')
             if status in CORRECTIONS and sup:
-                orig = self._original(dest, sup)
+                orig = self._original(dest, rec)
                 if orig and orig[0] in LIVE_STATES:
                     bypass = True            # a correction of something we sent is always delivered
                 elif status == 'retract':
                     self.stats['dropped'] += 1
                     continue                 # nothing was sent for it: nothing to retract
+            elif self._already_told(dest, rec):
+                self.stats['dropped'] += 1
+                continue
             if not bypass:
                 if d['paused'] or self.stale(rec, now):
                     self.stats['stale' if not d['paused'] else 'dropped'] += 1
@@ -173,7 +198,7 @@ class Notifier:
             return False
         reply_to = None
         if rec['status'] in CORRECTIONS and rec.get('supersedes'):
-            orig = self._original(it['destination'], rec['supersedes'])
+            orig = self._original(it['destination'], rec, oid)
             if orig and orig[0] in ('pending', 'sending'):
                 self._defer(oid, now + 1000)   # original not out yet: keep order, reply once it has a message id
                 return False

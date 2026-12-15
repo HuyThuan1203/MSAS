@@ -37,7 +37,7 @@ def rec(kind='mss_reversal', status='new', supersedes=None, close_ms=T0, priorit
         provider='binance', tf='M15', rid=None):
     _n[0] += 1
     rid = rid or 'n_%020x' % _n[0]
-    return {'schema_version': 1, 'id': rid, 'dedupe_key': f'{provider}|{symbol}|{tf}|{kind}|x', 'supersedes': supersedes,
+    return {'schema_version': 1, 'id': rid, 'dedupe_key': f'{provider}|{symbol}|{tf}|{kind}|{rid}', 'supersedes': supersedes,
             'kind': kind, 'priority': priority or {'mss_reversal': 'high', 'cisd_delivery': 'low'}.get(kind, 'medium'),
             'status': status, 'venue': {'id': provider, 'name': provider, 'feed': 'rest', 'badge': '[B]'},
             'symbol': {'id': symbol, 'base': 'BTC', 'quote': 'USDT', 'display': 'BTC/USDT'},

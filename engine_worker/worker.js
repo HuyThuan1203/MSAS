@@ -76,6 +76,17 @@ function build(m) {
   return st;
 }
 
+function append(st, c) {
+  const r = step(st, c), records = [];
+  for (const f of r.found) {
+    const rec = X.buildRecord(f, st.ctx, 'new');
+    if (st.active.has(rec.dedupe_key)) continue;                   // replayed candle: already sent
+    st.active.set(rec.dedupe_key, {rec, mat: X.material(rec), f}); records.push(rec);
+  }
+  st.state = r.state;
+  return {r, records};
+}
+
 // Replace the series state by `next` and return the signal differences from candle open_ms `fromMs` on.
 // Candles are matched by open_ms: a late gap fill shifts every index after it.
 function diff(st, next, fromMs) {
@@ -114,8 +125,12 @@ function handle(m) {
   const st = series.get(m.key);
   if (!st) return out({op: 'error', key: m.key, seq: m.seq, code: 'NOT_OPEN'});
   if (m.op === 'rebase') {
-    const t0 = process.hrtime.bigint(), next = build(m);
-    const records = diff(st, next, -Infinity);
+    const t0 = process.hrtime.bigint(), known = st.ctx.candles, same = ['open_ms', 'open', 'high', 'low', 'close', 'volume', 'revision'];
+    let records = [];
+    // Usual restart: the known candles are a prefix of the new history. Then only the rest has to be analysed.
+    if (known.length <= m.candles.length && known.every((c, i) => same.every((f) => c[f] === m.candles[i][f]))) {
+      for (const c of m.candles.slice(known.length)) records = records.concat(append(st, c).records);
+    } else records = diff(st, build(m), -Infinity);
     st.meta = m;
     return out({op: 'rebased', key: m.key, seq: m.seq, count: st.ctx.candles.length, records, state: st.state, ms: Number(process.hrtime.bigint() - t0) / 1e6});
   }
@@ -123,13 +138,7 @@ function handle(m) {
     const c = m.candle, prev = st.ctx.candles.at(-1);
     if (!c || (prev && !(c.open_ms > prev.open_ms)) || (Number.isInteger(c.index) && c.index !== st.ctx.candles.length))
       return out({op: 'error', key: m.key, seq: m.seq, code: 'NOT_NEXT', expected: st.ctx.candles.length});
-    const r = step(st, c), records = [];
-    for (const f of r.found) {
-      const rec = X.buildRecord(f, st.ctx, 'new');
-      if (st.active.has(rec.dedupe_key)) continue;                 // replayed candle: already sent
-      st.active.set(rec.dedupe_key, {rec, mat: X.material(rec), f}); records.push(rec);
-    }
-    st.state = r.state;
+    const {r, records} = append(st, c);
     return out({op: 'appended', key: m.key, seq: m.seq, index: st.ctx.candles.length - 1, records, state: r.state, engine_ms: r.engineMs});
   }
   if (m.op === 'correct') {
