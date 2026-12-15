@@ -98,6 +98,7 @@ def main() -> int:
                            [sys.executable, "scripts/browser_smoke.py"], timeout=150))
         results.append(run("SSE live parity", [sys.executable, "scripts/v6_browser_parity.py"], timeout=180))
         results.append(run("Drawing tools / feed toggle / responsive E2E", [sys.executable, "scripts/ui_tools_e2e.py"], timeout=600))
+        results.append(run("V7 settings / status badge E2E", [sys.executable, "scripts/v7_ui_settings_e2e.py"], timeout=600))
     if args.docker:
         docker = shutil.which("docker")
         if docker:

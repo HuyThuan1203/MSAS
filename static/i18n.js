@@ -55,6 +55,37 @@ Object.assign(UI.vi,{
  noSignalDetail:'Nến này không có S+, C, B hoặc cập nhật Major. Xem trạng thái cấu trúc chính/phụ đang hiệu lực phía trên.',
  noneCount:'KHÔNG CÓ TÍN HIỆU CHÍNH',latestEvents:'SỰ KIỆN CẤU TRÚC CHÍNH'
 });
+// V7 settings panel and live-status badge (display only; never affects calculations or alerts).
+Object.assign(UI.en,{
+ settings:'Settings',settingsTitle:'Display settings',settingsClose:'Close',settingsReset:'Reset to defaults',
+ settingsNote:'Display only. These switches never change calculations, events or alerts.',
+ gSource:'Data source & instrument',gChart:'Chart display',gStructure:'Structure layers',gDrawings:'Drawings & tools',gAppearance:'Appearance & language',gAdvanced:'Advanced diagnostics',
+ srcDataset:'Dataset',srcProvider:'Provider',srcSymbol:'Symbol',srcTimeframe:'Timeframe',srcTransport:'Transport',srcStatus:'Feed status',srcFresh:'Freshness',srcNone:'—',
+ transportWs:'WebSocket',transportRest:'REST polling',transportReplay:'Offline replay',
+ lyVolume:'Volume bars',lyPrices:'Price labels (axis, last price, level values)',lyFeed:'Notification panel',
+ lyMhml:'Main levels MH / ML',lyInternal:'Internal levels iSH / iSL',lySwings:'Swing points SH / SL and path',lyFvg:'FVG strength on MSS/CISD labels',lyFvgZones:'FVG zones',lyInside:'Inside Bars',
+ lyS:'MSS S+ (strong) labels',lyC:'MSS C (wick-only) labels',lyB:'CISD B labels',
+ lyDrawTools:'Drawing toolbar',lyDrawNote:'Drawings stay saved when the toolbar is hidden.',
+ lyCandidates:'Candidate swings (raw)',lyAdvPanels:'Internal structure panels',lyDiag:'Diagnostics mode',lyDiagOn:'On (?diagnostics=1)',lyDiagOff:'Off',
+ langLabel:'Language',themeNote:'Chart colours are fixed: solid canvas, no grid.',exportJson:'Export analysis JSON',
+ live_delayed:'DELAYED',live_market_closed:'MARKET CLOSED',followLive:'LIVE ▸',followLatest:'Latest ▸',followTitle:'Return to the newest candle and follow it',
+ freshAge:'{age} ago',freshUnknown:'age n/a'
+});
+Object.assign(UI.vi,{
+ settings:'Cài đặt',settingsTitle:'Cài đặt hiển thị',settingsClose:'Đóng',settingsReset:'Về mặc định',
+ settingsNote:'Chỉ ảnh hưởng hiển thị. Các công tắc này không đổi phép tính, sự kiện hay cảnh báo.',
+ gSource:'Nguồn dữ liệu & công cụ',gChart:'Hiển thị biểu đồ',gStructure:'Lớp cấu trúc',gDrawings:'Vẽ & công cụ',gAppearance:'Giao diện & ngôn ngữ',gAdvanced:'Chẩn đoán nâng cao',
+ srcDataset:'Bộ dữ liệu',srcProvider:'Nhà cung cấp',srcSymbol:'Mã',srcTimeframe:'Khung thời gian',srcTransport:'Kênh truyền',srcStatus:'Trạng thái nguồn',srcFresh:'Độ mới',srcNone:'—',
+ transportWs:'WebSocket',transportRest:'REST định kỳ',transportReplay:'Phát lại ngoại tuyến',
+ lyVolume:'Cột khối lượng',lyPrices:'Nhãn giá (trục, giá cuối, giá mức)',lyFeed:'Bảng thông báo',
+ lyMhml:'Mức chính MH / ML',lyInternal:'Mức phụ iSH / iSL',lySwings:'Điểm swing SH / SL và đường nối',lyFvg:'Độ mạnh FVG trên nhãn MSS/CISD',lyFvgZones:'Vùng FVG',lyInside:'Nến Inside Bar',
+ lyS:'Nhãn MSS S+ (mạnh)',lyC:'Nhãn MSS C (chỉ râu nến)',lyB:'Nhãn CISD B',
+ lyDrawTools:'Thanh công cụ vẽ',lyDrawNote:'Hình vẽ vẫn được lưu khi ẩn thanh công cụ.',
+ lyCandidates:'Swing ứng viên (thô)',lyAdvPanels:'Bảng cấu trúc phụ',lyDiag:'Chế độ chẩn đoán',lyDiagOn:'Bật (?diagnostics=1)',lyDiagOff:'Tắt',
+ langLabel:'Ngôn ngữ',themeNote:'Màu biểu đồ cố định: nền đặc, không lưới.',exportJson:'Xuất JSON phân tích',
+ live_delayed:'TRỄ',live_market_closed:'THỊ TRƯỜNG ĐÓNG',followLive:'TRỰC TIẾP ▸',followLatest:'Mới nhất ▸',followTitle:'Quay về nến mới nhất và theo dõi',
+ freshAge:'{age} trước',freshUnknown:'chưa có độ mới'
+});
 const KIND={
  en:{major_established:'MAIN · ESTABLISHED',major_continuation:'MAIN · CONTINUATION',major_reversal:'MSS · S+ STRONG',major_updated:'MAIN · LEVELS UPDATED',internal_established:'INTERNAL · IDENTIFIED',internal_reversal:'INTERNAL · REVERSAL',internal_confirmed:'INTERNAL · CONFIRMED',mss_weak:'MSS · C WEAK',cisd:'CISD · B EARLY',start:'REPLAY STARTED',inside:'INSIDE BAR',breakout:'MOTHER RANGE BREAK',swing:'LOCAL SWING',replace:'SWING REPLACEMENT',pair:'OPPOSITE SWING',classification:'STRUCTURE',trend:'TREND CHANGE'},
  vi:{major_established:'CHÍNH · KHỞI TẠO',major_continuation:'CHÍNH · TIẾP DIỄN',major_reversal:'MSS · S+ MẠNH',major_updated:'CHÍNH · MAJOR CẬP NHẬT',internal_established:'PHỤ · NHẬN DIỆN',internal_reversal:'PHỤ · ĐẢO CHIỀU',internal_confirmed:'PHỤ · XÁC NHẬN',mss_weak:'MSS · C YẾU',cisd:'CISD · B SỚM',start:'KHỞI TẠO',inside:'INSIDE BAR',breakout:'PHÁ BIÊN',swing:'SWING CỤC BỘ',replace:'DỜI SWING',pair:'XÁC NHẬN CẶP',classification:'CẤU TRÚC',trend:'ĐỔI XU HƯỚNG'}

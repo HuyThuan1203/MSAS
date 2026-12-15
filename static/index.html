@@ -7,6 +7,7 @@
 <meta content="no-referrer" name="referrer"/>
 <!-- Local MSAS UI; native offline single-file build is generated separately. -->
 <title>MSAS — Market Structure Replay</title>
+<script>(function(){try{var p=(JSON.parse(localStorage.getItem('msas.prefs.v1')||'{}')||{}).layers||{},d=document.documentElement;if(p.drawTools===false)d.setAttribute('data-hide-draw','');if(p.advancedPanels===false)d.setAttribute('data-hide-adv','');}catch(e){}})();</script>
 <link href="/studio.css" rel="stylesheet"/>
 </head>
 <body>
@@ -22,11 +23,12 @@
 <button class="upload-btn" data-i18n="exportSnapshot" data-i18n-title="exportTitle" id="exportAudit" title="Export current analysis JSON" type="button">↓ JSON</button>
 <button aria-label="Help" class="delete-btn" data-i18n-title="helpTitle" id="helpData" style="display:inline-flex!important" title="Data format and privacy" type="button">?</button>
 <button aria-label="Remove imported dataset" class="delete-btn" data-i18n-aria="removeTitle" data-i18n-title="removeTitle" hidden="" id="removeData" title="Remove imported dataset" type="button">×</button>
+<button aria-haspopup="dialog" class="upload-btn" data-i18n="settings" id="openSettings" type="button">Settings</button>
 <label class="lang-control" for="languageSelect"><span class="sr-only">Language / Ngôn ngữ</span><select aria-label="Language / Ngôn ngữ" id="languageSelect"><option value="en" selected>EN</option><option value="vi">VI</option></select></label>
 </div>
 <h2 data-i18n="chartTitle">Market structure</h2><div class="data-details" data-i18n="loading" id="dataDetails">Loading data…</div>
 </div>
-<div class="quote"><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
+<div class="quote"><span aria-live="polite" class="feed-state mono" data-status="offline" hidden id="feedState" role="status"><i></i><b></b><em></em></span><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
 </div>
 <div class="overlaybar"><div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div><div class="layers"><span data-i18n="indicators">INDICATORS</span><button aria-pressed="true" class="layer" id="toggleStructure" type="button"><i></i><span data-i18n="structure">Structure</span></button><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleS" type="button"><i></i>S+</button><button aria-pressed="true" class="layer" id="toggleC" type="button"><i></i>C</button><button aria-pressed="true" class="layer" id="toggleB" type="button"><i></i>B</button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div></div>
 <div aria-label="Structure at the current closed candle" aria-live="polite" class="structure-statusbar" id="chartStructureSummary">
@@ -42,7 +44,7 @@
 </div>
 </div>
 <div class="error" id="errorbox" role="alert"></div><div aria-live="polite" class="import-toast" id="importToast" role="status"></div>
-<div class="graph" id="chartBox"><canvas aria-label="Candlestick chart and market-structure overlays" data-i18n-aria="chartAria" id="chart" role="img"></canvas><div id="chartSignal" class="chart-signal hidden" role="status" aria-live="polite"></div><div class="axis-legend mono" id="canvasTimeframe">M15 / CLOSED CANDLES</div><div class="tooltip hidden" id="tooltip"></div></div>
+<div class="graph" id="chartBox"><canvas aria-label="Candlestick chart and market-structure overlays" data-i18n-aria="chartAria" id="chart" role="img"></canvas><div id="chartSignal" class="chart-signal hidden" role="status" aria-live="polite"></div><div class="axis-legend mono" id="canvasTimeframe">M15 / CLOSED CANDLES</div><button class="follow-live mono" hidden id="followLive" type="button">LIVE ▸</button><div class="tooltip hidden" id="tooltip"></div></div>
 <div class="controls">
 <div class="transportline"><div class="transport">
 <button aria-label="First candle" class="ibtn" data-i18n-aria="firstCandle" data-i18n-title="firstCandle" id="restart" title="First candle"><svg viewbox="0 0 24 24"><path d="M5 4v16M20 12H8m0 0 6-6m-6 6 6 6"></path></svg></button>
@@ -106,5 +108,5 @@
 
 
 
-<script defer="" src="/chart-theme.js"></script><script defer="" src="/i18n.js"></script><script defer="" src="/engine.js"></script><script defer="" src="/advanced_engine.js"></script><script defer="" src="/live_controller.js"></script><script defer="" src="/drawings.js"></script><script defer="" src="/studio.js"></script></body>
+<script defer="" src="/chart-theme.js"></script><script defer="" src="/i18n.js"></script><script defer="" src="/engine.js"></script><script defer="" src="/advanced_engine.js"></script><script defer="" src="/live_controller.js"></script><script defer="" src="/drawings.js"></script><script defer="" src="/settings.js"></script><script defer="" src="/studio.js"></script></body>
 </html>
