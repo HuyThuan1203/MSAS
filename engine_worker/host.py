@@ -5,10 +5,11 @@ never blocks ingestion and never drops a final). One dispatcher thread writes
 requests in order and reads each reply; replies with ``records`` go to
 ``on_records(key, records, reply)``.
 
-Crash recovery: if the worker dies, it is restarted and every open series is
-re-opened from ``history(key)`` up to the last ACKNOWLEDGED candle, then the
-remaining candles are appended again. Signals of acknowledged candles are
-seeded (never re-sent); signals of unacknowledged candles are emitted once.
+Crash recovery: the host keeps exactly the candles the worker has ACKNOWLEDGED
+(revisions included). A restarted worker is re-opened from those, never from the
+gateway history, which may already hold a correction or a gap fill the old worker
+had not seen. Every unacknowledged request is still queued and runs again, so its
+signals, updates and retractions are emitted once.
 """
 from __future__ import annotations
 
@@ -41,6 +42,7 @@ class EngineHost:
         self.proc: subprocess.Popen | None = None
         self.meta: dict[str, dict] = {}   # key -> open message without candles
         self.acked: dict[str, int] = {}   # key -> number of candles the worker has
+        self.known: dict[str, list[dict]] = {}   # key -> the acknowledged candles themselves
         self.restarts = 0
         self.errors = 0
         self.last_error = ''
@@ -73,6 +75,10 @@ class EngineHost:
 
     def submit_open(self, key: str, meta: dict, candles: list[dict]) -> None:
         self._put({'op': 'open', 'key': key, **meta, 'candles': [_slim(c) for c in candles]})
+
+    def submit_rebase(self, key: str, meta: dict, candles: list[dict]) -> None:
+        """The history changed as a whole (gap fill, catch-up after downtime): emit every signal difference."""
+        self._put({'op': 'rebase', 'key': key, **meta, 'candles': [_slim(c) for c in candles]})
 
     def submit_append(self, key: str, candle: dict) -> None:
         self._put({'op': 'append', 'key': key, 'candle': _slim(candle)})
@@ -129,7 +135,7 @@ class EngineHost:
         return json.loads(line)
 
     def _recover(self) -> None:
-        """Restart and re-open every series from history up to its acked count."""
+        """Restart and re-open every series from its acknowledged candles; the queue is untouched."""
         self.restarts += 1
         try:
             if self.proc and self.proc.poll() is None:
@@ -137,26 +143,10 @@ class EngineHost:
         except OSError:
             pass
         self._spawn()
-        with self.qlock:
-            pending = list(self.queue)
-            self.queue.clear()
-        fresh = []
         for key, meta in list(self.meta.items()):
-            if not self.history:
-                continue
-            got = self.history(key)
-            if got is None:
-                continue
-            _, candles = got
-            n = min(self.acked.get(key, 0), len(candles))
-            reply = self._call({'op': 'open', 'key': key, **meta, 'candles': [_slim(c) for c in candles[:n]]})
-            self.acked[key] = reply.get('count', n)
-            self.last_open[key] = candles[n - 1]['open_ms'] if n else -1
-            fresh += [{'op': 'append', 'key': key, 'candle': _slim(c)} for c in candles[n:]]
-        # unacknowledged candles first (from history), then everything still queued;
-        # duplicates of re-queued candles are skipped by the last_open check in _run
-        with self.qlock:
-            self.queue.extendleft(reversed(fresh + pending))
+            reply = self._call({'op': 'open', 'key': key, **meta, 'candles': self.known.get(key, [])})
+            if reply.get('op') != 'opened':
+                raise RuntimeError(f"reopen failed: {reply.get('code')}")
 
     BATCH = 128   # requests pipelined per write; replies come back in the same order
 
@@ -176,7 +166,7 @@ class EngineHost:
                 dup = msg['op'] == 'append' and msg['candle']['open_ms'] <= projected.get(msg['key'], -1)
                 if msg['op'] == 'append' and not dup:
                     projected[msg['key']] = msg['candle']['open_ms']
-                elif msg['op'] == 'open':
+                elif msg['op'] in ('open', 'rebase'):
                     projected[msg['key']] = msg['candles'][-1]['open_ms'] if msg['candles'] else -1
                 plan.append((msg, not dup))
             t0 = time.perf_counter()
@@ -222,11 +212,11 @@ class EngineHost:
                     self.last_error = f'restart failed: {exc2}'[:200]
                     self.stopped.wait(2.0)
                 continue
-            for key in reopen:                 # resynchronise from the authoritative candles
+            for key in reopen:                 # resynchronise from the authoritative candles, emitting differences
                 got = self.history(key)
                 if got:
                     with self.qlock:
-                        self.queue.appendleft({'op': 'open', 'key': key, **self.meta[key],
+                        self.queue.appendleft({'op': 'rebase', 'key': key, **self.meta[key],
                                                'candles': [_slim(c) for c in got[1]]})
 
     def _handle(self, msg: dict, reply: dict, t0: float, reopen: list) -> None:
@@ -235,19 +225,24 @@ class EngineHost:
         if reply.get('op') == 'error':
             self.errors += 1
             self.last_error = f"{reply.get('code')} {key}"
-            if reply.get('code') in ('NOT_NEXT', 'NOT_OPEN') and self.history and key in self.meta and key not in reopen:
+            if reply.get('code') == 'NOT_NEXT' and self.history and key in self.meta and key not in reopen:
                 reopen.append(key)
             return
-        if op == 'open':
+        if op in ('open', 'rebase'):
             self.meta[key] = {k: v for k, v in msg.items() if k not in ('op', 'key', 'candles', '_enq')}
             self.acked[key] = reply.get('count', 0)
+            self.known[key] = list(msg['candles'])
             self.last_open[key] = msg['candles'][-1]['open_ms'] if msg['candles'] else -1
         elif op == 'append':
             self.acked[key] = reply.get('index', -1) + 1
             self.last_open[key] = msg['candle']['open_ms']
+            self.known[key].append(msg['candle'])
             self.latency.append((reply.get('engine_ms') or 0.0, rt))
+        elif op == 'correct' and not reply.get('stale'):
+            self.known[key][reply['index']] = msg['candle']
         elif op == 'close':
             self.meta.pop(key, None)
+            self.known.pop(key, None)
             self.acked.pop(key, None)
             self.last_open.pop(key, None)
         if reply.get('records'):

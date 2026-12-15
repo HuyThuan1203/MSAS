@@ -47,6 +47,17 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(e.status, "delayed")
     }
 
+    func testRetractedRecordIsMarked() throws {
+        func record(_ status: String) throws -> SignalRecord {
+            try MSASJSON.decoder.decode(SignalRecord.self, from: Data(#"{"id":"n_1","kind":"mss_reversal","status":"\#(status)"}"#.utf8))
+        }
+        XCTAssertTrue(try record("retract").isRetracted)
+        XCTAssertEqual(try record("retract").correctionBadgeKey, "retracted")
+        XCTAssertFalse(try record("update").isRetracted)
+        XCTAssertEqual(try record("update").correctionBadgeKey, "updated")
+        XCTAssertNil(try record("new").correctionBadgeKey)
+    }
+
     func testSignalsDecode() throws {
         let r = try MSASJSON.decoder.decode(SignalsResponse.self, from: Fixture.data("signals"))
         let rec = try XCTUnwrap(r.signals.first).record

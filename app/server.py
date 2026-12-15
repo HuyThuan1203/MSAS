@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse, urlencode
 
 from importer import DataError, MAX_UPLOAD_BYTES, SUPPORTED, normalize
 
@@ -170,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
         q=parse_qs(parsed.query)
         if parsed.path.startswith('/api/') or 'token' not in q or not token_ok(q['token'][0]):
             return False
-        rest='&'.join(f'{k}={v}' for k,vs in q.items() if k!='token' for v in vs)
+        rest=urlencode([(k,v) for k,vs in q.items() if k!='token' for v in vs])   # re-encoded: no CR/LF in the header
         self.send_response(303)
         self.send_header('Set-Cookie',f'msas_token={API_TOKEN}; HttpOnly; SameSite=Strict; Path=/')
         self.send_header('Location',parsed.path+('?'+rest if rest else ''))

@@ -56,12 +56,12 @@ public enum Strings {
               "marketClosed": "MARKET CLOSED", "offline": "OFFLINE", "connecting": "CONNECTING", "cached": "cached, not live",
               "chart": "Chart", "watchlist": "Watchlist", "alerts": "Alerts", "settings": "Settings",
               "follow": "Follow live", "serverURL": "Server URL", "token": "API token", "language": "Language",
-              "layers": "Layers (display only)", "noAlerts": "No alerts yet", "age": "age", "notConfirmed": "not confirmed"],
+              "layers": "Layers (display only)", "noAlerts": "No alerts yet", "retracted": "RETRACTED", "updated": "UPDATED", "age": "age", "notConfirmed": "not confirmed"],
         .vi: ["live": "TRỰC TIẾP", "delayed": "TRỄ", "gap": "THIẾU NẾN", "reconnecting": "ĐANG KẾT NỐI LẠI",
               "marketClosed": "THỊ TRƯỜNG ĐÓNG", "offline": "NGOẠI TUYẾN", "connecting": "ĐANG KẾT NỐI", "cached": "bộ nhớ đệm, không trực tiếp",
               "chart": "Biểu đồ", "watchlist": "Danh sách", "alerts": "Cảnh báo", "settings": "Cài đặt",
               "follow": "Theo dõi trực tiếp", "serverURL": "Địa chỉ máy chủ", "token": "Mã truy cập API", "language": "Ngôn ngữ",
-              "layers": "Lớp hiển thị (chỉ hiển thị)", "noAlerts": "Chưa có cảnh báo", "age": "tuổi dữ liệu", "notConfirmed": "chưa xác nhận"],
+              "layers": "Lớp hiển thị (chỉ hiển thị)", "noAlerts": "Chưa có cảnh báo", "retracted": "THU HỒI", "updated": "CẬP NHẬT", "age": "tuổi dữ liệu", "notConfirmed": "chưa xác nhận"],
     ]
     public static func text(_ key: String, _ lang: Language) -> String { table[lang]?[key] ?? table[.en]?[key] ?? key }
     public static func label(_ badge: Badge, _ lang: Language) -> String {

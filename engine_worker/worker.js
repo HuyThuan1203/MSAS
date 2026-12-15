@@ -12,6 +12,9 @@
  *   {"op":"append","key","seq","candle"}     exact next CLOSED candle -> {"op":"appended","records":[new]}
  *   {"op":"correct","key","seq","index","candle"}  revised closed candle -> records with status
  *        update / retract / new for that candle onwards (extract_signals --corrections semantics)
+ *   {"op":"rebase","key",...open fields,"candles":[...]}  the whole history changed (late gap fill, candles
+ *        closed or revised while the gateway was down) -> records: every difference between the signals
+ *        already known and those of the new history (new / update / retract). Nothing is seeded silently.
  *   {"op":"close","key"} | {"op":"ping"}
  *
  * Only closed candles enter. A candle that is not the exact next one is refused
@@ -73,6 +76,32 @@ function build(m) {
   return st;
 }
 
+// Replace the series state by `next` and return the signal differences from candle open_ms `fromMs` on.
+// Candles are matched by open_ms: a late gap fill shifts every index after it.
+function diff(st, next, fromMs) {
+  const at = new Map(next.ctx.candles.map((c, i) => [c.open_ms, i]));
+  const openOf = (v, ctx) => ctx.candles[v.f.i].open_ms;
+  const cur = new Map();
+  for (const [k, v] of next.active) if (openOf(v, next.ctx) >= fromMs) cur.set(k, v);
+  const records = [];
+  for (const [k, old] of [...st.active]) {
+    const open = openOf(old, st.ctx);
+    const n = open < fromMs ? next.active.get(k) : cur.get(k);
+    if (open < fromMs) { if (n) old.f = {...old.f, i: n.f.i}; continue; }
+    if (!n) {
+      st.active.delete(k);
+      if (!at.has(open)) continue;                                  // candle left the window (retention): not a retraction
+      records.push(X.buildRecord({...old.f, i: at.get(open)}, next.ctx, 'retract', {supersedes: old.rec.id, oldCandle: old.rec}));
+    } else if (n.mat !== old.mat) {
+      const u = X.buildRecord(n.f, next.ctx, 'update', {supersedes: old.rec.id});
+      records.push(u); st.active.set(k, {rec: u, mat: n.mat, f: n.f});
+    } else old.f = n.f;
+  }
+  for (const [k, n] of cur) if (!st.active.has(k)) { records.push(n.rec); st.active.set(k, n); }
+  st.ctx = next.ctx; st.stream = next.stream; st.seen = next.seen; st.prevMain = next.prevMain; st.state = next.state;
+  return records;
+}
+
 function handle(m) {
   if (m.op === 'ping') return out({op: 'pong', series: series.size});
   if (m.op === 'close') { series.delete(m.key); return out({op: 'closed', key: m.key}); }
@@ -84,6 +113,12 @@ function handle(m) {
   }
   const st = series.get(m.key);
   if (!st) return out({op: 'error', key: m.key, seq: m.seq, code: 'NOT_OPEN'});
+  if (m.op === 'rebase') {
+    const t0 = process.hrtime.bigint(), next = build(m);
+    const records = diff(st, next, -Infinity);
+    st.meta = m;
+    return out({op: 'rebased', key: m.key, seq: m.seq, count: st.ctx.candles.length, records, state: st.state, ms: Number(process.hrtime.bigint() - t0) / 1e6});
+  }
   if (m.op === 'append') {
     const c = m.candle, prev = st.ctx.candles.at(-1);
     if (!c || (prev && !(c.open_ms > prev.open_ms)) || (Number.isInteger(c.index) && c.index !== st.ctx.candles.length))
@@ -98,23 +133,15 @@ function handle(m) {
     return out({op: 'appended', key: m.key, seq: m.seq, index: st.ctx.candles.length - 1, records, state: r.state, engine_ms: r.engineMs});
   }
   if (m.op === 'correct') {
-    const idx = m.index;
+    // By open_ms, not by index: the index may have moved since the correction was queued.
+    const idx = m.candle && Number.isFinite(m.candle.open_ms) ? st.ctx.candles.findIndex((c) => c.open_ms === m.candle.open_ms) : m.index;
     if (!(idx >= 0 && idx < st.ctx.candles.length)) return out({op: 'error', key: m.key, seq: m.seq, code: 'BAD_INDEX'});
+    if ((m.candle.revision || 1) < (st.ctx.candles[idx].revision || 1))        // a rebase already brought a newer revision
+      return out({op: 'corrected', key: m.key, seq: m.seq, index: idx, records: [], state: st.state, ms: 0, stale: true});
     const rows = st.ctx.candles.map((c) => ({open_ms: c.open_ms, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume, revision: c.revision}));
     rows[idx] = {...rows[idx], ...m.candle};
     const t0 = process.hrtime.bigint();
-    const next = build({...st.meta, candles: rows});
-    const cur = new Map();
-    for (const [k, v] of next.active) if (v.rec.candle.index >= idx) cur.set(k, v);
-    const records = [];
-    for (const [k, old] of [...st.active]) {
-      if (old.rec.candle.index < idx) continue;
-      const n = cur.get(k);
-      if (!n) { records.push(X.buildRecord(old.f, next.ctx, 'retract', {supersedes: old.rec.id, oldCandle: old.rec})); st.active.delete(k); }
-      else if (n.mat !== old.mat) { const u = X.buildRecord(n.f, next.ctx, 'update', {supersedes: old.rec.id}); records.push(u); st.active.set(k, {rec: u, mat: n.mat, f: n.f}); }
-    }
-    for (const [k, n] of cur) if (!st.active.has(k)) { records.push(n.rec); st.active.set(k, n); }
-    st.ctx = next.ctx; st.stream = next.stream; st.seen = next.seen; st.prevMain = next.prevMain; st.state = next.state;
+    const records = diff(st, build({...st.meta, candles: rows}), rows[idx].open_ms);
     return out({op: 'corrected', key: m.key, seq: m.seq, index: idx, records, state: st.state, ms: Number(process.hrtime.bigint() - t0) / 1e6});
   }
   return out({op: 'error', key: m.key, seq: m.seq, code: 'UNKNOWN_OP'});

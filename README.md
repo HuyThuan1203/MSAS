@@ -1,6 +1,6 @@
 ## V7 — WebSocket real-time path, server engine, SQLite, notifications (branch, not released)
 
-- Binance closed candles now reach the chart about 0.1 s after the candle ends, down from 2.6 s in V6. Forming candles come from trades every 100 ms or more.
+- Binance closed candles now reach the chart about 0.1 s after the candle ends, down from 2.6 s in V6. Forming candles come from trades at most every 50 ms.
 - REST still bootstraps, repairs and verifies every final.
 - `realtime.transport` takes `auto|ws|rest`.
 - `storage.backend` takes `csv|shadow|sqlite`.

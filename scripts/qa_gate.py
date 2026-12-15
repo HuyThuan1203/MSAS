@@ -40,10 +40,18 @@ def run(label: str, argv: list[str], timeout: int = 120) -> dict:
                                    timeout=timeout, check=False)
         detail = (completed.stdout + completed.stderr).strip()
         status = "PASS" if completed.returncode == 0 else "FAIL"
+        # The tail alone can hide the one line that matters: always show (and report) the failing checks.
+        failed = [line[:400] for line in detail.splitlines()
+                  if line.startswith(("FAIL", "ERROR:"))][:40] if status == "FAIL" else []
         if detail:
             print(detail[-2500:])
+        if failed:
+            print("failing checks:", *failed, sep="\n  ")
         print(f"[{status}] {label} ({time.monotonic() - started:.2f}s)")
-        return {"name": label, "status": status, "exit_code": completed.returncode}
+        result = {"name": label, "status": status, "exit_code": completed.returncode}
+        if status == "FAIL":
+            result.update(failed=failed, tail=detail[-2500:])
+        return result
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"[FAIL] {label}: {exc}")
         return {"name": label, "status": "FAIL", "error": str(exc)}

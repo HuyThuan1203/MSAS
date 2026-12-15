@@ -168,6 +168,19 @@ public struct SignalRecord: Codable, Equatable, Sendable {
     public var text: SignalTexts?
 }
 
+public extension SignalRecord {
+    /// The venue revised the candle and the signal no longer exists: never show it like a valid alert.
+    var isRetracted: Bool { status == "retract" }
+    /// Strings key of the correction badge; nil for a normal alert.
+    var correctionBadgeKey: String? {
+        switch status {
+        case "retract": return "retracted"
+        case "update": return "updated"
+        default: return nil
+        }
+    }
+}
+
 public struct SignalCandle: Codable, Equatable, Sendable {
     public var index: Int
     public var openUtc: String?

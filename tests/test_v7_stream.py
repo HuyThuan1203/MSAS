@@ -300,7 +300,7 @@ class TestSeriesStream(StreamCase):
                          (105, 107.0, 103.5, 103.5))
         self.assertEqual((p['finality'], p['closed'], p['transport']), ('forming', False, 'ws'))
         self.assertEqual(p['source_event_ms'], T0 + 5 * M1 + 1601)
-        # coalescing: a second update inside 100 ms is held, not dropped
+        # coalescing: a second update inside 50 ms is held, not dropped
         self.stream('trade', (T0 + 5 * M1 + 1700, 104.0, T0 + 5 * M1 + 1701))
         wait = self.s.pump()
         self.assertIsNotNone(wait)

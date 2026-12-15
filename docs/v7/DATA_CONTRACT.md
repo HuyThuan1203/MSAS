@@ -90,7 +90,7 @@ calendar has no session; never shown as stale), `offline`, `error`,
 ## 3. Two paths (non-negotiable)
 
 * **Path A, forming**: trades / forming klines -> latest-value cache ->
-  coalesced `candle.partial` (at most one per 100 ms per series). Replaceable;
+  coalesced `candle.partial` (at most one per 50 ms per series). Replaceable;
   dropped or coalesced under load. Never enters the engine.
 * **Path B, final**: venue final flag (or REST settle rule) -> OHLC validation
   -> continuity check (exact next open, else gap repair through REST first) ->
@@ -126,10 +126,30 @@ Durable tables (SQLite, see `docs/v7/DATABASE_ERD.md`): `candle_revisions`
 `ingestion_offsets`, `event_log` (cursor INTEGER PRIMARY KEY, `event_id`
 UNIQUE), `engine_checkpoints` (series_key, engine_version, through_open_ms,
 prefix_hash), `notification_outbox` (UNIQUE destination, event_id),
-`schema_migrations`. Crash rule: candle revision + ingest offset commit in one
-transaction; derived events + outbox + processed offset commit in one
-transaction; recovery replays from the last processed offset with the
-deterministic `event_id` as idempotency key. No automatic cutover from CSV.
+`schema_migrations`. No automatic cutover from CSV.
+
+Crash rule (at least once, deduplicated by a deterministic id):
+
+* The candle revision is committed first. Its event follows in a second
+  transaction (`event_log`, SQLite backends only).
+* At every bootstrap the gateway compares the store with the last logged event
+  and logs each final or correction that is missing. These events reach the
+  durable log and the plugins; browser clients get `history.reset` instead.
+* The engine is opened with the candles known before the bootstrap, minus the
+  last 3, and then rebased onto the full history. Signals of candles that closed
+  or were revised while the gateway was down are therefore emitted, and those of
+  the last 3 candles may be emitted again with the same record `id`. The
+  notification outbox ignores the repeat, and the notifier age limit drops old
+  alerts.
+* A late candle that fills a gap also rebases the engine: only the differences
+  (new, update, retract) are emitted.
+* If the engine worker dies, it is reopened from the candles it had
+  acknowledged, and every unacknowledged request runs again.
+
+`commit_derived` and `engine_checkpoints` exist in the schema and are tested,
+but the gateway does not use them yet. Known limit: an alert corrected within
+its last 3 candles and followed by a restart can be sent a second time, because
+the corrected record has a new `id`.
 
 ## 6. Versioning
 

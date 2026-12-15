@@ -12,7 +12,7 @@ microservices. Every V7 feature has a rollback switch.
         │ on_stream()                                             │
         ▼                                                         ▼
   Series (market_gateway/manager.py) ── one ordered writer per series ──────────────────────────────┐
-   path A  latest-value cache ─▶ coalesced candle.partial (≤ 1 / 100 ms)  ── never analysed           │
+   path A  latest-value cache ─▶ coalesced candle.partial (≤ 1 / 50 ms)   ── never analysed           │
    path B  final ─▶ OHLC check ─▶ exact next index (gap/reorder held until REST repairs)            │
            ─▶ store.append (csv | shadow | sqlite, durable) ─▶ candle.closed (+ durable cursor)      │
         │                         │                                                                  │

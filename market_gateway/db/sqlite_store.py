@@ -480,6 +480,13 @@ class EventLog:
         return [{'cursor': r[0], 'event_id': r[1], 'series_key': r[2], 'type': r[3],
                  'payload': json.loads(r[4]), 'created_ms': r[5]} for r in rows]
 
+    def last_open_ms(self, series_key: str) -> int | None:
+        """Open time of the last logged candle of a series. After a late correction this is the corrected, older
+        candle: the caller then logs a few candles again, which append() ignores (unique event_id)."""
+        rows = self.db.query("SELECT json_extract(payload, '$.candle.open_ms') FROM event_log WHERE series_key = ? "
+                             'ORDER BY cursor DESC LIMIT 1', (series_key,))
+        return int(rows[0][0]) if rows and rows[0][0] is not None else None
+
     def high_watermark(self) -> int:
         return self.db.query('SELECT COALESCE(MAX(cursor), 0) FROM event_log')[0][0]
 

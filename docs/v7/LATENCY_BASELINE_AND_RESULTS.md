@@ -1,6 +1,6 @@
 # V7 latency: baseline and results
 
-All numbers come from live probes against public market data on 2026-12-15, on one Windows workstation (Python 3.10.6, Node 22).
+All numbers come from live probes against public market data on 2026-12-15, on one Windows workstation (Python 3.10.6, Node 24.12.0).
 Raw probe captures stay in the private evidence store, outside the repository. Re-run them with the scripts named below.
 
 ## Method

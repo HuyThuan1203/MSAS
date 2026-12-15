@@ -40,7 +40,10 @@ from .streaming import StreamHub
 
 SCHEMA = 'msas.live.v1'
 CONTRACT = 'msas.live/7.0'   # docs/v7/DATA_CONTRACT.md (superset of msas.live.v1)
-PARTIAL_MIN_S = 0.1          # path A: at most one forming update per series per 100 ms
+PARTIAL_MIN_S = 0.05         # path A: at most one forming update per series per 50 ms
+# After a restart the last few stored candles are analysed again as new: the process may have died after the
+# commit and before the alert was enqueued. Signal ids are deterministic, so consumers drop the repeats.
+REPLAY_CANDLES = 3
 REPLAY_EVENTS = 5000       # replay ring per series
 MAX_LISTENERS = 20         # SSE clients per series
 QUEUE_SIZE = 2000
@@ -68,6 +71,18 @@ class Listener:
     def __init__(self):
         self.queue: queue.Queue = queue.Queue(maxsize=QUEUE_SIZE)
         self.overflow = False   # set when an event could not be queued -> client must resync
+
+
+class StreamSink:
+    """Hub-facing side of one series lineage: whatever the hub still delivers after a provider switch is dropped."""
+    def __init__(self, series: 'Series', lineage: str):
+        self.series, self.lineage = series, lineage
+
+    def on_stream(self, stream, kind, payload, receive_ms) -> None:
+        self.series.on_stream(stream, kind, payload, receive_ms, self.lineage)
+
+    def on_stream_state(self, up, detail) -> None:
+        self.series.on_stream_state(up, detail, self.lineage)
 
 
 class Series:
@@ -121,9 +136,10 @@ class Series:
         self.quiet_retries = 0                 # single transient failures retried without an outage
         self.candles: list[dict] = []
         self.partial: dict | None = None
-        with self._alock:
+        with self._alock:                      # lineage_id is already the new one: see on_stream
             self._form = None                  # forming candle from the stream (never analysed)
             self._form_dirty = False
+            self._inbox.clear()                # never splice a queued final of the previous provider
         self._last_partial_mono = 0.0
         self._pending_finals: dict[int, tuple] = {}
         self.gaps = 0
@@ -137,9 +153,11 @@ class Series:
 
     # ---- events -----------------------------------------------------------
     def _emit(self, typ: str, *, event_id: str | None = None, transport: str = 'rest',
-              source_event_ms: int | None = None, trace: dict | None = None, **body) -> dict:
+              source_event_ms: int | None = None, trace: dict | None = None, live: bool = True, **body) -> dict:
+        """live=False: durable log and plugins only. For candles whose clients reload through history.reset."""
         with self.lock:
-            self.seq += 1
+            if live:
+                self.seq += 1
             now = time.time_ns() // 1_000_000
             ev = {'event_schema': SCHEMA, 'contract': CONTRACT, 'id': self.seq, 'boot': BOOT_ID, 'type': typ,
                   'subscription_id': self.id, 'lineage_id': self.lineage_id, 'series_key': self.series_key,
@@ -154,10 +172,12 @@ class Series:
                                                                'type': typ, 'payload': ev}])[0]
                 except OSError:
                     pass          # the candle itself is already durable; cursor stays null
-            self.ring.append(ev)
             if self.mgr.plugin_host is not None:
                 self.mgr.plugin_host.on_event(ev)   # non-blocking; each plugin receives its own copy
-            if self.mgr.engine is not None and typ in ('history.reset', 'candle.closed', 'candle.corrected'):
+            if not live:
+                return ev
+            self.ring.append(ev)
+            if self.mgr.engine is not None and typ in ('candle.closed', 'candle.corrected'):
                 self._feed_engine(typ, ev)
             for lst in list(self.listeners):
                 try:
@@ -172,12 +192,32 @@ class Series:
 
     def _feed_engine(self, typ: str, ev: dict) -> None:   # lock held; enqueue only, never blocks
         eng = self.mgr.engine
-        if typ == 'history.reset':
-            eng.submit_open(self.id, self.engine_meta(), list(self.candles))
-        elif typ == 'candle.closed':
+        if typ == 'candle.closed':
             eng.submit_append(self.id, ev['candle'])
         else:
             eng.submit_correct(self.id, ev['candle']['index'], ev['candle'])
+
+    def _catch_up(self, prior: list[dict]) -> None:   # lock held, after a bootstrap
+        """Candles that closed or were revised while nothing was running are finals like any other: log them and
+        let the engine report their signals (the notifier's age limit drops old alerts). `prior` is what the store
+        held before this bootstrap; empty on a first run, where history is only seeded."""
+        seed = prior[:-REPLAY_CANDLES] if prior else self.candles
+        if self.mgr.engine is not None:
+            self.mgr.engine.submit_open(self.id, self.engine_meta(), list(seed))
+            if prior:
+                self.mgr.engine.submit_rebase(self.id, self.engine_meta(), list(self.candles))
+        if not prior:
+            return
+        old = {r['open_ms']: r for r in prior}
+        logged = self.mgr.event_log.last_open_ms(self.series_key) if self.mgr.event_log is not None else None
+        # Without a logged offset (CSV backend, or the database was just enabled) start after the stored candles.
+        through = logged if logged is not None else prior[-1]['open_ms']
+        for i, rec in enumerate(self.candles):
+            before = old.get(rec['open_ms'])
+            if before is not None and before != rec:
+                self._candle_event('candle.corrected', rec, i, True, 'corrected', live=False)
+            elif rec['open_ms'] > through or (before is None and rec['open_ms'] > prior[0]['open_ms']):
+                self._candle_event('candle.closed', rec, i, True, 'final_settled', live=False)
 
     def _set_status(self, status: str, detail: str = '') -> None:
         with self.lock:
@@ -193,13 +233,14 @@ class Series:
                 'close': rec['close'], 'volume': rec['volume'], 'index': index}
 
     def _candle_event(self, typ: str, rec: dict, index: int, closed: bool, finality: str,
-                      transport: str = 'rest', source_event_ms: int | None = None, trace: dict | None = None) -> None:
+                      transport: str = 'rest', source_event_ms: int | None = None, trace: dict | None = None,
+                      live: bool = True) -> None:
         rev = rec.get('revision', 1)
         event_id = (f'{self.series_key}|{rec["open_ms"]}|r{rev}' if closed
                     else f'{self.lineage_id}|p|{rec["open_ms"]}|{self.seq + 1}')
         if trace is None:
             trace = {'receive_ms': self.received_ms, 'commit_ms': self.committed_ms if closed else None}
-        self._emit(typ, event_id=event_id, transport=transport, source_event_ms=source_event_ms, trace=trace,
+        self._emit(typ, event_id=event_id, transport=transport, source_event_ms=source_event_ms, trace=trace, live=live,
                    finality=finality, closed=closed, revision=rev,
                    received_ms=self.received_ms, committed_ms=self.committed_ms if closed else None,
                    timestamps={'candle_open_utc': T.iso(rec['open_ms']),
@@ -349,6 +390,7 @@ class Series:
             if provider is not self.provider:
                 return
             fresh = [rec_of(b) for b in self._ordered(bars) if b.closed]
+            prior = [r for r in self.store.load() if T.end_ms(self.tf, r['open_ms']) <= now]
             self.store.append(fresh)
             self.committed_ms = time.time_ns() // 1_000_000
             self.candles = [r for r in self.store.load() if T.end_ms(self.tf, r['open_ms']) <= now]
@@ -363,6 +405,7 @@ class Series:
             self.partial = rec_of(live[0]) if live else None
             self.bootstrapped = True
             self._emit('history.reset', rows=len(self.candles), gaps=self.gaps)
+            self._catch_up(prior)
             self._freshness(now)
 
     def _freshness(self, now):
@@ -466,6 +509,7 @@ class Series:
             committed = self.store.committed(r['open_ms'] for r in fresh)
             self.committed_ms = time.time_ns() // 1_000_000
         inserted = False
+        silent = []          # finals that clients get through history.reset instead of their own event
         last = self.candles[-1]['open_ms'] if self.candles else None
         for ms, rec in committed.items():
             if last is None or ms > last:
@@ -476,21 +520,30 @@ class Series:
                 self._positions[ms] = len(self.candles)
                 self.candles.append(rec)
                 last = ms
-                if not inserted:
+                if inserted:
+                    silent.append(('candle.closed', rec, 'final_settled'))
+                else:
                     self._candle_event('candle.closed', rec, len(self.candles) - 1, True, 'final_settled')
             elif ms in self._positions:
                 i = self._positions[ms]
                 if self.candles[i] != rec:
                     self.candles[i] = rec
-                    if not inserted:
+                    if inserted:
+                        silent.append(('candle.corrected', rec, 'corrected'))
+                    else:
                         self._candle_event('candle.corrected', rec, i, True, 'corrected')
             else:
                 self.candles.append(rec)
+                silent.append(('candle.closed', rec, 'final_settled'))
                 inserted = True
         if inserted:
             self.candles.sort(key=lambda r: r['open_ms'])
             self._recount_gaps()
+            for typ, rec, finality in silent:
+                self._candle_event(typ, rec, self._positions[rec['open_ms']], True, finality, live=False)
             self._emit('history.reset', rows=len(self.candles), reason='late candle filled a gap')
+            if self.mgr.engine is not None:   # same series, changed history: report what it adds or takes back
+                self.mgr.engine.submit_rebase(self.id, self.engine_meta(), list(self.candles))
         if partial and last is not None and partial['open_ms'] <= last:
             partial = None
         if self.ws_up and self.transport == 'ws':
@@ -507,31 +560,35 @@ class Series:
         hub = self.mgr.hub_for(self.provider)
         if hub is None:
             return
-        self._hub = hub
-        hub.add(self.provider.ws_streams(self.symbol, self.tf), self)
+        self._hub, self._sink = hub, StreamSink(self, self.lineage_id)
+        hub.add(self.provider.ws_streams(self.symbol, self.tf), self._sink)
 
     def _detach_stream(self) -> None:
         hub, self._hub = getattr(self, '_hub', None), None
         if hub is not None:
-            hub.remove(self)
+            hub.remove(self._sink)
         self.ws_up = False
 
-    def on_stream_state(self, up: bool, detail: str) -> None:      # hub thread
-        if not up:
-            with self._alock:
+    def on_stream_state(self, up: bool, detail: str, lineage: str | None = None) -> None:      # hub thread
+        with self._alock:
+            if lineage is not None and lineage != self.lineage_id:
+                return                 # message of a provider this series no longer uses
+            if not up:
                 self._form = None      # the cache may have missed trades; REST partial takes over
-        self._inbox.append(('state', up, detail))
+            self._inbox.append(('state', up, detail))
         self._wake.set()
 
-    def on_stream(self, stream: str, kind: str, payload, receive_ms: int) -> None:   # hub thread
+    def on_stream(self, stream: str, kind: str, payload, receive_ms: int, lineage: str | None = None) -> None:   # hub thread
         self.last_stream_ms = receive_ms
         if kind == 'kline':
             bar, src = payload
-            if bar.closed:
-                self._inbox.append(('final', bar, src, receive_ms))
-                self._wake.set()
-                return
             with self._alock:
+                if lineage is not None and lineage != self.lineage_id:
+                    return
+                if bar.closed:
+                    self._inbox.append(('final', bar, src, receive_ms, self.lineage_id))
+                    self._wake.set()
+                    return
                 f = self._form
                 if f is None or bar.open_ms > f['open_ms']:
                     self._form = {'open_ms': bar.open_ms, 'open': bar.open, 'high': bar.high, 'low': bar.low,
@@ -551,6 +608,8 @@ class Series:
             if not math.isfinite(price) or price <= 0:
                 return
             with self._alock:
+                if lineage is not None and lineage != self.lineage_id:
+                    return
                 f = self._form
                 if f is None or trade_ms < f['open_ms']:
                     return              # no snapshot yet, or a late trade of a finalized candle
@@ -576,7 +635,10 @@ class Series:
         """Series thread: apply queued stream finals in order, then the forming
         update. Returns seconds until a held forming update may be sent."""
         while self._inbox:
-            item = self._inbox.popleft()
+            try:
+                item = self._inbox.popleft()
+            except IndexError:                 # cleared by a provider switch
+                break
             if item[0] == 'final':
                 self._on_final(*item[1:])
             elif item[0] == 'state':
@@ -600,7 +662,7 @@ class Series:
         clock = getattr(self, '_clock', None)
         return None if clock is None else int(clock[0] + (time.monotonic() - clock[1]) * 1000)
 
-    def _on_final(self, bar: Bar, src: int, receive_ms: int) -> None:
+    def _on_final(self, bar: Bar, src: int, receive_ms: int, lineage: str) -> None:
         if not getattr(self.provider, 'ws_native_final', False):
             return                     # finals of this venue come from the REST settle rule only
         if not valid_ohlc(bar):
@@ -609,7 +671,7 @@ class Series:
             return
         normalize_ms = time.time_ns() // 1_000_000
         with self.lock:
-            if not self.bootstrapped:
+            if not self.bootstrapped or lineage != self.lineage_id:
                 return
             last = self.candles[-1]['open_ms'] if self.candles else None
             if last is not None and bar.open_ms <= last:
@@ -619,7 +681,7 @@ class Series:
                     self.next_due = time.monotonic()   # REST history decides corrections
                 return
             if last is not None and bar.open_ms != T.end_ms(self.tf, last):
-                self._pending_finals[bar.open_ms] = (bar, src, receive_ms)
+                self._pending_finals[bar.open_ms] = (bar, src, receive_ms, lineage)
                 self.next_due = time.monotonic()       # repair the gap through REST first, never skip
                 return
             with self.store.lock:

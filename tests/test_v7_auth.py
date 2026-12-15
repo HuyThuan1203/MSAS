@@ -49,6 +49,13 @@ class TestAuth(unittest.TestCase):
             self.assertEqual(self.get(f'/api/datasets?token={TOKEN}')[0], 200)
             self.assertEqual(self.get('/')[0], 200)            # the page itself loads; its API calls need the cookie
 
+    def test_login_redirect_cannot_inject_headers(self):
+        with redirect_stderr(io.StringIO()):
+            status, headers, _ = self.get(f'/?token={TOKEN}&x=%0d%0aX-Injected:%20yes&lang=vi')
+        self.assertEqual(status, 303)
+        self.assertNotIn('X-Injected', headers)
+        self.assertEqual(headers['Location'], '/?x=%0D%0AX-Injected%3A+yes&lang=vi')
+
     def test_cookie_login_hides_token(self):
         with redirect_stderr(io.StringIO()) as err:
             status, headers, _ = self.get(f'/?token={TOKEN}&lang=vi')
