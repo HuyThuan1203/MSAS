@@ -316,8 +316,12 @@ def main():
     run([dist/"MSAS.exe","--self-test",smoke],timeout=120,cwd=ROOT)
     assert json.loads(smoke.read_text("utf-8"))["status"]=="PASS"
     shutil.rmtree(RELEASE/"smoke-data",ignore_errors=True)
-    iscc=Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Inno Setup 6"/"ISCC.exe"
-    assert iscc.is_file(),"Install Inno Setup 6"
+    candidates=[os.environ.get("MSAS_ISCC",""),
+                str(Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Inno Setup 6"/"ISCC.exe"),
+                str(Path(os.environ.get("ProgramFiles",r"C:\Program Files"))/"Inno Setup 6"/"ISCC.exe"),
+                str(Path(os.environ.get("LOCALAPPDATA",""))/"Programs"/"Inno Setup 6"/"ISCC.exe")]
+    iscc=next((Path(c) for c in candidates if c and Path(c).is_file()),None)
+    assert iscc,"Inno Setup 6 ISCC.exe not found; set MSAS_ISCC to its full path"
     run([iscc,ROOT/"desktop-build.iss"],cwd=ROOT)
     setup=RELEASE/f"MSAS_{VERSION}_Setup_x64.exe"
     assert setup.is_file() and setup.read_bytes()[:2]==b"MZ"
