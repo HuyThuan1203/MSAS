@@ -47,7 +47,7 @@ class Bar:
 
 
 # Shared across all series in one runtime. Pace new venues conservatively.
-_SPACING = {'api.kraken.com': 1.05, 'api.coinbase.com': .51, 'www.okx.com': .26,
+_SPACING = {'api.kraken.com': 1.5, 'api.coinbase.com': .51, 'www.okx.com': .26,
             'fapi.binance.com': .21, 'api.bybit.com': .025, 'api.binance.com': .04}
 _slots = {}
 _guard = threading.Lock()
@@ -112,6 +112,10 @@ class Provider:
     base = ''
     intervals: dict[str, str] = {}
     max_limit = 1000
+    # REST klines keep aggregating trades for a moment after the candle end:
+    # a bar is final only when the provider clock is >= end + this (measured
+    # per venue, docs/live/V6_FINALITY.md). Overridable: realtime.finality_settle_ms.
+    finality_settle_ms = 0
 
     def __init__(self, fetch: Callable[[str, float], object] = http_get_json, timeout: float = 10):
         self.fetch = fetch
@@ -171,6 +175,7 @@ class Provider:
 class BinanceSpot(Provider):
     prefix = '/api/v3'
     id, name, venue, base = 'binance', 'Binance Spot', 'BINANCE', 'https://api.binance.com'
+    finality_settle_ms = 2000   # docs/live/V6_FINALITY.md
     intervals = {'M1': '1m', 'M3': '3m', 'M5': '5m', 'M15': '15m', 'M30': '30m', 'H1': '1h', 'H2': '2h',
                  'H4': '4h', 'H6': '6h', 'H12': '12h', 'D1': '1d', 'W1': '1w', 'MN1': '1M'}
 
@@ -194,6 +199,7 @@ class BinanceSpot(Provider):
 class BybitSpot(Provider):
     category = 'spot'
     id, name, venue, base = 'bybit', 'Bybit Spot', 'BYBIT', 'https://api.bybit.com'
+    finality_settle_ms = 1500   # docs/live/V6_FINALITY.md
     intervals = {'M1': '1', 'M3': '3', 'M5': '5', 'M15': '15', 'M30': '30', 'H1': '60', 'H2': '120',
                  'H4': '240', 'H6': '360', 'H12': '720', 'D1': 'D', 'W1': 'W', 'MN1': 'M'}
 
@@ -292,12 +298,14 @@ _USD = ('BTCUSD', 'ETHUSD', 'SOLUSD')
 
 class BinanceUSDM(BinanceSpot):
     id, name, venue, base = 'binance_usdm', 'Binance USD-M perpetual', 'BINANCE', 'https://fapi.binance.com'
+    finality_settle_ms = 7000   # docs/live/V6_FINALITY.md
     feed, symbols, prefix, max_limit = 'linear_perpetual', _USDT, '/fapi/v1', 499
     intervals = {'M1': '1m', 'M5': '5m', 'M15': '15m', 'H1': '1h'}
 
 
 class BybitLinear(BybitSpot):
     id, name = 'bybit_linear', 'Bybit USDT linear perpetual'
+    finality_settle_ms = 4000   # docs/live/V6_FINALITY.md
     feed, symbols, category = 'linear_perpetual', _USDT, 'linear'
     intervals = {'M1': '1', 'M5': '5', 'M15': '15', 'H1': '60'}
 
@@ -331,6 +339,7 @@ class SpotWindow(Provider):
 
 class OKXSpot(SpotWindow):
     id, name, venue, base = 'okx', 'OKX Spot', 'OKX', 'https://www.okx.com'
+    finality_settle_ms = 2000   # docs/live/V6_FINALITY.md
     symbols, max_limit = _USDT, 100
     intervals = {'M1': '1m', 'M5': '5m', 'M15': '15m', 'H1': '1H'}
     time_path, clock_unit = '/api/v5/public/time', 1
@@ -352,6 +361,7 @@ class OKXSpot(SpotWindow):
 
 class CoinbaseSpot(SpotWindow):
     id, name, venue = 'coinbase', 'Coinbase Advanced Spot', 'COINBASE'
+    finality_settle_ms = 1500   # docs/live/V6_FINALITY.md
     base, symbols, max_limit = 'https://api.coinbase.com/api/v3/brokerage', _USD, 350
     intervals = {'M1': 'ONE_MINUTE', 'M5': 'FIVE_MINUTE', 'M15': 'FIFTEEN_MINUTE', 'H1': 'ONE_HOUR'}
     time_path, clock_unit = '/time', 1000
@@ -369,6 +379,7 @@ class CoinbaseSpot(SpotWindow):
 
 class KrakenSpot(SpotWindow):
     id, name, venue, base = 'kraken', 'Kraken Spot', 'KRAKEN', 'https://api.kraken.com'
+    finality_settle_ms = 1000   # docs/live/V6_FINALITY.md
     symbols, max_limit = _USD, 720
     intervals = {'M1': '1', 'M5': '5', 'M15': '15', 'H1': '60'}
     time_path, clock_unit = '/0/public/Time', 1000
@@ -380,7 +391,10 @@ class KrakenSpot(SpotWindow):
         pair = 'XBTUSD' if symbol == 'BTCUSD' else symbol
         body = self._get('/0/public/OHLC', {'pair': pair, 'interval': interval, 'since': start // 1000})
         if body['error']:
-            raise ProviderError('Kraken request rejected')
+            code = str(body['error'][0]).split(':')[-1][:40] if isinstance(body['error'], list) else ''
+            limited = 'rate limit' in code.lower() or 'too many' in code.lower()
+            raise ProviderError(f'Kraken request rejected ({code})' if code.replace(' ', '').isalnum() else
+                                'Kraken request rejected', retry_after=3 if limited else 0)
         (rows,) = [v for k, v in body['result'].items() if k != 'last']
         # Kraken always includes the in-progress row. Never infer finality for it.
         partial = int(rows[-1][0]) * 1000

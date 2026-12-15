@@ -28,6 +28,7 @@ import queue
 import random
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -104,6 +105,7 @@ class Series:
         self._repair_due = 0.0
         self.received_ms = self.committed_ms = None
         self._clock = None                     # (provider ms, monotonic) of the last poll
+        self.quiet_retries = 0                 # single transient failures retried without an outage
         self.candles: list[dict] = []
         self.partial: dict | None = None
         self.gaps = 0
@@ -210,15 +212,34 @@ class Series:
             return regular
         provider_ms, sampled = clock
         forming_end = T.end_ms(self.tf, T.end_ms(self.tf, self.candles[-1]['open_ms']))
-        due = sampled + (forming_end - provider_ms) / 1000 + self.BOUNDARY_MARGIN
+        due = sampled + (forming_end + self.settle_ms() - provider_ms) / 1000 + self.BOUNDARY_MARGIN
         if due > mono:
             return min(regular, due)
         if mono - due < self.BOUNDARY_WINDOW:
             return min(regular, mono + self.BOUNDARY_RETRY)
         return regular
 
+    # One transient failure while the data is still current is not an outage:
+    # venues reject a few % of requests even when paced (Kraken ~2 % at 0.5-1
+    # req/s, measured 2026-12-15), and a single URLError used to flip the
+    # status to 'reconnecting' for ~2 s. Retry once quickly and keep 'live';
+    # a second consecutive failure, or overdue data, reports as before.
+    QUIET_RETRY = 1.0
+
+    def _current(self) -> bool:
+        clock = getattr(self, '_clock', None)
+        if not clock or not self.candles or self.tf not in T.FIXED_MS:
+            return False
+        provider_now = clock[0] + (time.monotonic() - clock[1]) * 1000
+        return not self._overdue(self.candles[-1]['open_ms'], provider_now - self.settle_ms())
+
     def _on_error(self, exc: ProviderError) -> None:
         self.failures += 1
+        if (not exc.permanent and self.failures == 1 and self.bootstrapped and self.status == 'live'
+                and self._current()):
+            self.quiet_retries += 1
+            self.next_due = time.monotonic() + max(self.QUIET_RETRY, getattr(exc, 'retry_after', 0) or 0)
+            return
         limit = int(self.mgr.rt['fallback_after_failures'])
         delay = min(60.0, 2.0 ** min(self.failures, 6)) * random.uniform(0.8, 1.2)
         delay = max(delay, getattr(exc, 'retry_after', 0) or 0)
@@ -258,6 +279,8 @@ class Series:
         now = provider.server_time_ms()                       # clock BEFORE the data
         self._clock = (now, time.monotonic())
         bars = provider.klines(self.symbol, self.tf, limit, now_ms=now)
+        now = self._final_clock(provider, now)
+        bars = self._settle(bars, now)
         # Stored rows the provider clock has not closed yet (clock skew, copied
         # folders) are not trusted: only candles closed by the provider's own
         # time are ever handed to the engines.
@@ -272,11 +295,12 @@ class Series:
             self.store.write_meta({'series_key': self.series_key, 'lineage_id': self.lineage_id,
                                    'folder': f'{provider.id}/{self.symbol}/{self.tf}',
                                    **self.source(), 'updated_at_utc': utc_now_iso(),
-                                   'closed_rule': 'provider clock >= end plus adapter finality checks'})
+                                   'closed_rule': 'provider clock >= end + finality settle plus adapter finality checks',
+                                   'finality_settle_ms': self.settle_ms(provider)})
             self._recount_gaps()
             live = [b for b in self._ordered(bars) if not b.closed and
                     (not self.candles or b.open_ms > self.candles[-1]['open_ms'])]
-            self.partial = rec_of(live[-1]) if live else None
+            self.partial = rec_of(live[0]) if live else None
             self.bootstrapped = True
             self._emit('history.reset', rows=len(self.candles), gaps=self.gaps)
             self._freshness(now)
@@ -298,6 +322,19 @@ class Series:
         self._missing = [T.end_ms(self.tf, a['open_ms']) for a, b in zip(c, c[1:])
                          if b['open_ms'] != T.end_ms(self.tf, a['open_ms'])]
         self.gaps = len(self._missing)
+
+    def settle_ms(self, provider=None) -> int:
+        provider = provider or self.provider
+        override = (self.mgr.rt.get('finality_settle_ms') or {}).get(provider.id)
+        return max(0, int(provider.finality_settle_ms if override is None else override))
+
+    def _final_clock(self, provider, now: int) -> int:
+        return now - self.settle_ms(provider)
+
+    def _settle(self, bars, final_now: int):
+        # A bar the venue may still revise is shown as the forming candle, not closed.
+        return [replace(b, closed=False) if b.closed and T.end_ms(self.tf, b.open_ms) > final_now else b
+                for b in bars]
 
     @staticmethod
     def _ordered(bars):
@@ -346,9 +383,11 @@ class Series:
                 start = nxt
         # Some providers bound the query window or no longer retain this
         # cursor. Still observe the tail, recording the discontinuity.
-        if self.candles and self._overdue(self.candles[-1]['open_ms'], now) and not any(
+        final_now = self._final_clock(provider, now)
+        if self.candles and self._overdue(self.candles[-1]['open_ms'], final_now) and not any(
                 b.open_ms > self.candles[-1]['open_ms'] for b in bars):
             bars.extend(provider.klines(self.symbol, self.tf, 3, now_ms=now))
+        bars, now = self._settle(bars, final_now), final_now
         with self.lock:
             if provider is not self.provider:
                 return
@@ -358,7 +397,8 @@ class Series:
 
     def _apply(self, bars: list[Bar]) -> None:  # lock held
         ordered = self._ordered(bars)
-        partial = next((rec_of(b) for b in reversed(ordered) if not b.closed), None)
+        partial = next((rec_of(b) for b in ordered if not b.closed and
+                        (not self.candles or b.open_ms > self.candles[-1]['open_ms'])), None)
         fresh = [rec_of(b) for b in ordered if b.closed and
                  (not self.candles or b.open_ms >= self.candles[0]['open_ms'])]
         with self.store.lock:
@@ -427,7 +467,7 @@ class Series:
                     'provider': self.provider.id, 'symbol': self.symbol, 'timeframe': self.tf,
                     'series_key': self.series_key, 'warmup': self.store.truncated,
                     'bootstrapped': self.bootstrapped, 'closed_rows': len(self.candles), 'gaps': self.gaps,
-                    'last_event_id': self.seq,
+                    'last_event_id': self.seq, 'quiet_retries': self.quiet_retries,
                     'partial': self.ui_candle(self.partial, len(self.candles)) if self.partial else None,
                     'listeners': len(self.listeners), 'autostart': self.autostart,
                     'storage': str(self.store.dir.relative_to(self.mgr.root)).replace('\\', '/')}

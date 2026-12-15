@@ -96,7 +96,7 @@ class TestProviders(unittest.TestCase):
                     self.assertIn('fapi.binance.com', fx.calls[-1])
                     self.assertEqual(params['startTime'], [str(T0)])
                 with patch.object(s.provider, 'fetch', side_effect=A.ProviderError('down', status=503)):
-                    s.step()
+                    s.step(); s.step()       # the first transient failure is retried quietly
                     self.assertEqual(s.status, 'reconnecting')
                 fx.indices.append(4)
                 fx.now += M1
