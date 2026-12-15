@@ -1,0 +1,10 @@
+{"candles":[
+ {"time":"2025-06-18T00:00:00Z","source_time":"2025-06-18T00:00:00Z","lineage_id":"binance|spot|BTCUSDT|M15|B1.1","open_ms":1750204800000,"close_ms":1750205700000,"revision":1,"open":100.0,"high":105.0,"low":99.0,"close":104.0,"volume":12.5,"index":0},
+ {"time":"2025-06-18T00:15:00Z","source_time":"2025-06-18T00:15:00Z","lineage_id":"binance|spot|BTCUSDT|M15|B1.1","open_ms":1750205700000,"close_ms":1750206600000,"revision":1,"open":104.0,"high":106.0,"low":101.0,"close":102.0,"volume":null,"index":1},
+ {"time":"2025-06-18T00:30:00Z","source_time":"2025-06-18T00:30:00Z","lineage_id":"binance|spot|BTCUSDT|M15|B1.1","open_ms":1750206600000,"close_ms":1750207500000,"revision":2,"open":102.0,"high":108.0,"low":102.0,"close":107.0,"volume":9.0,"index":2}],
+ "meta":{"source":"Binance BTCUSDT","rows":3,"volume_present":true,"timeframe":"M15","timezone":"UTC","interval_seconds":900,"gaps":0,"first_time":"2025-06-18T00:00:00Z","last_time":"2025-06-18T00:30:00Z","provider":"binance","venue":"Binance","symbol":"BTCUSDT","series_key":"binance|spot|BTCUSDT|M15|B1.1","lineage_id":"L1","live":true},
+ "warnings":[],
+ "dataset":{"id":"live:abc","name":"BTCUSDT - 15m - Binance - LIVE","filename":"binance_BTCUSDT_M15","builtin":true,"live":true},
+ "live":{"subscription_id":"binance:BTCUSDT:M15","boot":"B1","lineage_id":"L1","status":"live","detail":"","provider":"binance","symbol":"BTCUSDT","timeframe":"M15","series_key":"binance|spot|BTCUSDT|M15|B1.1","warmup":false,"bootstrapped":true,"closed_rows":3,"gaps":0,"last_event_id":10,"quiet_retries":0,
+  "partial":{"time":"2025-06-18T00:45:00Z","source_time":"2025-06-18T00:45:00Z","lineage_id":"L1","open_ms":1750207500000,"close_ms":1750208400000,"revision":1,"open":107.0,"high":109.0,"low":106.5,"close":108.0,"volume":1.0,"index":3},
+  "listeners":0,"autostart":true,"transport":"ws","stream_errors":0,"freshness_ms":1200,"storage":"binance/BTCUSDT/M15"}}

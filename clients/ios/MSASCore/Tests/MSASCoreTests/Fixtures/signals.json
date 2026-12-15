@@ -1,0 +1,11 @@
+{"engine":{"running":true,"series":1},"signals":[
+ {"key":"binance:BTCUSDT:M15","received_ms":1750208401000,"record":{"schema_version":1,"id":"n_0123456789abcdef0123","dedupe_key":"binance|BTCUSDT|M15|mss_reversal|2025-06-18T00:30:00Z|v6","supersedes":null,"kind":"mss_reversal","priority":"high","status":"new",
+  "venue":{"id":"binance","name":"Binance","feed":"spot","badge":"[BINANCE]"},"symbol":{"id":"BTCUSDT","base":"BTC","quote":"USDT","display":"BTC/USDT"},"timeframe":{"id":"M15","label":"15m","minutes":15},
+  "candle":{"index":2,"open_utc":"2025-06-18T00:30:00Z","close_utc":"2025-06-18T00:45:00Z","ohlcv":{"open":102.0,"high":108.0,"low":102.0,"close":107.0,"volume":9.0}},
+  "levels":{"MH":106.0,"ML":99.0,"internal_high":null,"internal_low":101.0},"trend":{"main":"up","internal":"unknown"},
+  "signal":{"label":"S+","direction":"up","price":107.0,"level_broken":106.0,"fvg":null},
+  "provisional":{"signal_rule":"source","levels":true,"fvg":false,"reasons":["Major selection provisional"]},
+  "source":{"lineage_id":"L1","revision":1,"engine_version":"v6","event_id":null},
+  "timestamps":{"candle_close":"2025-06-18T00:45:00Z","finalized":null,"detected":null,"emitted":null},
+  "text":{"en":{"short":"[BINANCE] BTC/USDT 15m up S+ - Strong MSS","long":"Close 107.0 exceeds Major High 106.0."},"vi":{"short":"[BINANCE] BTC/USDT 15m MSS S+","long":"Gia dong 107.0 vuot Major High 106.0."}},
+  "image":null}}]}

@@ -1,0 +1,5 @@
+MSAS.xcodeproj/
+MSAS/Info.plist
+.build/
+*.xcuserstate
+xcuserdata/

@@ -1,0 +1,33 @@
+# Private always-on MSAS service. Usage (from this folder):
+#   cp env.private.example .env.private            # then edit: set a real token
+#   cp msas.config.private.example.json msas.config.private.json
+#   docker compose -f compose.private.yaml up -d --build
+# Binds 127.0.0.1 only. Do NOT change to 0.0.0.0 without owner authorization;
+# reach it through a private network / reverse proxy (docs/v7/DEPLOYMENT_AND_ROLLBACK.md).
+services:
+  msas:
+    build:
+      context: ..
+      dockerfile: ops/Dockerfile.service
+    image: msas-service:local
+    container_name: msas-private
+    restart: unless-stopped
+    env_file:
+      - .env.private
+    environment:
+      MSAS_REQUIRE_TOKEN: "1"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - msas_private_data:/data
+      - ./msas.config.private.json:/config/msas.config.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  msas_private_data:

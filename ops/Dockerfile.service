@@ -1,0 +1,39 @@
+# MSAS private always-on service image (V7, lane G4B).
+# Build from the repository root:  docker build -f ops/Dockerfile.service -t msas-service .
+#
+# Node choice: Node 22 is copied from the official `node:22-bookworm-slim` image
+# (multi-stage) instead of a nodejs.org tarball or the Debian package. Reason: the
+# Debian bookworm package is Node 18, and the official image is a pinned, signed
+# artifact we do not have to hash by hand. For a reproducible build the owner should
+# pin the digest (node:22-bookworm-slim@sha256:<digest>) - see docs/v7/DEPLOYMENT_AND_ROLLBACK.md.
+FROM node:22-bookworm-slim AS node
+
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    HOST=0.0.0.0 \
+    PORT=8080 \
+    MSAS_DATA_DIR=/data \
+    MSAS_CONFIG=/config/msas.config.json \
+    MSAS_REQUIRE_TOKEN=1
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY run.py VERSION ./
+COPY app/ ./app/
+COPY static/ ./static/
+COPY samples/ ./samples/
+COPY market_gateway/ ./market_gateway/
+COPY engine_worker/ ./engine_worker/
+COPY notifications/ ./notifications/
+COPY scripts/notify/ ./scripts/notify/
+COPY docs/notify/ ./docs/notify/
+RUN node --version \
+    && mkdir -p /data /config \
+    && chown -R 10001:10001 /data
+USER 10001:10001
+VOLUME ["/data"]
+EXPOSE 8080
+# /api/health is the only unauthenticated endpoint.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/api/health', timeout=3).close()"]
+# MSAS_API_TOKEN is injected at run time (env_file); the server refuses to start without it.
+CMD ["python", "-u", "app/server.py"]
