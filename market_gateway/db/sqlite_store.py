@@ -48,6 +48,34 @@ def _fault(point: str) -> None:
         _FAULT(point)
 
 
+# Recorded from the vendor's published notices (sqlite.org/cves.html, sqlite.org/wal.html), NOT re-fetched by
+# the tool: V7.1 had no network. Re-check before a release. A version below `fixed_in` is flagged.
+KNOWN_ISSUES = (
+    {'id': 'WAL-reset', 'fixed_in': (3, 51, 3), 'backports': ((3, 50, 7), (3, 44, 6)), 'scope': 'two or more connections '
+     'writing and checkpointing the same WAL database at once can corrupt it (all versions since 3.7.0)',
+     'mitigation': 'MSAS opens ONE connection per process behind an RLock; the backup tool reads from a second '
+                   'connection but never writes or checkpoints while the service is open'},
+    {'id': 'CVE-2022-35737', 'fixed_in': (3, 39, 2), 'backports': (), 'scope': 'sqlite3_str_vappendf/printf with '
+     'strings over 2 GB (array bounds)', 'mitigation': 'MSAS never passes untrusted text to printf-style SQL functions; '
+     'all values are bound parameters'},
+    {'id': 'CVE-2025-6965', 'fixed_in': (3, 50, 2), 'backports': (), 'scope': 'memory corruption when aggregate terms '
+     'exceed the table columns', 'mitigation': 'MSAS builds its own fixed SQL; no user-supplied SQL reaches the engine'},
+)
+
+
+def runtime_advisory(version: tuple | None = None) -> dict:
+    """Report the runtime SQLite library against KNOWN_ISSUES. Advisory only (never blocks opening)."""
+    v = tuple(version or sqlite3.sqlite_version_info)
+    flagged = []
+    for k in KNOWN_ISSUES:
+        fixed = tuple(k['fixed_in'])
+        if v < fixed and not any(v[:2] == b[:2] and v >= b for b in k['backports']):
+            flagged.append({key: k[key] for key in ('id', 'scope', 'mitigation')} | {'fixed_in': '.'.join(map(str, fixed))})
+    return {'sqlite_version': '.'.join(map(str, v)), 'python_sqlite3_module': sqlite3.version if hasattr(sqlite3, 'version') else None,
+            'flagged': flagged, 'status': 'ok' if not flagged else 'upgrade_recommended',
+            'note': 'vendor notices recalled offline; verify against sqlite.org before release'}
+
+
 def now_ms() -> int:
     return time.time_ns() // 1_000_000
 
@@ -146,7 +174,8 @@ class Database:
         return self.query('PRAGMA integrity_check')[0][0]
 
     def info(self) -> dict:
-        return {'sqlite_version': self.sqlite_version, 'journal_mode': self.journal_mode,
+        return {'sqlite_version': self.sqlite_version, 'advisory': runtime_advisory()['status'],
+                'journal_mode': self.journal_mode,
                 'synchronous': self.query('PRAGMA synchronous')[0][0],
                 'foreign_keys': self.query('PRAGMA foreign_keys')[0][0],
                 'busy_timeout_ms': self.busy_timeout_ms,
@@ -306,22 +335,41 @@ class SqliteSeriesStore:
             index.update(staged)
             return [dict(r) for r in todo]
 
-    def forget(self, before_ms: int) -> None:
-        """Retention: rows before ``before_ms`` leave memory AND the database (mirrors a CSV
-        reload after day files were deleted); the series is marked truncated."""
+    def forget(self, before_ms: int) -> int:
+        """Retention: whole candles (all of their revisions) opened before ``before_ms`` leave the database
+        and memory (mirrors a CSV reload after day files were deleted); the series is marked truncated.
+        Safety rules, enforced in the same transaction as the delete:
+          * the newest stored candle is never removed (``before_ms`` is clamped to it);
+          * a candle with a revision above ``derived_offsets.processed_seq`` is kept: its derived
+            events are still pending, and deleting it would lose them;
+          * checkpoints of the series are removed (their prefix hash covers the deleted rows).
+        Returns the number of revision rows deleted."""
         with self.lock:
             try:
                 with self.db.transaction('retention') as c:
-                    n = c.execute('DELETE FROM candle_revisions WHERE series_key = ? AND open_ms < ?',
-                                  (self.series_key, before_ms)).rowcount
+                    top = c.execute('SELECT MAX(open_ms) FROM candle_revisions WHERE series_key = ?',
+                                    (self.series_key,)).fetchone()[0]
+                    if top is None:
+                        return 0
+                    cut = min(int(before_ms), top)
+                    att = c.execute('SELECT processed_seq FROM derived_offsets WHERE series_key = ?',
+                                    (self.series_key,)).fetchone()
+                    keep = ''
+                    args = [self.series_key, cut]
+                    if att is not None:
+                        keep = (' AND open_ms NOT IN (SELECT open_ms FROM revision_ledger WHERE series_key = ? '
+                                'AND seq > ?)')
+                        args += [self.series_key, att[0]]
+                    n = c.execute('DELETE FROM candle_revisions WHERE series_key = ? AND open_ms < ?' + keep,
+                                  args).rowcount
                     if n:
                         c.execute('UPDATE series SET truncated = 1, updated_ms = ? WHERE series_key = ?',
                                   (now_ms(), self.series_key))
+                        c.execute('DELETE FROM engine_checkpoints WHERE series_key = ?', (self.series_key,))
             except sqlite3.Error as exc:
                 raise _wrap(exc) from exc
-            if self._latest:
-                for k in [k for k in self._latest if k < before_ms]:
-                    del self._latest[k]
+            self._latest = None          # re-read: kept pending candles may survive below the cut
+            return n
 
     def write_meta(self, meta: dict) -> None:
         with self.lock:
@@ -500,14 +548,71 @@ class EventLog:
         return self.db.query('SELECT COALESCE(MAX(cursor), 0) FROM event_log')[0][0]
 
 
+CHECKPOINT_FORMAT = 1
+
+
+def prefix_hash(candles) -> str:
+    """sha256 over the canonical lines (open_ms, revision, OHLCV exact floats) of the candles, ascending."""
+    h = hashlib.sha256()
+    for r in candles:
+        h.update(canonical_line(r['open_ms'], r.get('revision', 1), r['open'], r['high'], r['low'], r['close'],
+                                r.get('volume')).encode())
+    return h.hexdigest()
+
+
+def _prefix_hash_rows(c, series_key: str, through_open_ms: int) -> tuple[str, int]:
+    h, n = hashlib.sha256(), 0
+    for ms, o, hi, lo, cl, v, rev in c.execute(
+            'SELECT open_ms, open, high, low, close, volume, revision FROM candles_current '
+            'WHERE series_key = ? AND open_ms <= ? ORDER BY open_ms', (series_key, int(through_open_ms))):
+        h.update(canonical_line(ms, rev, o, hi, lo, cl, v).encode())
+        n += 1
+    return h.hexdigest(), n
+
+
 class Checkpoints:
+    """Versioned engine checkpoints keyed by (STORAGE series key, engine_version, through_open_ms).
+
+    ``save`` computes the prefix hash itself, inside the transaction, from the stored current revisions, so a
+    checkpoint can never describe rows other than the ones it hashes. ``restore`` re-verifies everything
+    before it hands a state out and falls back (older checkpoint, then cold replay) instead of trusting it."""
+
     def __init__(self, db: Database):
         self.db = db
 
-    def put(self, series_key, engine_version, through_open_ms, prefix_hash, state) -> None:
+    def put(self, series_key, engine_version, through_open_ms, prefix_hash, state, lineage_id: str = '') -> None:
+        """Low-level insert with a caller-supplied hash (kept for compatibility). Marked format 0: ``restore``
+        never trusts it, use ``save``."""
         _run(self.db, 'checkpoint', lambda c: c.execute(
-            'INSERT OR REPLACE INTO engine_checkpoints VALUES (?, ?, ?, ?, ?, ?)',
-            (series_key, engine_version, int(through_open_ms), prefix_hash, _dumps(state), now_ms())))
+            'INSERT OR REPLACE INTO engine_checkpoints(series_key, engine_version, through_open_ms, prefix_hash, '
+            'state, created_ms, lineage_id, state_sha256, format_version) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0)',
+            (series_key, engine_version, int(through_open_ms), prefix_hash, _dumps(state), now_ms(), lineage_id)))
+
+    def save(self, series_key: str, engine_version: str, lineage_id: str, state, through_open_ms: int | None = None,
+             keep: int = 3) -> dict:
+        """Store a validated checkpoint of ``state`` covering every stored candle up to ``through_open_ms``
+        (default: the newest). Keeps the newest ``keep`` per engine version."""
+        blob = _dumps(state)
+        digest = hashlib.sha256(blob.encode('utf-8')).hexdigest()
+
+        def work(c):
+            top = c.execute('SELECT MAX(open_ms) FROM candles_current WHERE series_key = ?', (series_key,)).fetchone()[0]
+            through = top if through_open_ms is None else int(through_open_ms)
+            if top is None or through > top or not c.execute(
+                    'SELECT 1 FROM candle_revisions WHERE series_key = ? AND open_ms = ?', (series_key, through)).fetchone():
+                raise ValueError('checkpoint must end at a stored candle')
+            ph, n = _prefix_hash_rows(c, series_key, through)
+            c.execute('INSERT OR REPLACE INTO engine_checkpoints(series_key, engine_version, through_open_ms, '
+                      'prefix_hash, state, created_ms, lineage_id, state_sha256, format_version) '
+                      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                      (series_key, engine_version, through, ph, blob, now_ms(), lineage_id, digest, CHECKPOINT_FORMAT))
+            c.execute('DELETE FROM engine_checkpoints WHERE series_key = ? AND engine_version = ? AND through_open_ms NOT IN '
+                      '(SELECT through_open_ms FROM engine_checkpoints WHERE series_key = ? AND engine_version = ? '
+                      'ORDER BY through_open_ms DESC LIMIT ?)', (series_key, engine_version, series_key, engine_version,
+                                                                  max(1, int(keep))))
+            return {'series_key': series_key, 'engine_version': engine_version, 'through_open_ms': through,
+                    'prefix_hash': ph, 'candles': n, 'state_bytes': len(blob)}
+        return _run(self.db, 'checkpoint', work)
 
     def get_latest(self, series_key, engine_version) -> dict | None:
         rows = self.db.query('SELECT through_open_ms, prefix_hash, state, created_ms FROM engine_checkpoints '
@@ -518,6 +623,72 @@ class Checkpoints:
         t, h, s, ts = rows[0]
         return {'series_key': series_key, 'engine_version': engine_version, 'through_open_ms': t,
                 'prefix_hash': h, 'state': json.loads(s), 'created_ms': ts}
+
+    def restore(self, series_key: str, engine_version: str, lineage_id: str, max_candidates: int = 3) -> dict:
+        """Newest checkpoint that passes every check, else a cold start.
+
+        ``{'mode': 'resume'|'cold', 'checkpoint': {...}|None, 'rejected': [{through_open_ms, reason}], 'reason'}``.
+        Never raises on bad content. Reasons: engine_version_changed, unvalidated_format, lineage_mismatch,
+        state_corrupt, state_invalid, through_missing, prefix_mismatch."""
+        rejected, rows = [], []
+        try:
+            rows = self.db.query('SELECT through_open_ms, prefix_hash, state, lineage_id, state_sha256, format_version '
+                                 'FROM engine_checkpoints WHERE series_key = ? AND engine_version = ? '
+                                 'ORDER BY through_open_ms DESC LIMIT ?', (series_key, engine_version, int(max_candidates)))
+            other = self.db.query('SELECT COUNT(*) FROM engine_checkpoints WHERE series_key = ? AND engine_version != ?',
+                                  (series_key, engine_version))[0][0]
+        except sqlite3.Error as exc:
+            raise _wrap(exc) from exc
+        for through, ph, blob, lineage, sha, fmt in rows:
+            why = None
+            if fmt != CHECKPOINT_FORMAT or not sha:
+                why = 'unvalidated_format'
+            elif lineage != lineage_id:
+                why = 'lineage_mismatch'
+            elif hashlib.sha256(blob.encode('utf-8')).hexdigest() != sha:
+                why = 'state_corrupt'
+            else:
+                try:
+                    state = json.loads(blob)
+                except ValueError:
+                    state, why = None, 'state_invalid'
+            if why is None:
+                try:
+                    with self.db.lock:
+                        got, n = _prefix_hash_rows(self.db.conn, series_key, through)
+                        at = self.db.conn.execute('SELECT 1 FROM candles_current WHERE series_key = ? AND open_ms = ?',
+                                                  (series_key, through)).fetchone()
+                except sqlite3.Error as exc:
+                    raise _wrap(exc) from exc
+                if not at:
+                    why = 'through_missing'
+                elif got != ph:
+                    why = 'prefix_mismatch'
+            if why is not None:
+                rejected.append({'through_open_ms': through, 'reason': why})
+                continue
+            return {'mode': 'resume', 'reason': 'ok', 'rejected': rejected, 'tail_after_ms': through, 'candles': n,
+                    'checkpoint': {'series_key': series_key, 'engine_version': engine_version, 'lineage_id': lineage,
+                                   'through_open_ms': through, 'prefix_hash': ph, 'state': state}}
+        reason = rejected[0]['reason'] if rejected else ('engine_version_changed' if other else 'no_checkpoint')
+        return {'mode': 'cold', 'reason': reason, 'rejected': rejected, 'tail_after_ms': None, 'checkpoint': None}
+
+    def tail(self, series_key: str, after_open_ms: int | None) -> list[dict]:
+        """Current revisions of the candles after ``after_open_ms`` (None: all), ascending: the bounded replay input."""
+        rows = self.db.query('SELECT open_ms, open, high, low, close, volume, revision FROM candles_current '
+                             'WHERE series_key = ? AND open_ms > ? ORDER BY open_ms',
+                             (series_key, -1 << 62 if after_open_ms is None else int(after_open_ms)))
+        return [{'open_ms': ms, 'open': o, 'high': h, 'low': l, 'close': c, 'volume': v, 'revision': rev}
+                for ms, o, h, l, c, v, rev in rows]
+
+    def prune(self, series_key: str, engine_version: str | None = None) -> int:
+        """Delete checkpoints of a series (all engine versions unless one is named); returns the count."""
+        def work(c):
+            if engine_version is None:
+                return c.execute('DELETE FROM engine_checkpoints WHERE series_key = ?', (series_key,)).rowcount
+            return c.execute('DELETE FROM engine_checkpoints WHERE series_key = ? AND engine_version = ?',
+                             (series_key, engine_version)).rowcount
+        return _run(self.db, 'checkpoint', work)
 
 
 class Outbox:
@@ -579,26 +750,46 @@ class Outbox:
         self._move(item_id, 'dead', 'dead', detail)
 
 
-def commit_derived(db: Database, series_key: str, events, outbox_items, processed_cursor: int) -> list[int]:
+def commit_derived(db: Database, series_key: str, events, outbox_items, processed_cursor: int | None,
+                   handled_seqs=None) -> list[int]:
     """Transaction 2: derived events + outbox items + processed offset, all or nothing.
 
     ``outbox_items``: dicts {destination, event_id, revision, payload[, next_attempt_ms]}.
-    ``processed_cursor`` must not move backwards (a replay commits the same value again).
+    ``processed_cursor`` must not move backwards (a replay commits the same value again); None leaves it.
+    ``handled_seqs`` (revision_ledger sequence numbers whose derived output is in ``events``) advance
+    ``derived_offsets.processed_seq`` over the CONTIGUOUS handled prefix of the pending revisions in the
+    same transaction: an unhandled lower revision keeps everything above it pending, never lost.
     Returns the event cursors (existing cursors for replayed events)."""
     events, items = list(events), list(outbox_items)
+    handled = None if handled_seqs is None else {int(x) for x in handled_seqs}
 
     def work(c):
         row = c.execute('SELECT processed_cursor FROM ingestion_offsets WHERE series_key = ?', (series_key,)).fetchone()
-        if row and row[0] is not None and int(processed_cursor) < row[0]:
+        if processed_cursor is not None and row and row[0] is not None and int(processed_cursor) < row[0]:
             raise ValueError(f'processed_cursor would move backwards ({row[0]} -> {processed_cursor})')
+        if handled is not None and not c.execute('SELECT 1 FROM derived_offsets WHERE series_key = ?',
+                                                 (series_key,)).fetchone():
+            raise LookupError(f'series {series_key!r} is not attached to derived replay')
         cursors = _insert_events(c, events)
         for it in items:
             _insert_outbox(c, it['destination'], it['event_id'], it.get('revision', 0), it['payload'],
                            it.get('next_attempt_ms'))
         ts = now_ms()
         c.execute('INSERT INTO ingestion_offsets(series_key, processed_cursor, updated_ms) VALUES (?, ?, ?) '
-                  'ON CONFLICT(series_key) DO UPDATE SET processed_cursor = excluded.processed_cursor, '
-                  'updated_ms = excluded.updated_ms', (series_key, int(processed_cursor), ts))
+                  'ON CONFLICT(series_key) DO UPDATE SET processed_cursor = COALESCE(excluded.processed_cursor, '
+                  'processed_cursor), updated_ms = excluded.updated_ms',
+                  (series_key, None if processed_cursor is None else int(processed_cursor), ts))
+        if handled:
+            cur = c.execute('SELECT processed_seq FROM derived_offsets WHERE series_key = ?', (series_key,)).fetchone()[0]
+            top = cur
+            for (seq,) in c.execute('SELECT seq FROM revision_ledger WHERE series_key = ? AND seq > ? ORDER BY seq LIMIT ?',
+                                    (series_key, cur, len(handled) + 1)):
+                if seq not in handled:
+                    break
+                top = seq
+            if top != cur:
+                c.execute('UPDATE derived_offsets SET processed_seq = ?, updated_ms = ? WHERE series_key = ?',
+                          (top, ts, series_key))
         return cursors
     return _run(db, 'derived', work)
 

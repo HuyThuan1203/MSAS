@@ -52,7 +52,7 @@ class MigrationTests(Base):
         self.assertEqual(info['journal_mode'], 'wal')
         self.assertEqual(info['synchronous'], 2)  # FULL
         self.assertEqual(info['foreign_keys'], 1)
-        self.assertEqual(info['migrations'], [1])
+        self.assertEqual(info['migrations'], [1, 2])
         self.assertEqual(info['sqlite_version'], sqlite3.sqlite_version)
         self.assertEqual(self.open().applied, [])  # idempotent reopen
         tables = {r[0] for r in self.db.query("SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
@@ -76,14 +76,15 @@ class MigrationTests(Base):
     def test_failing_migration_is_atomic_and_unrecorded(self):
         mig = self.tmp / 'mig'
         mig.mkdir()
-        shutil.copy(S.MIGRATIONS_DIR / '0001_init.sql', mig)
-        (mig / '0002_bad.sql').write_text('CREATE TABLE extra (x INTEGER);\nINSERT INTO nope VALUES (1);\n')
+        for f in sorted(S.MIGRATIONS_DIR.glob('0*.sql')):
+            shutil.copy(f, mig)
+        (mig / '0003_bad.sql').write_text('CREATE TABLE extra (x INTEGER);\nINSERT INTO nope VALUES (1);\n')
         with self.assertRaises(S.StorageError):
             S.open_db(self.path, migrations_dir=mig)
-        self.assertEqual(self.db.info()['migrations'], [1])
+        self.assertEqual(self.db.info()['migrations'], [1, 2])
         self.assertFalse(self.db.query("SELECT name FROM sqlite_master WHERE name = 'extra'"))
-        (mig / '0002_bad.sql').write_text('CREATE TABLE extra (x INTEGER);\n')
-        self.assertEqual(self.open(migrations_dir=mig).applied, [2])
+        (mig / '0003_bad.sql').write_text('CREATE TABLE extra (x INTEGER);\n')
+        self.assertEqual(self.open(migrations_dir=mig).applied, [3])
 
 
 class DifferentialTests(Base):

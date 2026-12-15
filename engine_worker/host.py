@@ -29,9 +29,10 @@ def find_node() -> str | None:
 
 
 class EngineHost:
-    def __init__(self, node: str | None = None, on_records=None, history=None, timeout: float = 30.0):
+    def __init__(self, node: str | None = None, on_records=None, history=None, timeout: float = 30.0, on_ack=None):
         self.node = node or find_node()
         self.on_records = on_records or (lambda key, records, reply: None)
+        self.on_ack = on_ack              # (key, msg, reply) after EVERY answered request: durable offsets (G4)
         self.history = history            # key -> (meta, candles) under the series lock
         self.timeout = timeout
         self.queue: collections.deque = collections.deque()
@@ -73,18 +74,20 @@ class EngineHost:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
 
+    # `seq` (optional) is the revision_ledger sequence the request covers; it is never sent to the worker
+    # (keys starting with '_' stay on the host) and comes back to ``on_ack`` with the reply.
     def submit_open(self, key: str, meta: dict, candles: list[dict]) -> None:
         self._put({'op': 'open', 'key': key, **meta, 'candles': [_slim(c) for c in candles]})
 
-    def submit_rebase(self, key: str, meta: dict, candles: list[dict]) -> None:
+    def submit_rebase(self, key: str, meta: dict, candles: list[dict], seq: int | None = None) -> None:
         """The history changed as a whole (gap fill, catch-up after downtime): emit every signal difference."""
-        self._put({'op': 'rebase', 'key': key, **meta, 'candles': [_slim(c) for c in candles]})
+        self._put({'op': 'rebase', 'key': key, **meta, 'candles': [_slim(c) for c in candles], '_seq': seq})
 
-    def submit_append(self, key: str, candle: dict) -> None:
-        self._put({'op': 'append', 'key': key, 'candle': _slim(candle)})
+    def submit_append(self, key: str, candle: dict, seq: int | None = None) -> None:
+        self._put({'op': 'append', 'key': key, 'candle': _slim(candle), '_seq': seq})
 
-    def submit_correct(self, key: str, index: int, candle: dict) -> None:
-        self._put({'op': 'correct', 'key': key, 'index': index, 'candle': _slim(candle)})
+    def submit_correct(self, key: str, index: int, candle: dict, seq: int | None = None) -> None:
+        self._put({'op': 'correct', 'key': key, 'index': index, 'candle': _slim(candle), '_seq': seq})
 
     def submit_close(self, key: str) -> None:
         self._put({'op': 'close', 'key': key})
@@ -126,7 +129,7 @@ class EngineHost:
         self.engine_version = ready.get('engine_version')
 
     def _call(self, msg: dict) -> dict:
-        wire = {k: v for k, v in msg.items() if k != '_enq'}
+        wire = {k: v for k, v in msg.items() if not k.startswith('_')}
         self.proc.stdin.write(json.dumps(wire, separators=(',', ':')) + '\n')
         self.proc.stdin.flush()
         line = self.proc.stdout.readline()
@@ -171,7 +174,7 @@ class EngineHost:
                 plan.append((msg, not dup))
             t0 = time.perf_counter()
             try:
-                wire = ''.join(json.dumps({k: v for k, v in m.items() if k != '_enq'}, separators=(',', ':')) + '\n'
+                wire = ''.join(json.dumps({k: v for k, v in m.items() if not k.startswith('_')}, separators=(',', ':')) + '\n'
                                for m, send in plan if send)
                 writer = None
                 if wire:
@@ -199,6 +202,11 @@ class EngineHost:
                         self.queue.popleft()
                     if reply is not None:
                         self._handle(msg, reply, t0, reopen)
+                    elif self.on_ack is not None and msg.get('_seq') is not None:
+                        try:                       # duplicate of a candle the worker already holds: nothing to learn
+                            self.on_ack(msg.get('key'), msg, {'op': 'duplicate'})
+                        except Exception as exc:
+                            self.last_error = f'on_ack: {type(exc).__name__}'
                 if writer is not None:
                     writer.join()
             except (OSError, ValueError, BrokenPipeError) as exc:
@@ -229,7 +237,7 @@ class EngineHost:
                 reopen.append(key)
             return
         if op in ('open', 'rebase'):
-            self.meta[key] = {k: v for k, v in msg.items() if k not in ('op', 'key', 'candles', '_enq')}
+            self.meta[key] = {k: v for k, v in msg.items() if k not in ('op', 'key', 'candles') and not k.startswith('_')}
             self.acked[key] = reply.get('count', 0)
             self.known[key] = list(msg['candles'])
             self.last_open[key] = msg['candles'][-1]['open_ms'] if msg['candles'] else -1
@@ -250,6 +258,11 @@ class EngineHost:
                 self.on_records(key, reply['records'], reply)
             except Exception as exc:
                 self.last_error = f'on_records: {type(exc).__name__}'
+        if self.on_ack is not None and msg.get('_seq') is not None:
+            try:
+                self.on_ack(key, msg, reply)
+            except Exception as exc:                 # the revision stays pending and is replayed after a restart
+                self.last_error = f'on_ack: {type(exc).__name__}'
 
 
 def _slim(c: dict) -> dict:
