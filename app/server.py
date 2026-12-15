@@ -59,6 +59,8 @@ PORT = int(CONFIG['server']['port'])
 HOST = CONFIG['server']['host']
 LIVE = None  # market_gateway.manager.LiveManager when real-time is enabled
 NOTIFIER = None  # notifications.Notifier when notifications.enabled
+DESKTOP_ENGINE = None  # engine_worker.native_session.NativeEngine in desktop builds only (else /api/desktop/* is 404)
+DESKTOP_MAX_BODY = 32 * 1024 * 1024
 try:
     APP_VERSION = (BASE / 'VERSION').read_text(encoding='utf-8').strip()  # packaged desktops set this from the bundled copy
 except OSError:
@@ -303,9 +305,29 @@ class Handler(BaseHTTPRequestHandler):
             print('SERVER GET ERROR:',repr(exc),file=sys.stderr,flush=True)
             return self.reply_json(500,{'error':'Lỗi máy chủ khi đọc dữ liệu.'})
 
+    def desktop_analyze(self):
+        """Desktop only: asynchronous persistent native engine session (engine_worker/native_session.py)."""
+        from engine_worker.native_session import handle_request
+        try:
+            size=int(self.headers.get('Content-Length','0'))
+        except ValueError:
+            size=-1
+        if not 0<size<=DESKTOP_MAX_BODY or self.headers.get_content_type()!='application/json':
+            return self.reply_json(413,{'ok':False,'code':'BAD_REQUEST','error':'Invalid analysis request'})
+        try:
+            body=json.loads(self.rfile.read(size))
+        except ValueError:
+            return self.reply_json(422,{'ok':False,'code':'BAD_JSON'})
+        status,payload=handle_request(DESKTOP_ENGINE,body)
+        return self.reply(status,payload,'application/json; charset=utf-8')
+
     def do_POST(self):
         parsed=urlparse(self.path)
         if not self.authorized(parsed): return
+        if parsed.path=='/api/desktop/analyze':
+            if DESKTOP_ENGINE is None:
+                return self.reply_json(404,{'error':'API không tồn tại.'})
+            return self.desktop_analyze()
         if parsed.path=='/api/live/subscriptions':
             if not LIVE:
                 return self.reply_json(503,{'error':'Real-time data is disabled.','code':'REALTIME_DISABLED'})
@@ -412,32 +434,53 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
     server=Server((HOST,PORT),Handler)
     url=f'http://{HOST}:{PORT}'
     print(f'Market Structure available at {url}',flush=True)
-    if CONFIG['realtime']['enabled']:
-        from market_gateway.manager import LiveManager
-        LIVE=LiveManager(CONFIG)
+    start_services(CONFIG)
+    if on_ready: on_ready(url)
+    try: server.serve_forever(poll_interval=0.25)
+    except KeyboardInterrupt: pass
+    finally:
+        stop_services()
+        server.server_close()
+
+
+def start_services(cfg: dict, notifications: bool = True) -> None:
+    """Gateway, storage, trusted plugins (when enabled) and, if allowed, notifications. Shared by the web
+    server and the desktop lifecycle (app/desktop_service.py, which passes notifications=False)."""
+    global LIVE, NOTIFIER
+    if LIVE is not None:
+        raise RuntimeError('services already started')
+    if not cfg['realtime']['enabled']:
+        print('Real-time data OFF (replay/import only). Enable: python run.py --realtime true',flush=True)
+        return
+    from market_gateway.manager import LiveManager
+    LIVE=LiveManager(cfg)
+    try:
         LIVE.start()
-        if (CONFIG.get('notifications') or {}).get('enabled'):
+        if notifications and (cfg.get('notifications') or {}).get('enabled'):
             from notifications import attach
             from market_gateway.db import open_db
-            db=LIVE.db or open_db(LIVE.root/str(CONFIG['storage'].get('db_file','msas.sqlite3')))
-            NOTIFIER=attach(LIVE,CONFIG,db)
+            db=LIVE.db or open_db(LIVE.root/str(cfg['storage'].get('db_file','msas.sqlite3')))
+            NOTIFIER=attach(LIVE,cfg,db)
             print('Notifications ON (transport: %s)'%('telegram' if NOTIFIER and NOTIFIER.bot else 'none - outbox only'),flush=True)
-        plug=CONFIG.get('plugins') or {}
+        plug=cfg.get('plugins') or {}
         if plug.get('enabled'):
             from plugins.runtime import PluginHost  # a bad id@version raises here: fail closed
             LIVE.plugin_host=PluginHost(enabled=plug['enabled'],config=plug.get('config'),data_dir=LIVE.root/'plugins')
             LIVE.signal_listeners.append(LIVE.plugin_host.on_signal)
             print('Plugins ON: %s'%(', '.join(LIVE.plugin_host.slots) or 'none accepted'),flush=True)
-        print(f'Real-time data ON  -> {LIVE.root} (retention {CONFIG["storage"]["retention_days"]} days)',flush=True)
-    else:
-        print('Real-time data OFF (replay/import only). Enable: python run.py --realtime true',flush=True)
-    if on_ready: on_ready(url)
-    try: server.serve_forever(poll_interval=0.25)
-    except KeyboardInterrupt: pass
-    finally:
-        if NOTIFIER: NOTIFIER.stop()
-        if LIVE: LIVE.stop()
-        server.server_close()
+    except BaseException:
+        stop_services()
+        raise
+    print(f'Real-time data ON  -> {LIVE.root} (retention {cfg["storage"]["retention_days"]} days)',flush=True)
+
+
+def stop_services() -> None:
+    """Idempotent: notifier, then gateway (its threads, hubs, engine worker and storage)."""
+    global LIVE, NOTIFIER
+    notifier,NOTIFIER=NOTIFIER,None
+    live,LIVE=LIVE,None
+    if notifier: notifier.stop()
+    if live: live.stop()
 
 
 if __name__=='__main__':

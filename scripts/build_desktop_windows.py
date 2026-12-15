@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Windows x64 desktop build (version from the VERSION file). Build-only file, not distributed."""
 from __future__ import annotations
-import hashlib, json, os, random, shutil, subprocess, sys, urllib.request
+import hashlib, json, os, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,148 +23,153 @@ function calculate(q) {
  return result;
 }
 """
-NATIVE_TAIL = """import * as std from 'qjs:std';
+# QuickJS std I/O tail of the persistent session (engine_worker/desktop_session.js has the protocol).
+SESSION_TAIL = """import * as std from 'qjs:std';
 for(let line;(line=std.in.getline())!==null;){
- try{std.out.puts(JSON.stringify({ok:true,result:calculate(JSON.parse(line))})+'\\n');}
- catch(e){std.out.puts(JSON.stringify({ok:false,error:String(e)})+'\\n');}
- std.out.flush();
+ if(!line.trim())continue;
+ const r=globalThis.MSASNativeSession.processLine(line);
+ std.out.puts(r[0]+'\\n'+r[1]+'\\n');std.out.flush();
 }
 """
-NODE_TAIL = """for(const line of require('fs').readFileSync(0,'utf8').split(/\\r?\\n/).filter(Boolean)){
- try{
- const q=JSON.parse(line),r=E.analyzePrefix(q.candles,q.end),a=A.analyzeAdvancedPrefix(q.candles,q.end,r);
- r.advanced=a;r.events=[...r.events,...a.events].sort((x,y)=>x.at-y.at);
- console.log(JSON.stringify({ok:true,result:r}));
- }catch(e){console.log(JSON.stringify({ok:false,error:String(e)}));}
-}
-"""
-BRIDGE = """function getAnalysis(i){
+# Page side of the desktop engine (replaces studio.js getAnalysis in the STAGED copy only).
+# Asynchronous: no blocking request; one request in flight per page; presentation requests coalesce
+# (only the newest wanted index is sent); closed-candle mutations are derived from `candles` itself
+# (open / append / rebase from the first changed candle) so none can be lost. A reply is used only if
+# its session and request id match and the closed prefix it was computed from is still identical.
+BRIDGE = """/*MSAS native bridge (G5): persistent native engine session, asynchronous*/
+const NB=(()=>{
+ const PAGE=((window.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2))+'-'+Date.now().toString(36);
+ let seq=0,rid=0,S=null,inflight=null,want=null,backoff=0,timer=null,shownError=false,resyncs=0;
+ const st={sent:0,ok:0,late:0,resync:0,superseded:0,errors:0,bytes:0,rt:[],parse:[],paint:[],native:[],painted:[]};
+ const rec=(a,v)=>{a.push(v);if(a.length>512)a.shift();};
+ /*nbRebuild*/function nbRebuild(e,base,rows){
+  const r=e.result;
+  for(const k of Object.keys(e.delta||{})){
+   const p=k.split('.'),name=p[p.length-1],dst=p.length===1?r:r.advanced,src=p.length===1?base:base.advanced;
+   dst[name]=src[name].slice(0,e.delta[k]).concat(dst[name]);
+  }
+  r.candles=rows.slice(0,e.index+1);r.path=r.confirmed;
+  return r;
+ }/*end nbRebuild*/
+ const EMPTY=()=>({pending:true,candles:[],zones:[],insideByIndex:[],swings:[],path:[],confirmed:[],accepted:[],events:[],trend:'unknown',reason:'',
+  summary:{raw:0,insideRejected:0,ambiguous:0,superseded:0,ignored:0,isbRejected:0,confirmed:0,pending:0,insideCandles:0},lastH:null,lastL:null,end:-1,
+  advanced:{end:-1,external:{trend:'unknown',phase:'uninitialized',majorHigh:null,majorLow:null,breakAt:null,breakLevel:null},
+   internal:{trend:'unknown',phase:'uninitialized',internalHigh:null,internalLow:null,protectedHigh:null,protectedLow:null,pendingDirection:null,pendingBreakAt:null,confirmed:false},
+   mss:{tolerance:0,last:null,lastWeak:null},cisd:{reference:null,last:null},events:[],roleChanges:[],fvgs:[],acceptedCount:0,policy:{}}});
+ const lineage=()=>{const m=(datasetDetails&&datasetDetails.meta)||{};return String(m.lineage_id||m.series_key||datasetId||'');};
+ const lensOf=r=>({'events':r.events.length,'advanced.events':r.advanced.events.length,'advanced.roleChanges':r.advanced.roleChanges.length,'advanced.fvgs':r.advanced.fvgs.length});
+ function plan(){
+  if(!S||S.arr!==candles||S.lineage!==lineage())S={session:PAGE+':'+(++seq),arr:candles,lineage:lineage(),revision:0,acked:null};
+  if(!S.acked)return {op:'open',candles:candles.slice()};
+  const a=S.acked,n=Math.min(a.length,candles.length);let d=0;while(d<n&&a[d]===candles[d])d++;
+  if(d===a.length&&d===candles.length)return null;
+  if(d===a.length)return {op:'append',base:d,candles:candles.slice(d)};
+  return {op:'rebase',from:d,candles:candles.slice(d)};
+ }
+ function put(i,r){cache.set(i,r);if(cache.size>(liveMode?4:140))cache.delete(cache.keys().next().value);}
+ function fail(msg){
+  st.errors++;if(S)S.acked=null;
+  setError('MSAS native engine unavailable ('+msg+')');shownError=true;stop();
+  backoff=Math.min(4000,backoff?backoff*2:250);
+  timer=setTimeout(()=>{timer=null;pump();},backoff);
+ }
+ function pump(){
+  if(inflight||timer||want===null||!candles.length)return;
+  const i=Math.min(want,candles.length-1);
+  if(cache.has(i)){want=null;return;}
+  const sync=plan();let b=-1;
+  for(const k of cache.keys())if(k<i&&k>b)b=k;
+  const baseResult=b>=0?cache.get(b):null,rev=sync?S.revision+1:S.revision;
+  const sent={id:++rid,session:S.session,snap:candles.slice(),sync,rev,i,base:b,baseResult,t0:performance.now()};
+  inflight=sent;st.sent++;
+  const body={request_id:sent.id,session:S.session,lineage:S.lineage,revision:rev,sync,
+   analyze:{index:i,count:playing&&!liveMode?Math.min(8,candles.length-i):1,view:'ui',base:baseResult?{index:b,lens:lensOf(baseResult)}:null}};
+  fetch('/api/desktop/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+   .then(r=>r.text().then(t=>done(sent,r.status,t)),err=>done(sent,0,String(err&&err.message||err)));
+ }
+ function done(sent,status,text){
+  inflight=null;const t1=performance.now();
+  if(sent.id!==rid||!S||sent.session!==S.session){st.late++;return pump();}
+  let reply=null;try{reply=JSON.parse(text);}catch(_){}
+  const t2=performance.now();st.bytes+=text.length;
+  if(!reply||reply.session!==sent.session||reply.request_id!==sent.id)return fail(status||'network');
+  if(!reply.ok){
+   if(reply.code==='SUPERSEDED'){st.superseded++;return pump();}
+   if(['NOT_OPEN','STALE','NOT_NEXT','BAD_INDEX'].includes(reply.code)&&++resyncs<=3){S.acked=null;st.resync++;return pump();}
+   return fail(reply.code||status);
+  }
+  backoff=0;resyncs=0;if(shownError){setError('');shownError=false;}
+  if(sent.sync){S.revision=sent.rev;S.acked=sent.snap;}
+  const lim=Math.min(sent.i+reply.entries.length,candles.length);let d=0;
+  while(d<lim&&candles[d]===sent.snap[d])d++;
+  let prev=sent.baseResult,prevI=sent.base,show=false;
+  for(const e of reply.entries){
+   if(e.base!==prevI||e.index>=d)break;
+   const r=nbRebuild(e,prev,sent.snap);prev=r;prevI=e.index;
+   put(e.index,r);if(e.index===current)show=true;
+  }
+  st.ok++;rec(st.rt,t1-sent.t0);rec(st.parse,t2-t1);if(reply.native_ms!=null)rec(st.native,reply.native_ms);
+  if(show){analysis=cache.get(current);transition=null;updateTop();updateFeed(false);schedule();
+   const at=current;requestAnimationFrame(()=>{const t=performance.now();rec(st.paint,t-sent.t0);st.painted.push([at,performance.timeOrigin+t]);if(st.painted.length>64)st.painted.shift();});}
+  if(want!==null&&cache.has(Math.min(want,candles.length-1)))want=null;
+  pump();
+ }
+ const pct=(a,q)=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y);return +s[Math.min(s.length-1,Math.floor(q*(s.length-1)))].toFixed(3);};
+ return {request(i){want=i;pump();let b=-1;for(const k of cache.keys())if(k<=i&&k>b)b=k;return b>=0?cache.get(b):EMPTY();},
+  stats(){const o={...st,painted:st.painted.slice(),inflight:!!inflight,session:S&&S.session,revision:S&&S.revision};
+   for(const k of ['rt','parse','paint','native']){o[k+'_p50']=pct(st[k],.5);o[k+'_p95']=pct(st[k],.95);o[k+'_n']=st[k].length;delete o[k];}return o;}};
+})();
+window.MSASNativeBridge={stats:()=>NB.stats()};
+function getAnalysis(i){
  if(cache.has(i))return cache.get(i);
- const xhr=new XMLHttpRequest();
- xhr.open('POST','/api/desktop/analyze',false);
- xhr.setRequestHeader('Content-Type','application/json');
- xhr.send(JSON.stringify({candles:candles.slice(0,i+1),end:i}));
- if(xhr.status!==200){const e=Error('MSAS native engine unavailable ('+xhr.status+')');setError(e.message);stop();throw e;}
- const result=JSON.parse(xhr.responseText);
- cache.set(i,result);if(cache.size>(liveMode?4:140))cache.delete(cache.keys().next().value);
- return result;
+ return NB.request(i);
 }
 """
 ENTRY = r'''from __future__ import annotations
-import argparse, json, math, os, subprocess, sys, threading, urllib.request
-from http.server import ThreadingHTTPServer
+import argparse, os, sys
 from pathlib import Path
-from urllib.parse import urlparse
 
 HOME = Path(os.environ["LOCALAPPDATA"]) / "MSAS"
 BUNDLE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-ENGINE = BUNDLE / "msas_engine.exe"
-
-def native(q):
-    candles,end=q.get("candles"),q.get("end")
-    if not isinstance(candles,list) or type(end) is not int or end!=len(candles)-1 or not 1<=len(candles)<=25000:
-        raise ValueError("Closed prefix required")
-    for c in candles:
-        if not isinstance(c,dict) or any(type(c.get(k)) not in (int,float) or not math.isfinite(c[k]) for k in ("open","high","low","close")):
-            raise ValueError("Invalid OHLC")
-    p=subprocess.run([str(ENGINE)],input=(json.dumps(q,ensure_ascii=False,allow_nan=False)+"\n").encode("utf-8"),
-         stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30,check=True,
-         creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-    result=json.loads(p.stdout.decode("utf-8"))
-    if not result.get("ok"): raise RuntimeError("Native analysis failed")
-    return result["result"]
+ENGINE = [str(BUNDLE / "msas_engine.exe")]
 
 def main():
-    args=argparse.ArgumentParser()
-    args.add_argument("--self-test",help="Developer smoke test JSON output; no network")
-    args.add_argument("--replay",action="store_true",help="Disable live network explicitly")
-    a=args.parse_args()
-    home=HOME if not a.self_test else Path(a.self_test).resolve().parent/"smoke-data"
+    ap=argparse.ArgumentParser()
+    m=ap.add_mutually_exclusive_group()
+    m.add_argument("--self-test",type=Path,help="Lifecycle self-test JSON report (replay, no network)")
+    m.add_argument("--live-test",type=Path,help="Lifecycle self-test with the offline simulated feed")
+    m.add_argument("--replay",action="store_true",help="Disable live network explicitly")
+    a=ap.parse_args()
+    report=a.self_test or a.live_test
+    home=HOME if not report else report.resolve().parent/("smoke-"+report.stem)
     home.mkdir(parents=True,exist_ok=True)
-    os.environ["DATA_DIR"]=str(home/"market_data"/"uploads")
     if sys.stdout is None or sys.stderr is None:
         log=(home/"desktop.log").open("a",encoding="utf-8",buffering=1)
         sys.stdout=log;sys.stderr=log
-    import server
-    from market_gateway import config as C
-    from market_gateway.manager import LiveManager
-    server.STATIC=BUNDLE/"static"
-    server.SAMPLES=BUNDLE/"samples"
-    # BUILTIN paths are constructed at import, so rebase only those paths.
-    server.BUILTIN={k:(name,server.SAMPLES / path.relative_to(path.parents[1] if path.parent.name=="raw" else path.parent)) for k,(name,path) in server.BUILTIN.items()}
-    server.LEGACY_DATA=home/"legacy_data"
-    cfg=C.load(home/"msas.config.json",{
-      "server":{"host":"127.0.0.1","port":0 if a.self_test else 18765,"open_browser":False},
-      "realtime":{"enabled":not (a.replay or a.self_test),"simulator":False,
-        "autostart":[{"provider":"binance","symbol":"BTCUSDT","timeframes":["M15"]}]},
-      "storage":{"data_dir":str(home/"market_data")}
-    },env={})
-    server.APP_VERSION=(BUNDLE/"VERSION").read_text("utf-8").strip()
-    server.configure(cfg)
-    class Handler(server.Handler):
-        def allowed(self):
-            host="127.0.0.1:"+str(self.server.server_address[1])
-            origin=self.headers.get("Origin")
-            if self.headers.get("Host")!=host or (origin and origin!="http://"+host) or self.headers.get("Sec-Fetch-Site") in ("cross-site","same-site"):
-                self.reply_json(403,{"error":"Local same-origin requests only"})
-                return False
-            return True
-        def do_GET(self):
-            if self.allowed(): super().do_GET()
-        def do_DELETE(self):
-            if self.allowed(): super().do_DELETE()
-        def do_POST(self):
-            if not self.allowed(): return
-            if urlparse(self.path).path!="/api/desktop/analyze": return super().do_POST()
-            try:
-                size=int(self.headers.get("Content-Length","0"))
-                if not 0<size<=32*1024*1024 or self.headers.get_content_type()!="application/json":
-                    return self.reply_json(413,{"error":"Invalid analysis request"})
-                result=native(json.loads(self.rfile.read(size)))
-                self.reply_json(200,result)
-            except (ValueError,TypeError,KeyError):
-                self.reply_json(422,{"error":"Invalid closed candle prefix"})
-            except Exception as exc:
-                print("Native engine error",type(exc).__name__,file=sys.stderr)
-                self.reply_json(500,{"error":"Native engine unavailable"})
-    http=ThreadingHTTPServer(("127.0.0.1",cfg["server"]["port"]),Handler)
-    http.daemon_threads=True
-    url="http://127.0.0.1:"+str(http.server_address[1])
+    import desktop_service as D
+    if report:
+        D.run_self_test(BUNDLE,home,ENGINE,report,mode="simulated" if a.live_test else "replay")
+        return
+    svc=D.DesktopService(BUNDLE,home,ENGINE,mode="replay" if a.replay else "gui")
     try:
-        if cfg["realtime"]["enabled"]:
-            server.LIVE=LiveManager(cfg);server.LIVE.start()
-        threading.Thread(target=http.serve_forever,daemon=True).start()
-        if a.self_test:
-            with urllib.request.urlopen(url+"/api/health",timeout=10) as r: health=json.load(r)
-            with urllib.request.urlopen(url+"/api/datasets/btcusd-sample",timeout=10) as r: sample=json.load(r)
-            candles=sample["candles"][:12]
-            req=urllib.request.Request(url+"/api/desktop/analyze",data=json.dumps({"candles":candles,"end":len(candles)-1}).encode(),headers={"Content-Type":"application/json"})
-            with urllib.request.urlopen(req,timeout=30) as r: result=json.load(r)
-            with urllib.request.urlopen(url,timeout=10) as r: html=r.read().decode()
-            assert health["ok"] and result["end"]==len(candles)-1 and "advanced" in result
-            assert health["version"]==(BUNDLE/"VERSION").read_text("utf-8").strip()
-            assert 'src="/engine.js"' not in html and 'src="/advanced_engine.js"' not in html
-            for path in ("/engine.js","/advanced_engine.js"):
-                try:
-                    urllib.request.urlopen(url+path,timeout=10)
-                    raise AssertionError("Core source served")
-                except urllib.error.HTTPError as e: assert e.code==404
-            Path(a.self_test).write_text(json.dumps({"status":"PASS","health":health,"native_prefix":len(candles),"core_source_http":404}),encoding="utf-8")
-        else:
-            import webview
-            webview.create_window("MSAS "+server.APP_VERSION,url,width=1440,height=900,min_size=(900,560))
-            webview.start(gui="edgechromium",debug=False,private_mode=False,storage_path=str(home/"webview"))
+        url=svc.start()
+    except D.AlreadyRunning:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None,"MSAS is already running.","MSAS",0x40)
+        return
+    try:
+        import webview
+        webview.create_window("MSAS "+svc.version,url,width=1440,height=900,min_size=(900,560))
+        webview.start(gui="edgechromium",debug=False,private_mode=False,storage_path=str(home/"webview"))
     finally:
-        http.shutdown()
-        if server.LIVE: server.LIVE.stop()
-        http.server_close()
+        svc.stop()
 
 if __name__=="__main__":
     try: main()
     except Exception as exc:
         import traceback
         traceback.print_exc()
-        if sys.platform=="win32":
+        if sys.platform=="win32" and "--self-test" not in sys.argv and "--live-test" not in sys.argv:
             import ctypes
             ctypes.windll.user32.MessageBoxW(None,str(exc),"MSAS startup error",0x10)
         raise
@@ -232,65 +237,50 @@ def stage_payload(destination):
                  "raw/BTCUSD_M15_12h_2025-06-18_UTC.csv","raw/XAUUSD_M15_12h_2025-06-18_UTC.csv"):
         dest=samples/name;dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/"samples"/name,dest)
+    shutil.copy2(ROOT/"VERSION",destination/"VERSION")
 
 def stage():
     stage_payload(STAGE)
     (STAGE/"desktop_entry.py").write_text(ENTRY,encoding="utf-8")
     (ROOT/"desktop-build.iss").write_text(INNO.replace("@VERSION@",VERSION).replace("@NUMERIC@",".".join((VERSION.split("-")[0].split(".")+["0"]*4)[:4])),encoding="utf-8")
 
-def compile_engine():
-    qjs=WORK/"qjs.exe"
-    urllib.request.urlretrieve(QJS_URL,qjs)
-    assert hashlib.sha256(qjs.read_bytes()).hexdigest()==QJS_SHA,"QuickJS checksum mismatch"
-    original="\n".join((ROOT/"static"/f).read_text("utf-8") for f in ("engine.js","advanced_engine.js"))
-    source=WORK/"compile-only.mjs"
-    source.write_text(original+"\n"+BASE_JS+NATIVE_TAIL,encoding="utf-8")
-    engine=STAGE/"msas_engine.exe"
+CORE = ("static/engine.js","static/advanced_engine.js","engine_worker/desktop_session.js")
+
+def native_source():
+    """One ES module: the two frozen engines, the session protocol and the QuickJS std I/O tail."""
+    return "\n".join((ROOT/f).read_text("utf-8") for f in CORE)+"\n"+SESSION_TAIL
+
+def fetch_qjs(dest):
+    if not dest.is_file():
+        urllib.request.urlretrieve(QJS_URL,dest)
+    assert hashlib.sha256(dest.read_bytes()).hexdigest()==QJS_SHA,"QuickJS checksum mismatch"
+    return dest
+
+def compile_engine(qjs=None,work=WORK,stage_dir=STAGE,license=True):
+    qjs=fetch_qjs(Path(qjs) if qjs else work/"qjs.exe")
+    source=work/"compile-only.mjs"
+    source.write_text(native_source(),encoding="utf-8")
+    engine=stage_dir/"msas_engine.exe"
     run([qjs,"-c",source,"-o",engine])
     raw=engine.read_bytes()
     assert raw[:2]==b"MZ" and b"quickjs2" in raw[-12:]
-    for f in ("engine.js","advanced_engine.js"):
+    for f in CORE:
         # Reject exact raw source embedded in the distribution. Bytecode is still reversible.
-        s=(ROOT/"static"/f).read_text("utf-8")
-        assert s.encode("utf-8") not in raw
-    urllib.request.urlretrieve("https://raw.githubusercontent.com/quickjs-ng/quickjs/v0.18.0/LICENSE",STAGE/"QUICKJS-LICENSE.txt")
+        assert (ROOT/f).read_text("utf-8").encode("utf-8") not in raw,f
+    if license:
+        urllib.request.urlretrieve("https://raw.githubusercontent.com/quickjs-ng/quickjs/v0.18.0/LICENSE",stage_dir/"QUICKJS-LICENSE.txt")
     return engine
 
 def parity(engine, work=WORK, stage_dir=STAGE, release=RELEASE):
-    sys.path.insert(0,str(ROOT/"app"))
-    from importer import normalize
-    node=work/"oracle.cjs"
-    imports="\n".join("require("+json.dumps(str(ROOT/"static"/f))+");" for f in ("engine.js","advanced_engine.js"))
-    node.write_text(imports+"\n"+BASE_JS+NODE_TAIL,encoding="utf-8")
-    groups=[]
-    for file in sorted((stage_dir/"samples").rglob("*.csv")):
-        groups.append((file.name,normalize(file.read_bytes(),file.name)["candles"]))
-    rng=random.Random(20261125)
-    for i in range(16):
-        rows=[];price=100.0
-        for j in range(64):
-            o=price;c=round(o+rng.uniform(-4,4),2)
-            rows.append({"index":j,"time":"2026-11-25T%02d:%02d:00Z"%(j//4,(j%4)*15),
-                         "open":o,"close":c,"high":round(max(o,c)+rng.random()*2,2),
-                         "low":round(min(o,c)-rng.random()*2,2),"volume":None})
-            price=c
-        groups.append(("synthetic-"+str(i),rows))
-    count=0
-    for label,rows in groups:
-        # Original oracle receives the entire dataset (as in the existing UI).
-        # Native receives only the closed prefix: compare at every index.
-        request=lambda prefix: ("\n".join(json.dumps({"candles":rows[:i+1] if prefix else rows,"end":i},ensure_ascii=False) for i in range(len(rows)))+"\n").encode("utf-8")
-        expected=run(["node",node],input=request(False),stdout=subprocess.PIPE,timeout=120).stdout.decode("utf-8").splitlines()
-        actual=run([engine],input=request(True),stdout=subprocess.PIPE,timeout=120).stdout.decode("utf-8").splitlines()
-        assert len(expected)==len(actual)==len(rows),label
-        for i,(a,b) in enumerate(zip(expected,actual)):
-            x,y=json.loads(a),json.loads(b)
-            assert x.get("ok") and y.get("ok"),(label,i,x.get("error"),y.get("error"))
-            assert x==y,(label,i,"native result differs from baseline")
-            count+=1
-    report={"status":"PASS","baseline":BASELINE,"engine":"QuickJS-NG 0.18.0 stripped bytecode","datasets":len(groups),"prefixes":count,"scope":"exact JSON parity, not independent trading ground truth"}
-    (release/"engine-parity.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
-    print(report,flush=True)
+    """Persistent native session == Node cold analysis at every prefix (4 approved datasets, revisions,
+    16 synthetic sets): replay forward/backward, live appends, corrections, crash-free reuse."""
+    report=release/"engine-parity.json"
+    run(["node",ROOT/"tests"/"test_v71_desktop_parity.js","--engine",engine,"--report",report],timeout=900)
+    result=json.loads(report.read_text("utf-8"))
+    assert result["status"]=="PASS",result
+    result.update(baseline=BASELINE,engine_build="QuickJS-NG 0.18.0 bytecode (persistent session)")
+    report.write_text(json.dumps(result,indent=2),encoding="utf-8")
+    print(result,flush=True)
 
 def main():
     if sys.platform!="win32" or sys.maxsize<2**32: raise SystemExit("Windows x64 builder required")
@@ -304,18 +294,19 @@ def main():
     parity(engine)
     run([sys.executable,"-m","PyInstaller","--noconfirm","--clean","--windowed","--onedir","--name","MSAS",
          "--distpath",WORK/"dist","--workpath",WORK/"pyinstaller","--specpath",WORK,
-         "--paths",ROOT,"--paths",ROOT/"app","--hidden-import","server","--hidden-import","importer",
-         "--collect-submodules","market_gateway","--collect-all","webview",
+         "--paths",ROOT,"--paths",ROOT/"app","--hidden-import","server","--hidden-import","importer","--hidden-import","desktop_service",
+         "--collect-submodules","market_gateway","--collect-submodules","engine_worker","--collect-all","webview",
          "--add-data",str(ROOT/"market_gateway"/"db"/"migrations")+";market_gateway/db/migrations","--add-data",str(ROOT/"VERSION")+";.",
          "--add-data",str(STAGE/"static")+";static","--add-data",str(STAGE/"samples")+";samples",
          "--add-binary",str(engine)+";.","--add-data",str(STAGE/"QUICKJS-LICENSE.txt")+";.",
          STAGE/"desktop_entry.py"],cwd=ROOT)
     dist=WORK/"dist"/"MSAS"
-    assert not any(p.name in ("engine.js","advanced_engine.js","MSAS_Standalone_Offline.html") for p in dist.rglob("*"))
-    smoke=RELEASE/"packaged-smoke.json"
-    run([dist/"MSAS.exe","--self-test",smoke],timeout=120,cwd=ROOT)
-    assert json.loads(smoke.read_text("utf-8"))["status"]=="PASS"
-    shutil.rmtree(RELEASE/"smoke-data",ignore_errors=True)
+    assert not any(p.name in ("engine.js","advanced_engine.js","desktop_session.js","worker.js","MSAS_Standalone_Offline.html") for p in dist.rglob("*"))
+    for test in ("self-test","live-test"):
+        smoke=RELEASE/f"packaged-{test}.json"
+        run([dist/"MSAS.exe","--"+test,smoke],timeout=180,cwd=ROOT)
+        assert json.loads(smoke.read_text("utf-8"))["status"]=="PASS"
+        shutil.rmtree(RELEASE/("smoke-"+smoke.stem),ignore_errors=True)
     candidates=[os.environ.get("MSAS_ISCC",""),
                 str(Path(os.environ.get("ProgramFiles(x86)",r"C:\Program Files (x86)"))/"Inno Setup 6"/"ISCC.exe"),
                 str(Path(os.environ.get("ProgramFiles",r"C:\Program Files"))/"Inno Setup 6"/"ISCC.exe"),
@@ -326,7 +317,7 @@ def main():
     setup=RELEASE/f"MSAS_{VERSION}_Setup_x64.exe"
     assert setup.is_file() and setup.read_bytes()[:2]==b"MZ"
     (RELEASE/"SHA256SUMS.txt").write_text(hashlib.sha256(setup.read_bytes()).hexdigest()+"  "+setup.name+"\n",encoding="ascii")
-    (RELEASE/"STATUS.txt").write_text("Windows x64 candidate; native parity and packaged HTTP smoke passed. Unsigned. WebView2 GUI, clean-machine install, real exchange connectivity and updater NOT VERIFIED. Requires Edge WebView2 runtime. Native executable contains recoverable bytecode, not machine-code algorithm. No public release.\\n",encoding="utf-8")
+    (RELEASE/"STATUS.txt").write_text("Windows x64 candidate; persistent native session parity and packaged lifecycle self-tests (replay + simulated live) passed. Unsigned. WebView2 GUI, clean-machine install, real exchange connectivity and updater NOT VERIFIED. Requires Edge WebView2 runtime. Native executable contains recoverable bytecode, not machine-code algorithm. No public release.\\n",encoding="utf-8")
     print("BUILT",setup,flush=True)
 if __name__=="__main__":
     main()

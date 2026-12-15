@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from build_desktop_windows import BASE_JS, BASELINE, NATIVE_TAIL, ROOT, parity, run, stage_payload
+from build_desktop_windows import BASELINE, CORE, ROOT, native_source, parity, run, stage_payload
 
 QUICKJS_COMMIT = "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -36,9 +36,9 @@ def compile_native(work: Path, stage: Path, arch: str) -> Path:
          "-DCMAKE_OSX_ARCHITECTURES=" + ";".join(arches)])
     run(["cmake", "--build", build, "--config", "Release", "--target", "qjsc", "--parallel", "3"])
 
-    sources = [(ROOT / "static" / name).read_text("utf-8") for name in ("engine.js", "advanced_engine.js")]
+    sources = [(ROOT / name).read_text("utf-8") for name in CORE]
     module = work / "compile-only.mjs"
-    module.write_text("\n".join([*sources, BASE_JS, NATIVE_TAIL]), encoding="utf-8")
+    module.write_text(native_source(), encoding="utf-8")   # engines + persistent session protocol
     generated = work / "msas_engine.c"
     run([build / "qjsc", "-e", "-s", "-s", "-n", "msas_engine", "-o", generated, module])
     engine = stage / "msas_engine"
@@ -60,7 +60,8 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
         "--distpath", work / "dist", "--workpath", work / "pyinstaller", "--specpath", work,
         "--paths", ROOT, "--paths", ROOT / "app",
         "--collect-all", "webview", "--collect-data", "certifi",
-        "--collect-submodules", "market_gateway",
+        "--collect-submodules", "market_gateway", "--collect-submodules", "engine_worker",
+        "--hidden-import", "desktop_service",
         "--add-data", f"{ROOT / 'market_gateway' / 'db' / 'migrations'}:market_gateway/db/migrations",
         "--add-data", f"{ROOT / 'VERSION'}:.",
         "--add-data", f"{stage / 'static'}:static", "--add-data", f"{stage / 'samples'}:samples",
@@ -79,7 +80,7 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
     with info.open("wb") as stream:
         plistlib.dump(metadata, stream)
     assert not any(
-        p.name in {"engine.js", "advanced_engine.js", "MSAS_Standalone_Offline.html"}
+        p.name in {"engine.js", "advanced_engine.js", "desktop_session.js", "worker.js", "MSAS_Standalone_Offline.html"}
         for p in app.rglob("*")
     )
     # PyInstaller already signs the nested Mach-O files. Updating Info.plist
