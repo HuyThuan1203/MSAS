@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MSAS plugin manifest (msas.live/7.0)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "contract_version", "category", "entrypoint", "license", "capabilities",
+               "permissions", "budget", "tests", "rollback"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{2,40}$"},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "contract_version": {"type": "string", "pattern": "^msas\\.live/[0-9]+\\.[0-9]+$"},
+    "category": {"enum": ["provider_adapter", "output_channel", "chart_overlay", "analytics", "storage_export", "diagnostics"]},
+    "description": {"type": "string"},
+    "capabilities": {"type": "array", "items": {"type": "string"}},
+    "subscribes": {"type": "array", "items": {"enum": ["signal", "candle.closed", "candle.corrected", "candle.partial", "feed.status"]}},
+    "permissions": {
+      "type": "object", "additionalProperties": false,
+      "required": ["network", "filesystem", "secrets"],
+      "properties": {
+        "network": {"type": "object", "required": ["hosts"], "properties": {"hosts": {"type": "array", "items": {"type": "string"}}}},
+        "filesystem": {"type": "object", "required": ["scope"], "properties": {"scope": {"enum": ["none", "plugin_data"]}}},
+        "secrets": {"type": "array", "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$"}}
+      }
+    },
+    "budget": {
+      "type": "object", "additionalProperties": false,
+      "required": ["max_queue", "max_ms_per_call", "max_calls_per_sec"],
+      "properties": {"max_queue": {"type": "integer", "minimum": 1, "maximum": 10000},
+                     "max_ms_per_call": {"type": "number", "exclusiveMinimum": 0, "maximum": 5000},
+                     "max_calls_per_sec": {"type": "number", "exclusiveMinimum": 0, "maximum": 10000}}
+    },
+    "config_schema": {"type": "object", "description": "name -> {type: string|integer|number|boolean, default, required}"},
+    "license": {"type": "string"},
+    "entrypoint": {"type": "string", "pattern": "^plugins\\.builtin\\.[a-z0-9_]+(\\.[a-z0-9_]+)*:[A-Za-z_][A-Za-z0-9_]*$"},
+    "tests": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "rollback": {"type": "string", "description": "how to disable/undo: remove id@version from plugins.enabled; what files remain"}
+  }
+}
