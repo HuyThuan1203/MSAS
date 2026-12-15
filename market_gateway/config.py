@@ -42,6 +42,9 @@ DEFAULTS = {
         'simulator': False,   # offline synthetic test feed; never used as fallback
         'autostart': [{'provider': 'binance', 'symbol': 'BTCUSDT', 'timeframes': ['M1', 'M15']}],
     },
+    # V7 alerts (notifications/__init__.py); OFF by default, real Telegram sends also need
+    # env MSAS_TELEGRAM_BOT_TOKEN and notifications.telegram.enabled=true.
+    'notifications': {'enabled': False},
     'storage': {
         # Relative paths are resolved against the repository root.
         'data_dir': 'market_data',

@@ -171,7 +171,7 @@ def main():
     while time.monotonic() < deadline and not all(mgr.get(k).bootstrapped and mgr.get(k).ws_up for k in keys):
         time.sleep(0.2)
     boot_ok = sum(mgr.get(k).bootstrapped for k in keys)
-    http_srv = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+    http_srv = server.Server(("127.0.0.1", 0), server.Handler)
     http_srv.daemon_threads = True
     threading.Thread(target=http_srv.serve_forever, daemon=True).start()
     per = max(1, a.series // a.clients)

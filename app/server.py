@@ -58,6 +58,12 @@ LEGACY_DATA = (BASE / 'data').resolve()
 PORT = int(CONFIG['server']['port'])
 HOST = CONFIG['server']['host']
 LIVE = None  # market_gateway.manager.LiveManager when real-time is enabled
+NOTIFIER = None  # notifications.Notifier when notifications.enabled
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128   # V7 load test: the default 5 refused bursts of SSE clients
 
 
 def configure(cfg: dict) -> None:
@@ -382,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(cfg: dict | None = None, on_ready=None) -> None:
     """Start the HTTP server; start the live gateway when realtime.enabled."""
-    global LIVE
+    global LIVE, NOTIFIER
     if cfg is not None:
         configure(cfg)
     loopback=HOST in ('127.0.0.1','localhost','::1')
@@ -390,14 +396,19 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
         raise SystemExit('MSAS_REQUIRE_TOKEN=1 but MSAS_API_TOKEN is not set; refusing to start.')
     if not API_TOKEN and not loopback:
         print(f'WARNING: listening on {HOST} without MSAS_API_TOKEN; anyone who can reach this port can use the API.',flush=True)
-    server=ThreadingHTTPServer((HOST,PORT),Handler)
-    server.daemon_threads=True
+    server=Server((HOST,PORT),Handler)
     url=f'http://{HOST}:{PORT}'
     print(f'Market Structure available at {url}',flush=True)
     if CONFIG['realtime']['enabled']:
         from market_gateway.manager import LiveManager
         LIVE=LiveManager(CONFIG)
         LIVE.start()
+        if (CONFIG.get('notifications') or {}).get('enabled'):
+            from notifications import attach
+            from market_gateway.db import open_db
+            db=LIVE.db or open_db(LIVE.root/str(CONFIG['storage'].get('db_file','msas.sqlite3')))
+            NOTIFIER=attach(LIVE,CONFIG,db)
+            print('Notifications ON (transport: %s)'%('telegram' if NOTIFIER and NOTIFIER.bot else 'none - outbox only'),flush=True)
         print(f'Real-time data ON  -> {LIVE.root} (retention {CONFIG["storage"]["retention_days"]} days)',flush=True)
     else:
         print('Real-time data OFF (replay/import only). Enable: python run.py --realtime true',flush=True)
@@ -405,6 +416,7 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
     try: server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt: pass
     finally:
+        if NOTIFIER: NOTIFIER.stop()
         if LIVE: LIVE.stop()
         server.server_close()
 
