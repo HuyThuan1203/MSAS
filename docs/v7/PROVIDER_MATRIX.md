@@ -3,7 +3,7 @@
 | Provider id | Venue | Bootstrap and repair | Stream | Native final used | Evidence |
 |---|---|---|---|---|---|
 | `binance` | Binance spot | REST klines | `wss://stream.binance.com:9443/stream`: kline + aggTrade | **yes** (`k.x`) | 20/20 equal to REST, 0 corrections (20 min) |
-| `binance_usdm` (opt-in) | Binance USD-M perpetuals | REST `/fapi` klines, 7 s settle | `wss://fstream.binance.com/market/stream`: kline + aggTrade | **yes** since 2026-12-15 | 30/30 equal to REST settled (2 × 15 min) |
+| `binance_usdm` (opt-in) | Binance USD-M perpetuals | REST `/fapi` klines, 7 s settle | `wss://fstream.binance.com/market/stream`: kline + aggTrade | **yes** since 2026-12-15 | 30/30 equal to REST settled (2 × 15 min), then 10/10 with native final, final p50 235 ms |
 | `okx` | OKX spot | REST candles, 2 s settle | `wss://ws.okx.com:8443/ws/v5/business` candle channel, text ping | no (provisional) | 8/8 equal (8 min): too few samples |
 | `bybit` | Bybit spot | REST | none | – | REST only |
 | `coinbase` | Coinbase | REST | none | – | REST only |

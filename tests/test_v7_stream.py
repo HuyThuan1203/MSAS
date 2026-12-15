@@ -85,7 +85,7 @@ class WsServer:
             key = [ln.split(':', 1)[1].strip() for ln in self.request.split('\r\n') if ln.lower().startswith('sec-websocket-key')][0]
             accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
             if self.bad_accept:
-                accept = 'x' + accept[1:]
+                accept = ('y' if accept[0] == 'x' else 'x') + accept[1:]   # always differs
             conn.sendall(f'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
                          f'Sec-WebSocket-Accept: {accept}\r\n\r\n'.encode())
             try:

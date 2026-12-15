@@ -100,9 +100,9 @@ calendar has no session; never shown as stale), `offline`, `error`,
 
 ## 4. Snapshot and resume
 
-`GET /api/live/history?key=` returns the snapshot `{candles, meta, live}`; its
+`GET /api/live/history?subscription_id=` returns the snapshot `{candles, meta, live}`; its
 `live.last_event_id` is the **high-watermark**. The client then opens
-`/api/live/events?key=&after=<high-watermark>`; the server registers the
+`/api/live/events?subscription_id=&after=<high-watermark>`; the server registers the
 listener and replays the ring after that id under the series lock, so no event
 is lost or duplicated between snapshot and stream. A cursor from another boot,
 older than the ring, or beyond the listener queue yields `resync`.

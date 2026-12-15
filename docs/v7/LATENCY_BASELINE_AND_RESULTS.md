@@ -40,10 +40,11 @@ An earlier 20-minute run used the old `/stream` URL: it connected but carried no
 |---|---|---|---|
 | r1 | 8 019 / 8 539 ms | 352 / 500 ms | 15/15 |
 | r2 | 7 825 / 8 517 ms | 159 / 307 ms | 15/15 |
+| **native, 10 min** | **235 / 287 ms** | 216 / 265 ms | 10/10, 0 corrections |
 
 These runs used `ws_native_final=False`, so finals waited for the 7 s REST settle.
 Because the stream final equalled the settled REST kline 30/30 times, USD-M now uses `ws_native_final=True` (see PROVIDER_MATRIX.md).
-The expected final latency after the change is about the reference WS (p50 ≈ 0.2–0.4 s), but it **has not yet been re-measured**.
+A 10-minute re-measurement with the native final gave final p50 235 ms (it was 7.8 s) and forming info age p50/p95 210/430 ms (p95 was about 5 s, because the next candle no longer waits for the REST settle).
 
 ## OKX spot BTC-USDT M1, 8 min
 
@@ -89,6 +90,5 @@ The 50 000-bar replay `analyzePrefix` step has p95 0.022 ms and max 60.8 ms (the
 
 ## Not measured
 
-- USD-M final latency with `ws_native_final=True`.
 - Real iPhone and Telegram delivery latency (blocked: no device or credentials).
 - A multi-hour WS soak with 23 h rotation (rotation is covered by unit tests only).
