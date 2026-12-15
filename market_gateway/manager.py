@@ -537,9 +537,10 @@ class Series:
                 elif bar.open_ms == f['open_ms']:
                     f.update(open=bar.open, high=max(f['high'], bar.high), low=min(f['low'], bar.low),
                              volume=bar.volume, recv=receive_ms)
-                    if src >= f['tE']:
+                    if src is None or src >= f['tE']:      # no venue time (OKX): arrival order
                         f['close'] = bar.close
-                    f['E'] = max(f['E'], src)
+                    if src is not None:
+                        f['E'] = src if f['E'] is None else max(f['E'], src)
                 else:
                     return
                 self._form_dirty = True
@@ -563,7 +564,7 @@ class Series:
                                   'volume': None, 'E': src, 'tE': src, 'recv': receive_ms}
                 else:
                     f.update(high=max(f['high'], price), low=min(f['low'], price), close=price,
-                             tE=src, E=max(f['E'], src), recv=receive_ms)
+                             tE=src, E=src if f['E'] is None else max(f['E'], src), recv=receive_ms)
                 self._form_dirty = True
         else:
             return

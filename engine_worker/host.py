@@ -158,6 +158,8 @@ class EngineHost:
         with self.qlock:
             self.queue.extendleft(reversed(fresh + pending))
 
+    BATCH = 128   # requests pipelined per write; replies come back in the same order
+
     def _run(self) -> None:
         while not self.stopped.is_set():
             if not self.queue:
@@ -165,14 +167,50 @@ class EngineHost:
                 self.wake.wait(1.0)
                 self.wake.clear()
                 continue
-            msg = self.queue[0]
-            if msg['op'] == 'append' and msg['candle']['open_ms'] <= self.last_open.get(msg['key'], -1):
-                with self.qlock:
-                    self.queue.popleft()          # already in the worker (replay after a restart)
-                continue
+            # Pipeline: write a batch, then read one reply per sent request, in order.
+            # Items leave the queue only after their reply, so a crash re-sends them.
+            with self.qlock:
+                batch = list(self.queue)[:self.BATCH]
+            projected, plan = dict(self.last_open), []
+            for msg in batch:
+                dup = msg['op'] == 'append' and msg['candle']['open_ms'] <= projected.get(msg['key'], -1)
+                if msg['op'] == 'append' and not dup:
+                    projected[msg['key']] = msg['candle']['open_ms']
+                elif msg['op'] == 'open':
+                    projected[msg['key']] = msg['candles'][-1]['open_ms'] if msg['candles'] else -1
+                plan.append((msg, not dup))
             t0 = time.perf_counter()
             try:
-                reply = self._call(msg)
+                wire = ''.join(json.dumps({k: v for k, v in m.items() if k != '_enq'}, separators=(',', ':')) + '\n'
+                               for m, send in plan if send)
+                writer = None
+                if wire:
+                    # Write on a helper thread while this thread reads the replies:
+                    # a large batch must never fill both pipe buffers (deadlock).
+                    proc = self.proc
+
+                    def write():
+                        try:
+                            proc.stdin.write(wire)
+                            proc.stdin.flush()
+                        except OSError:
+                            pass        # the reader sees EOF and recovers
+                    writer = threading.Thread(target=write, daemon=True)
+                    writer.start()
+                reopen = []
+                for msg, send in plan:
+                    reply = None
+                    if send:
+                        line = self.proc.stdout.readline()
+                        if not line:
+                            raise BrokenPipeError('engine worker exited')
+                        reply = json.loads(line)
+                    with self.qlock:
+                        self.queue.popleft()
+                    if reply is not None:
+                        self._handle(msg, reply, t0, reopen)
+                if writer is not None:
+                    writer.join()
             except (OSError, ValueError, BrokenPipeError) as exc:
                 self.errors += 1
                 self.last_error = f'{type(exc).__name__}: {exc}'[:200]
@@ -184,37 +222,39 @@ class EngineHost:
                     self.last_error = f'restart failed: {exc2}'[:200]
                     self.stopped.wait(2.0)
                 continue
-            with self.qlock:
-                self.queue.popleft()
-            rt = (time.perf_counter() - msg.get('_enq', t0)) * 1000
-            op, key = msg['op'], msg.get('key')
-            if reply.get('op') == 'error':
-                self.errors += 1
-                self.last_error = f"{reply.get('code')} {key}"
-                if reply.get('code') in ('NOT_NEXT', 'NOT_OPEN') and self.history and key in self.meta:
-                    got = self.history(key)        # resynchronise from the authoritative candles
-                    if got:
-                        with self.qlock:
-                            self.queue.appendleft({'op': 'open', 'key': key, **self.meta[key],
-                                                   'candles': [_slim(c) for c in got[1]]})
-                continue
-            if op == 'open':
-                self.meta[key] = {k: v for k, v in msg.items() if k not in ('op', 'key', 'candles', '_enq')}
-                self.acked[key] = reply.get('count', 0)
-                self.last_open[key] = msg['candles'][-1]['open_ms'] if msg['candles'] else -1
-            elif op == 'append':
-                self.acked[key] = reply.get('index', -1) + 1
-                self.last_open[key] = msg['candle']['open_ms']
-                self.latency.append((reply.get('engine_ms') or 0.0, rt))
-            elif op == 'close':
-                self.meta.pop(key, None)
-                self.acked.pop(key, None)
-                self.last_open.pop(key, None)
-            if reply.get('records'):
-                try:
-                    self.on_records(key, reply['records'], reply)
-                except Exception as exc:
-                    self.last_error = f'on_records: {type(exc).__name__}'
+            for key in reopen:                 # resynchronise from the authoritative candles
+                got = self.history(key)
+                if got:
+                    with self.qlock:
+                        self.queue.appendleft({'op': 'open', 'key': key, **self.meta[key],
+                                               'candles': [_slim(c) for c in got[1]]})
+
+    def _handle(self, msg: dict, reply: dict, t0: float, reopen: list) -> None:
+        rt = (time.perf_counter() - msg.get('_enq', t0)) * 1000
+        op, key = msg['op'], msg.get('key')
+        if reply.get('op') == 'error':
+            self.errors += 1
+            self.last_error = f"{reply.get('code')} {key}"
+            if reply.get('code') in ('NOT_NEXT', 'NOT_OPEN') and self.history and key in self.meta and key not in reopen:
+                reopen.append(key)
+            return
+        if op == 'open':
+            self.meta[key] = {k: v for k, v in msg.items() if k not in ('op', 'key', 'candles', '_enq')}
+            self.acked[key] = reply.get('count', 0)
+            self.last_open[key] = msg['candles'][-1]['open_ms'] if msg['candles'] else -1
+        elif op == 'append':
+            self.acked[key] = reply.get('index', -1) + 1
+            self.last_open[key] = msg['candle']['open_ms']
+            self.latency.append((reply.get('engine_ms') or 0.0, rt))
+        elif op == 'close':
+            self.meta.pop(key, None)
+            self.acked.pop(key, None)
+            self.last_open.pop(key, None)
+        if reply.get('records'):
+            try:
+                self.on_records(key, reply['records'], reply)
+            except Exception as exc:
+                self.last_error = f'on_records: {type(exc).__name__}'
 
 
 def _slim(c: dict) -> dict:

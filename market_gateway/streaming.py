@@ -102,6 +102,9 @@ class StreamHub:
 
     # ---- connection loop ------------------------------------------------------
     def _url(self, streams) -> str:
+        custom = getattr(self.provider, 'ws_open_url', None)
+        if custom:
+            return custom(streams)
         return self.provider.ws_url + '?streams=' + '/'.join(urllib.parse.quote(s, safe='@_') for s in streams)
 
     def _broadcast(self, up: bool, detail: str) -> None:
@@ -133,6 +136,9 @@ class StreamHub:
                 self.ws = ws
                 self.connects += 1
                 late = sorted(set(self.routes) - set(streams))   # added while connecting
+            initial = getattr(self.provider, 'ws_initial', None)
+            if initial:                     # venues that subscribe by message, not by URL
+                self._send(ws, initial(streams, self._next_id()))
             if late:
                 self._send(ws, self.provider.ws_subscribe(late, self._next_id()))
             self._broadcast(True, 'stream connected')
@@ -168,7 +174,11 @@ class StreamHub:
             except socket.timeout:
                 if pinged:
                     raise WebSocketError('heartbeat timeout')
-                ws.ping(b'msas')
+                text_ping = getattr(self.provider, 'ws_ping_text', None)
+                if text_ping:
+                    ws.send_text(text_ping)
+                else:
+                    ws.ping(b'msas')
                 pinged = True
                 continue
             pinged = False

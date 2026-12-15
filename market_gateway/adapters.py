@@ -398,6 +398,46 @@ class OKXSpot(SpotWindow):
         return rows, {int(r[0]) for r in rows if r[8] == '0'}
 
 
+    # ---- V7 WebSocket: OKX v5 business channel candle<bar> (confirm "1" = final) ----
+    ws_url = 'wss://ws.okx.com:8443/ws/v5/business'
+    ws_native_final = False    # REST settle 2 s until stream confirm is proven equal (PROVIDER_MATRIX.md)
+    ws_ping_text = 'ping'      # OKX closes idle connections after 30 s; it answers 'pong'
+
+    def ws_streams(self, symbol, tf):
+        return [f'candle{self.interval(tf)}:{self.check_symbol(symbol)[:-4]}-USDT']
+
+    def ws_open_url(self, streams):
+        return self.ws_url
+
+    def _args(self, streams):
+        return [{'channel': s.split(':')[0], 'instId': s.split(':')[1]} for s in streams]
+
+    def ws_initial(self, streams, req_id):
+        return json.dumps({'op': 'subscribe', 'args': self._args(streams)})
+
+    def ws_subscribe(self, streams, req_id):
+        return json.dumps({'op': 'subscribe', 'args': self._args(streams)})
+
+    def ws_unsubscribe(self, streams, req_id):
+        return json.dumps({'op': 'unsubscribe', 'args': self._args(streams)})
+
+    def ws_parse(self, text):
+        if text == 'pong':
+            return None
+        try:
+            msg = json.loads(text)
+            arg, rows = msg.get('arg') or {}, msg.get('data')
+            if not rows or 'event' in msg or not str(arg.get('channel', '')).startswith('candle'):
+                return None
+            r = rows[-1]
+            if r[8] not in ('0', '1'):
+                raise ValueError('confirm')
+            bar = Bar(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]), r[8] == '1')
+            return f"{arg['channel']}:{arg['instId']}", 'kline', (bar, None)   # OKX publishes no event time
+        except (TypeError, KeyError, ValueError, IndexError, OverflowError):
+            raise ProviderError('Malformed stream payload') from None
+
+
 class CoinbaseSpot(SpotWindow):
     id, name, venue = 'coinbase', 'Coinbase Advanced Spot', 'COINBASE'
     finality_settle_ms = 1500   # docs/live/V6_FINALITY.md
