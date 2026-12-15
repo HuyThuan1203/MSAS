@@ -111,6 +111,14 @@ def metrics(mgr, plugin_host=None) -> str:
         put('msas_series_freshness_ms', v.get('freshness_ms'), 'Milliseconds since newest information', **base)
         put('msas_series_closed_rows', v.get('closed_rows'), 'Closed candles retained', **base)
         put('msas_series_gaps', v.get('gaps'), 'Known gaps in closed history', **base)
+        st = v.get('structure') if isinstance(v.get('structure'), dict) else {}
+        put('msas_series_structure_uncertain', 1 if st.get('continuity') == 'uncertain' else 0,
+            'Closed history keeps a hole next to which structure is uncertain (I08)', **base)
+        put('msas_series_cached', 1 if v.get('cached') else 0, 'Chart shows stored history, provider unreachable', **base)
+        put('msas_series_quarantined_rows', v.get('quarantined_rows'), 'Invalid candles rejected and never stored', **base)
+        par = (v.get('native_final') or {}).get('live_parity') or {}
+        for k in ('compared', 'equal', 'corrected', 'missing_reference'):
+            put(f'msas_series_native_final_{k}_total', par.get(k), f'Native finals {k} vs settled REST (I10)', 'counter', **base)
         put('msas_series_stream_errors_total', v.get('stream_errors'), 'WebSocket errors', 'counter', **base)
         put('msas_series_quiet_retries', v.get('quiet_retries'), 'Consecutive quiet retries', **base)
         put('msas_series_listeners', v.get('listeners'), 'Connected SSE listeners', **base)

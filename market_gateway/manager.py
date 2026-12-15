@@ -20,6 +20,7 @@ Fallback policy (architecture doc section 9):
 """
 from __future__ import annotations
 
+import bisect
 import collections
 import contextlib
 import itertools
@@ -34,17 +35,24 @@ from pathlib import Path
 
 from . import config as C
 from . import timeframes as T
-from .adapters import EXTRA_PROVIDERS, PROVIDERS, REAL_PROVIDERS, Bar, ProviderError
+from .adapters import (EXTRA_PROVIDERS, NATIVE_FINAL_MIN_EQUAL, PROVIDERS, REAL_PROVIDERS, Bar, ProviderError,
+                       native_final_allowed, native_final_status)
 from .store import SeriesStore, cleanup, ensure_layout
 from .streaming import StreamHub
 
 SCHEMA = 'msas.live.v1'
 CONTRACT = 'msas.live/7.0'   # docs/v7/DATA_CONTRACT.md (superset of msas.live.v1)
 PARTIAL_MIN_S = 0.05         # path A: at most one forming update per series per 50 ms
+# Structural-continuity policy (I08; owner sign-off pending, see docs/v7/STREAM_CONTINUITY.md).
+STRUCTURE_POLICY = ('transport freshness (status) and structural continuity (structure) are independent; a hole that '
+                    'stays in the closed history is never filled with a bar; a NEW swing alert whose confirming '
+                    '3-candle window spans a hole is held as uncertain, never pushed as definitive')
 # After a restart the last few stored candles are analysed again as new: the process may have died after the
 # commit and before the alert was enqueued. Signal ids are deterministic, so consumers drop the repeats.
 REPLAY_CANDLES = 3
 REPLAY_EVENTS = 5000       # replay ring per series
+PENDING_FINALS_MAX = 512   # stream finals held for a REST gap repair (REST down while the stream is up)
+QUARANTINE_MAX = 1000      # distinct rejected candle opens remembered per lineage (counter only)
 MAX_LISTENERS = 20         # SSE clients per series
 QUEUE_SIZE = 2000
 BOOT_ID = __import__('uuid').uuid4().hex[:12]   # changes on every server process start
@@ -144,6 +152,11 @@ class Series:
         self._last_partial_mono = 0.0
         self._pending_finals: dict[int, tuple] = {}
         self.gaps = 0
+        self._gap_idx: list[int] = []         # index of the first candle after each hole in self.candles
+        self._cache: list[dict] | None = None   # stored closed rows shown while the first bootstrap cannot run
+        self._quarantined: dict[int, int] = {}  # open_ms -> observations of an invalid candle (never stored)
+        self._native: set[int] = set()          # native finals not yet checked against the settled REST candle
+        self.parity = {'compared': 0, 'equal': 0, 'corrected': 0, 'missing_reference': 0, 'streak': 0}
         self.bootstrapped = False
         self.status, self.detail = 'connecting', reason or ''
 
@@ -252,12 +265,17 @@ class Series:
                 self.status, self.detail = status, detail
                 self._emit('feed.status', status=status, detail=detail)
 
-    def ui_candle(self, rec: dict, index: int) -> dict:
+    def ui_candle(self, rec: dict, index: int, rows: list | None = None) -> dict:
         t = T.iso(rec['open_ms'])
-        return {'time': t, 'source_time': t, 'lineage_id': self.lineage_id,
-                'open_ms': rec['open_ms'], 'close_ms': T.end_ms(self.tf, rec['open_ms']),
-                'revision': rec['revision'], 'open': rec['open'], 'high': rec['high'], 'low': rec['low'],
-                'close': rec['close'], 'volume': rec['volume'], 'index': index}
+        rows = self.candles if rows is None else rows
+        out = {'time': t, 'source_time': t, 'lineage_id': self.lineage_id,
+               'open_ms': rec['open_ms'], 'close_ms': T.end_ms(self.tf, rec['open_ms']),
+               'revision': rec['revision'], 'open': rec['open'], 'high': rec['high'], 'low': rec['low'],
+               'close': rec['close'], 'volume': rec['volume'], 'index': index}
+        if 0 < index <= len(rows) and rows[index - 1]['open_ms'] != rec['open_ms'] \
+                and T.end_ms(self.tf, rows[index - 1]['open_ms']) != rec['open_ms']:
+            out['gap_before'] = True      # structural discontinuity: the candle before this one is NOT its neighbour
+        return out
 
     def _event_id(self, rec: dict) -> str:
         return f'{self.series_key}|{rec["open_ms"]}|r{rec.get("revision", 1)}'
@@ -519,6 +537,7 @@ class Series:
         self._missing = self._holes(self._positions)
         self._asked = {m: self._asked[m] for m in self._missing if m in self._asked}
         self.gaps = len(self._missing)
+        self._gap_idx = [i for i in range(1, len(c)) if c[i]['open_ms'] != T.end_ms(self.tf, c[i - 1]['open_ms'])]
 
     def settle_ms(self, provider=None) -> int:
         provider = provider or self.provider
@@ -533,14 +552,18 @@ class Series:
         return [replace(b, closed=False) if b.closed and T.end_ms(self.tf, b.open_ms) > final_now else b
                 for b in bars]
 
-    @staticmethod
-    def _ordered(bars):
+    def _ordered(self, bars):
         # A response has no provider revision numbers. Last observation wins
         # within a poll, but a partial may never displace a finalized candle.
+        # An invalid row is quarantined (counted, never stored or analysed): it must not stop the valid rows of the
+        # same page, so a bad candle stays a visible hole instead of freezing the series or forcing a venue fallback.
         rows = {}
         for b in bars:
             if not valid_ohlc(b):
-                raise ProviderError('Invalid OHLC or volume')
+                self._quarantined[b.open_ms] = self._quarantined.get(b.open_ms, 0) + 1
+                if len(self._quarantined) > QUARANTINE_MAX:
+                    self._quarantined.pop(min(self._quarantined))
+                continue
             if b.closed or b.open_ms not in rows or not rows[b.open_ms].closed:
                 rows[b.open_ms] = b
         return [rows[k] for k in sorted(rows)]
@@ -622,6 +645,7 @@ class Series:
             if last is None or ms > last:
                 if last is not None and ms != T.end_ms(self.tf, last):
                     self._missing.append(T.end_ms(self.tf, last))
+                    self._gap_idx.append(len(self.candles))
                     self.gaps += 1
                     self._emit('gap.detected', missing_from_utc=T.iso(T.end_ms(self.tf, last)), next_open_utc=T.iso(ms))
                 self._positions[ms] = len(self.candles)
@@ -633,6 +657,16 @@ class Series:
                     self._candle_event('candle.closed', rec, len(self.candles) - 1, True, 'final_settled')
             elif ms in self._positions:
                 i = self._positions[ms]
+                if ms in self._native:                     # I10: the settled REST candle vs the stream's own final
+                    self._native.discard(ms)
+                    p = self.parity
+                    p['compared'] += 1
+                    if self.candles[i] == rec:
+                        p['equal'] += 1
+                        p['streak'] += 1
+                    else:
+                        p['corrected'] += 1
+                        p['streak'] = 0
                 if self.candles[i] != rec:
                     self.candles[i] = rec
                     if inserted:
@@ -643,6 +677,11 @@ class Series:
                 self.candles.append(rec)
                 silent.append(('candle.closed', rec, 'final_settled'))
                 inserted = True
+        if self._native and committed:                     # native finals REST can no longer verify: reported, not hidden
+            newest = max(committed)
+            for ms in [m for m in self._native if m < newest]:    # REST answered past it without it
+                self._native.discard(ms)
+                self.parity['missing_reference'] += 1
         if inserted:
             self.candles.sort(key=lambda r: r['open_ms'])
             self._recount_gaps()
@@ -770,8 +809,8 @@ class Series:
         return None if clock is None else int(clock[0] + (time.monotonic() - clock[1]) * 1000)
 
     def _on_final(self, bar: Bar, src: int, receive_ms: int, lineage: str) -> None:
-        if not getattr(self.provider, 'ws_native_final', False):
-            return                     # finals of this venue come from the REST settle rule only
+        if not native_final_allowed(self.provider, bool(self.mgr.rt.get('strict_native_final', False))):
+            return                     # finals of this venue come from the REST settle rule only (I10 promotion rule)
         if not valid_ohlc(bar):
             self.stream_errors += 1
             self.next_due = time.monotonic()
@@ -789,6 +828,8 @@ class Series:
                 return
             if last is not None and bar.open_ms != T.end_ms(self.tf, last):
                 self._pending_finals[bar.open_ms] = (bar, src, receive_ms, lineage)
+                while len(self._pending_finals) > PENDING_FINALS_MAX:
+                    del self._pending_finals[max(self._pending_finals)]   # REST repairs the far end later
                 self.next_due = time.monotonic()       # repair the gap through REST first, never skip
                 return
             with self.store.lock:
@@ -798,6 +839,7 @@ class Series:
             self.received_ms, self.committed_ms = receive_ms, commit_ms
             self._positions[bar.open_ms] = len(self.candles)
             self.candles.append(rec)
+            self._native.add(bar.open_ms)
             self._pending_finals.pop(bar.open_ms, None)
             if self.partial and self.partial['open_ms'] <= bar.open_ms:
                 self.partial = None
@@ -812,13 +854,19 @@ class Series:
                 self._form_dirty = True   # the held next forming candle may go out now
 
     def _retry_pending(self) -> None:
-        with self.lock:
-            last = self.candles[-1]['open_ms'] if self.candles else None
-            for k in [k for k in self._pending_finals if last is not None and k <= last]:
-                del self._pending_finals[k]       # REST already closed it
-            nxt = self._pending_finals.get(T.end_ms(self.tf, last)) if last is not None else None
-        if nxt:
+        for _ in range(PENDING_FINALS_MAX):       # a burst arriving in reverse order is applied in one pass
+            with self.lock:
+                last = self.candles[-1]['open_ms'] if self.candles else None
+                for k in [k for k in self._pending_finals if last is not None and k <= last]:
+                    del self._pending_finals[k]       # REST already closed it
+                nxt = self._pending_finals.get(T.end_ms(self.tf, last)) if last is not None else None
+                before = len(self.candles)
+            if not nxt:
+                return
             self._on_final(*nxt)
+            with self.lock:
+                if len(self.candles) == before:
+                    return
 
     def _maybe_partial(self) -> float | None:
         if not self._form_dirty or not self.ws_up:
@@ -868,9 +916,47 @@ class Series:
             timeout = wait if wait is not None else 1.0
 
     # ---- views ---------------------------------------------------------------
+    def _cached_rows(self) -> list[dict]:   # lock held
+        """Closed rows already stored for THIS lineage's folder, shown (flagged `cached`) while the first bootstrap
+        cannot complete, e.g. the app was restarted while the venue is unreachable. Display only: never an event,
+        never engine input; the next successful bootstrap replaces it through history.reset. Rows the local clock
+        has not closed (plus the settle margin) are left out."""
+        if self._cache is None:
+            horizon = time.time_ns() // 1_000_000 - self.settle_ms()
+            try:
+                with self.store.lock:
+                    rows = [r for r in self.store.load() if T.end_ms(self.tf, r['open_ms']) <= horizon]
+            except OSError:
+                rows = []
+            self._cache = rows[-int(self.mgr.rt['history_limit']):]
+        return self._cache
+
+    def _showing_cache(self) -> bool:
+        return not self.bootstrapped and self.failures > 0 and bool(self._cached_rows())
+
+    def structure(self) -> dict:
+        """Structural continuity of the retained closed history, separate from transport freshness (`status`)."""
+        with self.lock:
+            rows = self._cached_rows() if self._showing_cache() else self.candles
+            idx = self._gap_idx if rows is self.candles else [
+                i for i in range(1, len(rows)) if rows[i]['open_ms'] != T.end_ms(self.tf, rows[i - 1]['open_ms'])]
+            spans = [{'missing_from': T.iso(T.end_ms(self.tf, rows[i - 1]['open_ms'])), 'next_open': T.iso(rows[i]['open_ms']),
+                      'next_index': i} for i in idx[-20:]]
+            return {'continuity': 'uncertain' if idx else 'continuous', 'unresolved_gaps': len(idx),
+                    'gap_spans': spans, 'policy': STRUCTURE_POLICY}
+
+    def continuity_at(self, index: int) -> str:
+        """'uncertain' when the 3-candle window that confirms a swing at `index` contains both sides of a hole."""
+        with self.lock:
+            g = self._gap_idx
+            at = bisect.bisect_left(g, index - 1)
+            return 'uncertain' if at < len(g) and g[at] <= index else 'continuous'
+
     def snapshot(self) -> dict:
         with self.lock:
-            candles = [self.ui_candle(r, i) for i, r in enumerate(self.candles)]
+            cached = self._showing_cache()
+            rows = self._cached_rows() if cached else self.candles
+            candles = [self.ui_candle(r, i, rows) for i, r in enumerate(rows)]
             label = T.LABELS[self.tf]
             meta = {'source': f'{self.provider.name} {self.symbol}', 'rows': len(candles),
                     'volume_present': any(c['volume'] is not None for c in candles),
@@ -879,10 +965,12 @@ class Series:
                     'first_time': candles[0]['time'] if candles else None,
                     'last_time': candles[-1]['time'] if candles else None,
                     'provider': self.provider.id, 'venue': self.provider.venue, 'symbol': self.symbol,
-                    'series_key': self.series_key, 'lineage_id': self.lineage_id, 'live': True}
+                    'series_key': self.series_key, 'lineage_id': self.lineage_id, 'live': True, 'cached': cached}
             warnings = []
             if self.gaps:
                 warnings.append(f'{self.gaps} gap(s): provider has no candle for some intervals; nothing was fabricated.')
+            if cached:
+                warnings.append('Provider unreachable: showing the closed history stored earlier (cached, not live).')
             return {'candles': candles, 'meta': meta, 'warnings': warnings,
                     'dataset': {'id': 'live:' + self.id, 'name': f'{self.symbol} · {label} · {self.provider.name} · LIVE',
                                 'filename': f'{self.provider.id}_{self.symbol}_{self.tf}', 'builtin': True, 'live': True},
@@ -894,6 +982,12 @@ class Series:
                     'provider': self.provider.id, 'symbol': self.symbol, 'timeframe': self.tf,
                     'series_key': self.series_key, 'warmup': self.store.truncated,
                     'bootstrapped': self.bootstrapped, 'closed_rows': len(self.candles), 'gaps': self.gaps,
+                    'cached': self._showing_cache(), 'structure': self.structure(),
+                    'quarantined_rows': len(self._quarantined),
+                    'native_final': {'active': native_final_allowed(
+                        self.provider, bool(self.mgr.rt.get('strict_native_final', False))),
+                        'promotion': native_final_status(self.provider.id, NATIVE_FINAL_MIN_EQUAL),
+                        'live_parity': dict(self.parity), 'unverified': len(self._native)},
                     'gaps_pending': len(self._pending_gaps()),
                     'last_event_id': self.seq, 'quiet_retries': self.quiet_retries,
                     'partial': self.ui_candle(self.partial, len(self.candles)) if self.partial else None,
@@ -934,6 +1028,8 @@ class LiveManager:
         self.hubs: dict[str, object] = {}
         self.engine = None               # engine_worker.host.EngineHost (server-side canonical engine)
         self.signals: collections.deque = collections.deque(maxlen=1000)
+        self.held_signals: collections.deque = collections.deque(maxlen=1000)   # NEW alerts held as gap-uncertain (I08)
+        self._held_keys: set = set()
         self.signal_listeners: list = []
         self.plugin_host = None          # plugins.runtime.PluginHost when plugins.enabled (display/export only)
         self.rt = cfg['realtime']
@@ -1094,9 +1190,24 @@ class LiveManager:
             age = (self.cfg.get('notifications') or {}).get('max_age_timeframes', 2)
             oldest = reply['count'] - max(REPLAY_CANDLES, math.ceil(age) + 1)
             records = [r for r in records if r['status'] != 'new' or r['candle']['index'] >= oldest]
+        s = self.series.get(key)
+        hold_on = bool(self.rt.get('hold_uncertain_signals', True))
         for rec in records:
-            entry = {'key': key, 'received_ms': now, 'record': rec}
+            entry = {'key': key, 'received_ms': now, 'record': rec, 'continuity': 'continuous'}
+            index = (rec.get('candle') or {}).get('index')
+            if s is not None and isinstance(index, int):
+                entry['continuity'] = s.continuity_at(index)
             self.signals.append(entry)
+            dedupe = rec.get('dedupe_key')
+            if hold_on and entry['continuity'] == 'uncertain' and rec.get('status') == 'new':
+                # I08: a swing confirmed by a window that spans an unresolved hole is not a definitive alert
+                self.held_signals.append(entry)
+                self._held_keys.add((key, dedupe))
+                continue
+            if (key, dedupe) in self._held_keys and rec.get('status') in ('update', 'retract'):
+                if rec.get('status') == 'retract':
+                    self._held_keys.discard((key, dedupe))
+                continue                   # never announced, so nothing to update or take back
             for fn in list(self.signal_listeners):
                 try:
                     fn(entry)

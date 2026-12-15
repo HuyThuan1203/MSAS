@@ -103,6 +103,43 @@ def http_get_json(url: str, timeout: float) -> object:
         raise ProviderError(f'Network error: {type(exc).__name__}') from None
 
 
+# ---- native final promotion (I10; docs/v7/PROVIDER_MATRIX.md) -------------------------------------------
+# A venue's own closed flag may publish `final_native` only after it matched the settled REST kline for
+# NATIVE_FINAL_MIN_EQUAL consecutive finals with zero corrections, per venue AND market (the provider id encodes
+# both). Everything else keeps finals on the REST settle rule; REST reconcile stays on for every provider.
+# `waiver` marks a promotion that predates the rule: it is honoured unless `realtime.strict_native_final` is on.
+# Long-run parity (3 h per series, 24 h rotation) is lane G7's job; this table only records what was measured.
+NATIVE_FINAL_MIN_EQUAL = 30
+NATIVE_FINAL_EVIDENCE = {
+    'binance': {'compared': 20, 'consecutive_equal': 20, 'corrections': 0, 'missing_reference': 0,
+                'waiver': 'V7.0 shipped native final with 20/20 (20 min); below the 30 threshold until G7 confirms',
+                'source': 'docs/v7/PROVIDER_MATRIX.md'},
+    'binance_usdm': {'compared': 30, 'consecutive_equal': 30, 'corrections': 0, 'missing_reference': 0,
+                     'waiver': None, 'source': 'docs/v7/PROVIDER_MATRIX.md (2 x 15 min, 2026-12-15)'},
+    'okx': {'compared': 8, 'consecutive_equal': 8, 'corrections': 0, 'missing_reference': 0,
+            'waiver': None, 'source': 'docs/v7/PROVIDER_MATRIX.md (8 min): too few, stays REST-final'},
+}
+
+
+def native_final_status(provider_id: str, minimum: int = NATIVE_FINAL_MIN_EQUAL) -> dict:
+    ev = NATIVE_FINAL_EVIDENCE.get(provider_id)
+    if ev is None:
+        return {'provider': provider_id, 'evidence': None, 'minimum_equal': minimum, 'eligible': False,
+                'waived': False, 'reason': 'no parity evidence recorded'}
+    ok = ev['consecutive_equal'] >= minimum and ev['corrections'] == 0
+    return {'provider': provider_id, 'evidence': dict(ev), 'minimum_equal': minimum, 'eligible': ok,
+            'waived': (not ok) and bool(ev.get('waiver')),
+            'reason': 'meets the promotion rule' if ok else (ev.get('waiver') or 'below the promotion threshold')}
+
+
+def native_final_allowed(provider, strict: bool = False) -> bool:
+    """True when the stream's closed flag may publish finals for this provider (flag AND evidence)."""
+    if not getattr(provider, 'ws_native_final', False):
+        return False
+    st = native_final_status(provider.id)
+    return st['eligible'] or (st['waived'] and not strict)
+
+
 class Provider:
     feed = 'spot'
     symbols = ()
@@ -167,9 +204,8 @@ class Provider:
                 origin = 4 * T.FIXED_MS['D1'] if tf == 'W1' else 0  # Monday UTC
                 if (bar.open_ms - origin) % T.FIXED_MS[tf]:
                     raise ProviderError('Misaligned candle timestamp')
-            if not all(math.isfinite(x) for x in (bar.open, bar.high, bar.low, bar.close)) or (
-                    bar.volume is not None and (not math.isfinite(bar.volume) or bar.volume < 0)):
-                raise ProviderError('Invalid numeric candle field')
+            # A non-finite or inconsistent row is NOT a reason to reject the whole page: the manager quarantines it
+            # (valid_ohlc), so the other rows of the page still count and the bad candle stays a visible hole.
             if unique.setdefault(bar.open_ms, bar) != bar:
                 raise ProviderError('Conflicting duplicates within one provider page')
         return sorted(unique.values(), key=lambda b: b.open_ms)
