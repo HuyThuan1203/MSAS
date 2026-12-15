@@ -160,14 +160,22 @@ Crash rule (at least once, deduplicated by a deterministic id):
 * If the engine worker dies, it is reopened from the candles it had
   acknowledged, and every unacknowledged request runs again.
 
-`commit_derived` and `engine_checkpoints` exist in the schema and are tested,
-but the gateway does not use them yet. Known limits:
+V7.1 durable replay (`docs/v7/DATABASE_ERD.md` section 4, `DATABASE_RECOVERY_WIRING.md`):
 
-* If the process dies after a correction is stored and before its retraction is
-  queued (milliseconds), that retraction is not sent.
-* If every write to a still empty `event_log` fails during a catch-up, the next
-  start has no first logged event to repair from, and those candles stay out of
-  the log. They are in the candle store.
+* Every stored candle revision (superseded ones too) has a sequence number in `revision_ledger`, assigned in
+  the candle transaction. `derived_offsets.processed_seq` is the committed offset; the derived transaction
+  (events + internal outbox rows + offset) is atomic. Recovery replays every revision above the offset,
+  independently of the event log: an empty log, failed log writes or a crash at any commit boundary lose
+  nothing, and deterministic ids make repeated restarts exact.
+* The engine is rebuilt in the state it had committed (`replay_plan().base`) and then rebased onto the stored
+  candles, so a correction stored just before a crash is retracted after the restart (this closes the
+  "retraction lost in milliseconds" and "first logged row" limits of V7.0). Engine signals are stored as
+  internal `derived.signal` events; no external delivery and no exactly-once claim for an external transport.
+* `engine_checkpoints` are versioned and validated (`Checkpoints.save/restore`): engine version, lineage,
+  format, state hash and a recomputed hash of the stored prefix must all match, otherwise the checkpoint is
+  rejected (older valid one, else cold replay).
+* These guarantees need the gateway wiring patch; until it is applied the V7.0 rules above remain what the
+  running gateway does.
 
 ## 6. Versioning
 
