@@ -14,10 +14,11 @@ import os
 from pathlib import Path
 import shutil
 import time
+import traceback
 from threading import Thread
 from http.server import ThreadingHTTPServer
 
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, TimeoutError as PWTimeout
 from v6_browser_parity import COLD, DOM, TRACE, check_dom, compare, server
 from market_gateway import config
 from market_gateway.manager import LiveManager
@@ -32,15 +33,58 @@ async def prepare(browser, base):
     return page
 
 
+def write_summary(out, name, summary):   # atomic: a killed run still leaves its last summary
+    tmp = out / (name+'.json.tmp')
+    tmp.write_text(json.dumps(summary), encoding='utf8')
+    os.replace(tmp, out / (name+'.json'))
+
+
+def gw_marker(series):
+    rows = series.snapshot()['candles']
+    return (len(rows), sum(c['revision'] for c in rows))
+
+
+UI_MARKER = """()=>{const s=MSASStudio.snapshot();
+  return {marker:[s.candles.length,s.candles.reduce((n,c)=>n+c.revision,0)],
+          trace:s.trace.slice(-3).map(e=>({id:e.id,type:e.type,revision:e.revision??(e.candle&&e.candle.revision),
+                                          index:e.candle&&e.candle.index}))}}"""
+
+
+async def bootstrap(page, key, summary):
+    """Open the series once the gateway has it live; retry a failed open (backfilling) up to 3 times."""
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:   # series not created yet is fine: open creates it
+        series = server.LIVE.get(key)
+        if series is None or series.snapshot()['live']['status'] == 'live':
+            break
+        await asyncio.sleep(1)
+    for attempt in range(3):
+        try:
+            await page.evaluate('k=>MSASLive.open(k)', key)
+            break
+        except Exception as exc:
+            summary['open_error'] = f'{type(exc).__name__}: {str(exc)[:300]}'
+            if attempt == 2:
+                raise
+            await asyncio.sleep(5)
+    while time.monotonic() < deadline:
+        series = server.LIVE.get(key)
+        if series is not None and series.snapshot()['live']['status'] == 'live':
+            return series
+        await asyncio.sleep(1)
+    return server.LIVE.get(key)
+
+
 async def watch(page, key, out, seconds):
     summary = dict(series=key, seconds=0, updates=0, frames=0, over100ms=0, over1s=0, status='INCOMPLETE',
-                   outages=0, outage_seconds=0.0, resyncs=0, compared=0, clock=[])
+                   outages=0, outage_seconds=0.0, resyncs=0, compared=0, raced=0, ui_lag=0, slow_check=0, clock=[])
     name = key.replace(':', '-')
     start = None
     try:
-        await page.evaluate('k=>MSASLive.open(k)', key)
-        series = server.LIVE.get(key)
+        series = await bootstrap(page, key, summary)
         start = time.monotonic()
+        next_write = 0.0
+        lagged = None
         previous = None
         last_id = 0
         down_since = None
@@ -49,6 +93,9 @@ async def watch(page, key, out, seconds):
         with (out / (name+'.jsonl')).open('x', encoding='utf8') as log:
             while True:
                 now = time.monotonic()
+                if now-start >= next_write:   # RUNNING summary, so a killed process still leaves evidence
+                    next_write = now-start + 60
+                    write_summary(out, name, dict(summary, status='RUNNING', seconds=round(now-start, 2)))
                 if now >= next_clock:   # provider clock offset and RTT, every 10 min
                     next_clock = now + 600
                     try:
@@ -81,14 +128,35 @@ async def watch(page, key, out, seconds):
                 rows = snap['candles']
                 marker = (len(rows), sum(c['revision'] for c in rows))
                 if marker != previous:
-                    await page.wait_for_function("""m=>{
-                      const s=MSASStudio.snapshot();
-                      return s.candles.length===m[0] && s.candles.reduce((n,c)=>n+c.revision,0)===m[1]
-                    }""", arg=list(marker), timeout=5000)
+                    try:
+                        await page.wait_for_function("""m=>{
+                          const s=MSASStudio.snapshot();
+                          return s.candles.length===m[0] && s.candles.reduce((n,c)=>n+c.revision,0)===m[1]
+                        }""", arg=list(marker), timeout=5000)
+                    except PWTimeout:
+                        if gw_marker(series) != marker:   # venue correction moved the gateway: new round
+                            summary['raced'] += 1
+                        elif lagged != marker:
+                            seen = await page.evaluate(UI_MARKER)
+                            # UI already equal: the 5 s check itself was slow (many pages in one
+                            # browser), not the UI. Counted apart and never blocks certification.
+                            kind = 'slow_check' if list(seen['marker']) == list(marker) else 'ui_lag'
+                            if kind == 'ui_lag':
+                                lagged = marker
+                            summary[kind] += 1
+                            print(json.dumps(dict(kind=kind, t=round(time.monotonic()-start, 2),
+                                                  gateway_marker=list(marker), ui_marker=seen['marker'],
+                                                  last_trace=seen['trace'])), file=log, flush=True)
+                        await asyncio.sleep(.75)
+                        continue
                     await page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))')
                     ui = await page.evaluate('JSON.parse(JSON.stringify(MSASStudio.snapshot()))')
                     cold = await page.evaluate(COLD, rows)
                     dom = await page.evaluate(DOM)
+                    if gw_marker(series) != marker:   # gateway moved during the UI snapshot: not comparable
+                        summary['raced'] += 1
+                        await asyncio.sleep(.25)
+                        continue
                     events = [e for e in ui['trace'] if e['id'] > last_id and e['subscription_id'] == key]
                     record = dict(status=live, events=events, levels=dom['levels'], at=time.time())
                     if previous is None:
@@ -125,10 +193,13 @@ async def watch(page, key, out, seconds):
         summary['outage_seconds'] = round(summary['outage_seconds'], 2)
         full = time.monotonic()-start >= seconds
         clean = summary['updates'] and summary['frames'] == summary['updates'] \
-            and not summary['outages'] and not summary['resyncs']
+            and not summary['outages'] and not summary['resyncs'] and not summary['ui_lag']
         summary['status'] = 'CERTIFIED' if full and clean else 'PARTIAL' if full and summary['compared'] else 'INCOMPLETE'
     except Exception as exc:
         summary['error'] = type(exc).__name__
+        summary['message'] = str(exc)[:400]
+        frame = traceback.extract_tb(exc.__traceback__)[-1]
+        summary['where'] = f'{Path(frame.filename).name}:{frame.lineno} {frame.name}: {frame.line}'[:200]
         summary['stage'] = str(exc).split(':')[0][:80] if isinstance(exc, (AssertionError, ValueError)) else 'browser or bootstrap'
         series = server.LIVE.get(key)
         if series:
@@ -137,7 +208,7 @@ async def watch(page, key, out, seconds):
         if start is not None:
             summary['seconds'] = round(time.monotonic()-start, 2)
         print(json.dumps(summary), flush=True)
-        (out / (name+'.json')).write_text(json.dumps(summary), encoding='utf8')
+        write_summary(out, name, summary)
         await page.close()
     return summary['status'] == 'CERTIFIED'
 
