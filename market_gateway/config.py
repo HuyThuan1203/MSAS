@@ -35,6 +35,10 @@ DEFAULTS = {
         'ws_reconcile_seconds': 30,
         # server-side canonical engine for alerts: 'auto' (on when Node exists) | 'off'
         'engine_worker': 'auto',
+        # I08: a NEW swing alert whose confirming window spans an unresolved hole is held, not pushed
+        'hold_uncertain_signals': True,
+        # I10: true ignores native-final promotion waivers (docs/v7/PROVIDER_MATRIX.md)
+        'strict_native_final': False,
         'history_limit': 500,
         'max_subscriptions': 16,
         'idle_release_minutes': 10,
@@ -110,6 +114,8 @@ def validate(cfg: dict) -> None:
     if not isinstance(names, list) or any(not isinstance(n, str) or n not in EXTRA_PROVIDERS for n in names):
         raise ValueError('Unknown additional provider. Choose from: ' + ', '.join(EXTRA_PROVIDERS))
     rt['enabled'] = parse_bool(rt['enabled'])
+    for flag in ('hold_uncertain_signals', 'strict_native_final'):
+        rt[flag] = parse_bool(rt[flag])      # a typo fails loudly instead of silently flipping a safety default
     if str(rt.get('transport', 'auto')).lower() not in ('auto', 'ws', 'rest'):
         raise ValueError("realtime.transport must be 'auto', 'ws' or 'rest'")
     if float(rt['poll_seconds']) < 0.5:

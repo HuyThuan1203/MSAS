@@ -1,10 +1,32 @@
 # V7.1 durable recovery wiring (lane G4 handoff)
 
-Status: the database layer, the host acknowledgement hook and the tests are in the G4 branch. The
-gateway (`market_gateway/manager.py`) is owned by another lane, so its wiring is delivered here as a
-patch. It was applied to a scratch copy of the G4 tree and checked: `tests/test_v71_db_gateway_recovery.py`
-(3 tests) went from 3 FAIL on the base commit to 3 PASS, and the whole suite stayed green. The tests skip
-until `LiveManager.DERIVED_REPLAY = True` exists (the patch sets it); run them anyway with `MSAS_G4_FORCE=1`.
+Status: **APPLIED** (lane G4W, branch `fix/v7-g4w`, on top of the G3 manager). The database layer, the host
+acknowledgement hook and the tests came from G4; the gateway wiring below was re-applied BY HAND on the current
+`market_gateway/manager.py` (cached/stale snapshot, structure continuity and `held_signals`, quarantined rows, the
+pending-final cap and native-final promotion are untouched). `LiveManager.DERIVED_REPLAY = True`, so
+`tests/test_v71_db_gateway_recovery.py` (3 tests) runs without `MSAS_G4_FORCE`; new coverage:
+`tests/test_v71_manager_wiring_derived.py`. The diff in the next sections is the ORIGINAL patch (kept for provenance);
+the deviations are listed here:
+
+1. `Series._log(entries, handled)` is the one place that writes candle/derived events: `Derived.commit` when the
+   series is attached, a plain `event_log.append` otherwise. It catches `LookupError` (series not attached yet), which
+   the patch would have let escape from `_emit` as a non-`OSError`. `_emit` and `_flush` both use it.
+2. The late-gap-fill rebase in the poll path (`Series._poll`, "late candle filled a gap") also passes
+   `seq=head_seq()`: its acknowledgement covers every stored revision, including the silent `live=False` events that
+   never go through `_feed_engine`. Without it those revisions would wait for the next append to be acknowledged.
+3. `_flush(batch, handled=...)` also moves the offset when the batch is empty (pending revisions that lie outside
+   the stored window), so they do not stay pending forever with the engine off.
+4. Durability gap closed in `_on_records`: the patch swallowed an `OSError` from the derived-signal write and the
+   following `on_ack` still advanced the offset, so a signal could be lost. Now the series goes into
+   `LiveManager._ack_hold`; `_on_ack` does nothing for it (its revisions stay pending and are re-derived with
+   idempotent ids at the next start, `_catch_up_derived` clears the hold).
+5. `realtime.hold_uncertain_signals` (default true) and `realtime.strict_native_final` (default false) are now in
+   `market_gateway/config.py` DEFAULTS and validated as booleans (G3 only read them with `.get`).
+
+CSV vs database backends: with `storage.backend = csv` (the default) `LiveManager.db / event_log / derived` stay
+`None`, `Series.skey` is `None`, `_catch_up` takes the old path and no SQLite file is opened or created. With `sqlite`
+and `shadow` the series is attached to the ledger (shadow resolves the key through its SQLite side; CSV stays
+authoritative) and restart recovery is the derived replay described below. There is no automatic cutover.
 
 ## What the patch does
 
