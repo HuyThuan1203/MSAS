@@ -128,6 +128,7 @@ class Series:
         self.lineage_id = f'{self.series_key}#{BOOT_ID}.{next(LINEAGE_SEQ)}'
         self._positions = {}
         self._missing = []
+        self._asked: dict[int, int] = {}      # missing open_ms -> answers of the provider without that candle
         self._repair_cursor = 0
         self._repair_failures = 0
         self._repair_due = 0.0
@@ -163,7 +164,7 @@ class Series:
             now = time.time_ns() // 1_000_000
             ev = {'event_schema': SCHEMA, 'contract': CONTRACT, 'id': self.seq, 'boot': BOOT_ID, 'type': typ,
                   'subscription_id': self.id, 'lineage_id': self.lineage_id, 'series_key': self.series_key,
-                  'gaps': self.gaps, 'emit_ms': now, 'source': self.source(), 'received_at_utc': utc_now_iso(),
+                  'gaps': self.gaps, 'gaps_pending': len(self._pending_gaps()), 'emit_ms': now, 'source': self.source(), 'received_at_utc': utc_now_iso(),
                   'event_id': event_id or f'{self.lineage_id}|{typ}|{self.seq}', 'cursor': None,
                   'transport': transport, 'source_event_ms': source_event_ms,
                   'trace': {'receive_ms': None, 'normalize_ms': None, 'commit_ms': None, **(trace or {}),
@@ -341,6 +342,8 @@ class Series:
         clock = getattr(self, '_clock', None)
         if not clock or not self.candles or self.tf not in T.FIXED_MS:
             return regular
+        if self._pending_gaps():         # clients wait for this repair; do not leave it to the slow reconcile
+            regular = min(regular, max(mono + 1.0, self._repair_due))
         provider_ms, sampled = clock
         forming_end = T.end_ms(self.tf, T.end_ms(self.tf, self.candles[-1]['open_ms']))
         due = sampled + (forming_end + self.settle_ms() - provider_ms) / 1000 + self.BOUNDARY_MARGIN
@@ -410,6 +413,7 @@ class Series:
         now = provider.server_time_ms()                       # clock BEFORE the data
         self._clock = (now, time.monotonic())
         bars = provider.klines(self.symbol, self.tf, limit, now_ms=now)
+        bars, asked = self._fill_holes(provider, bars, now)
         now = self._final_clock(provider, now)
         bars = self._settle(bars, now)
         # Stored rows the provider clock has not closed yet (clock skew, copied
@@ -429,6 +433,7 @@ class Series:
                                    **self.source(), 'updated_at_utc': utc_now_iso(),
                                    'closed_rule': 'provider clock >= end + finality settle plus adapter finality checks',
                                    'finality_settle_ms': self.settle_ms(provider)})
+            self._asked = asked
             self._recount_gaps()
             live = [b for b in self._ordered(bars) if not b.closed and
                     (not self.candles or b.open_ms > self.candles[-1]['open_ms'])]
@@ -438,13 +443,52 @@ class Series:
             self._catch_up(prior)
             self._freshness(now)
 
+    # Pages are paced by the provider; what is left over is repaired by the polls that follow at once.
+    BOOT_FILL_PAGES, BOOT_FILL_S, GAP_ANSWERS = 20, 15.0, 3
+
+    def _holes(self, opens) -> list[int]:
+        c = sorted(opens)
+        return [T.end_ms(self.tf, a) for a, b in zip(c, c[1:]) if b != T.end_ms(self.tf, a)]
+
+    def _fill_holes(self, provider, bars: list[Bar], now: int):
+        """Fetch what closed while the app was off BEFORE the history is published, so nobody is handed a
+        history with a hole that the next poll would fill anyway."""
+        with self.store.lock:
+            have = {r['open_ms'] for r in self.store.load()}
+        have |= {b.open_ms for b in bars if b.closed}
+        bars, asked, stop = list(bars), {}, time.monotonic() + self.BOOT_FILL_S
+        for _ in range(self.BOOT_FILL_PAGES):
+            target = next((m for m in self._holes(have) if m not in asked), None)
+            if target is None or time.monotonic() > stop:
+                break
+            self._set_status('backfilling', 'fetching candles missed while offline')
+            try:
+                page = provider.klines(self.symbol, self.tf, provider.max_limit, start_ms=target, now_ms=now)
+            except ProviderError:
+                break                                    # the history we have is still good; polls retry
+            page = [b for b in page if b.closed and b.open_ms >= target and valid_ohlc(b)]
+            have |= {b.open_ms for b in page}
+            # Older rows first: the latest observation of a candle wins in _ordered().
+            bars = page + bars
+            end = max((b.open_ms for b in page), default=target)
+            for m in self._holes(have):
+                if target <= m <= end:
+                    asked[m] = 1
+        return bars, asked
+
+    def _pending_gaps(self) -> list[int]:
+        """Holes still being repaired. The others were asked for GAP_ANSWERS times and the provider has no such
+        candle: they are reported (`gaps`), never fabricated, and no longer hold the series back."""
+        return [m for m in self._missing if self._asked.get(m, 0) < self.GAP_ANSWERS]
+
     def _freshness(self, now):
-        if self.gaps:
-            self._set_status('gap', f'{self.gaps} gap(s) in provider history')
+        pending = len(self._pending_gaps())
+        if pending:
+            self._set_status('gap', f'{pending} gap(s) in provider history, repairing')
         elif not self.candles or self._overdue(self.candles[-1]['open_ms'], now):
             self._set_status('stale', 'Waiting for a finalized provider candle')
         else:
-            self._set_status('live')
+            self._set_status('live', f'{self.gaps} gap(s): the provider has no candle there' if self.gaps else '')
 
     def _overdue(self, last, now):
         return T.end_ms(self.tf, T.end_ms(self.tf, last)) <= now
@@ -452,8 +496,8 @@ class Series:
     def _recount_gaps(self) -> None:
         c = self.candles
         self._positions = {r['open_ms']: i for i, r in enumerate(c)}
-        self._missing = [T.end_ms(self.tf, a['open_ms']) for a, b in zip(c, c[1:])
-                         if b['open_ms'] != T.end_ms(self.tf, a['open_ms'])]
+        self._missing = self._holes(self._positions)
+        self._asked = {m: self._asked[m] for m in self._missing if m in self._asked}
         self.gaps = len(self._missing)
 
     def settle_ms(self, provider=None) -> int:
@@ -490,16 +534,20 @@ class Series:
             # everything after them; page until the provider has no more.
             horizon = min(max(3, int(self.mgr.rt.get('revision_bars', 32))), provider.max_limit)
             start = self.candles[-min(horizon, len(self.candles))]['open_ms'] if self.candles else None
+            holes = self._pending_gaps() or list(self._missing)
         bars: list[Bar] = []
-        if self._missing and time.monotonic() >= self._repair_due:
-            target = self._missing[self._repair_cursor % len(self._missing)]
+        covered = []                # [first, last] open times this poll asked the provider for
+        if holes and time.monotonic() >= self._repair_due:
+            target = holes[self._repair_cursor % len(holes)]
             self._repair_cursor += 1
             if start is not None and target < start:
                 page = provider.klines(self.symbol, self.tf, provider.max_limit, start_ms=target, now_ms=now)
-                bars.extend(b for b in page if b.closed and target <= b.open_ms < start)
+                bars.extend(b for b in page if b.closed and target <= b.open_ms < start and valid_ohlc(b))
                 recovered = any(b.open_ms == target for b in bars)
                 self._repair_failures = 0 if recovered else min(6, self._repair_failures + 1)
-                self._repair_due = 0 if recovered else time.monotonic() + 2 ** self._repair_failures
+                self._repair_due = 0 if recovered else time.monotonic() + (
+                    2 if self._pending_gaps() else 2 ** self._repair_failures)
+                covered.append((target, max((b.open_ms for b in bars), default=target)))
         if start is None:
             bars = provider.klines(self.symbol, self.tf, 3, now_ms=now)
         else:
@@ -526,6 +574,11 @@ class Series:
                 return
             self.received_ms = time.time_ns() // 1_000_000
             self._apply(bars)
+            if start is not None:
+                covered.append((start, max((b.open_ms for b in bars if b.closed), default=start)))
+            for m in self._missing:
+                if any(a <= m <= z for a, z in covered):
+                    self._asked[m] = self._asked.get(m, 0) + 1
             self._freshness(now)
 
     def _apply(self, bars: list[Bar]) -> None:  # lock held
@@ -817,6 +870,7 @@ class Series:
                     'provider': self.provider.id, 'symbol': self.symbol, 'timeframe': self.tf,
                     'series_key': self.series_key, 'warmup': self.store.truncated,
                     'bootstrapped': self.bootstrapped, 'closed_rows': len(self.candles), 'gaps': self.gaps,
+                    'gaps_pending': len(self._pending_gaps()),
                     'last_event_id': self.seq, 'quiet_retries': self.quiet_retries,
                     'partial': self.ui_candle(self.partial, len(self.candles)) if self.partial else None,
                     'listeners': len(self.listeners), 'autostart': self.autostart,

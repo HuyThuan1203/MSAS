@@ -62,6 +62,12 @@ def compare(actual, expected, where):
         raise AssertionError(f'{where}: {actual!r} != {expected!r}')
 
 
+VISIBLE = """()=>{const c=document.getElementById('chart'),n=document.getElementById('liveNotice'),
+ d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,seen=new Set();
+ for(let i=0;i<d.length;i+=4*97)seen.add(d[i]<<16|d[i+1]<<8|d[i+2]);
+ return [getComputedStyle(c).visibility==='visible'&&c.clientHeight>0, seen.size>5&&!n.hidden&&!!n.textContent, n.dataset.kind]}"""
+
+
 def check_dom(dom, analysis, index, baseline=False):
     adv = analysis['advanced']
     ex, inn = adv['external'], adv['internal']
@@ -224,6 +230,7 @@ def checks(page, fx, series, baseline):
         series.step()
         page.wait_for_function("document.body.classList.contains('live-gap')")
         compare(page.evaluate('MSASStudio.snapshot().head'), n-1, 'frozen during gap')
+        compare(page.evaluate(VISIBLE), [True, True, 'repair'], 'chart stays visible during gap')
         fx.add(n, price, price+2, price-2, price)
         series.step()
         page.wait_for_function("i=>!document.body.classList.contains('live-gap') && MSASStudio.snapshot().head===i", arg=n+1)
@@ -231,7 +238,19 @@ def checks(page, fx, series, baseline):
         state = page.evaluate('JSON.parse(JSON.stringify(MSASStudio.snapshot()))')
         compare(state['candles'], restored, 'restored history')
         compare(state['analysis'], page.evaluate(COLD, restored), 'restored head')
-        print('PASS correction, retry, gap freeze, reset, rebuilt view')
+        # A candle the venue never had: the series must not stay frozen (or blank) for ever.
+        fx.add(n+3, price, price+1, price-1, price)
+        fx.now = T0 + (n+4)*M1 + 1
+        for _ in range(series.GAP_ANSWERS):
+            series._repair_due = 0
+            series.step()
+        page.wait_for_function("i=>!document.body.classList.contains('live-gap') && MSASStudio.snapshot().head===i", arg=n+2)
+        compare(page.evaluate(VISIBLE), [True, True, 'missing'], 'provider gap is shown, not blocking')
+        fx.add(n+4, price, price+1, price-1, price)
+        fx.now = T0 + (n+5)*M1 + 1
+        series.step()
+        page.wait_for_function("i=>MSASStudio.snapshot().head===i", arg=n+3)
+        print('PASS correction, retry, gap freeze, reset, rebuilt view, permanent provider gap')
     print('prefixes', len(rows), 'signals', signals, 'negative stale DOM rejected', flush=True)
 
 

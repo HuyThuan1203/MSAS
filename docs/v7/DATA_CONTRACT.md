@@ -40,6 +40,7 @@ All events (SSE `data:` JSON) carry the V6 fields
 | `received_at_utc` | str | ISO UTC of `emit_ms` (seconds) |
 | `source` | object | provider, venue, feed, symbol, timeframe, price_basis, volume_kind |
 | `gaps` | int | known gaps in the retained closed history |
+| `gaps_pending` | int | gaps still being repaired; the others were asked for three times and the provider has no candle there |
 
 and the V7 fields
 
@@ -83,9 +84,16 @@ Consumers (notification outbox, durable event log) deduplicate on `event_id`.
 
 `connecting`, `backfilling`, `live`, `delayed` (data is flowing but the newest
 information is older than the transport budget), `stale` (an expected final
-candle is overdue), `gap`, `reconnecting`, `market_closed` (the instrument's
+candle is overdue), `gap` (`gaps_pending` > 0, being repaired), `reconnecting`, `market_closed` (the instrument's
 calendar has no session; never shown as stale), `offline`, `error`,
 `source_changed`. A client never labels data LIVE unless the status is `live`.
+
+Gaps: candles that closed while the app was off are fetched before the history is
+published (at most 20 pages or 15 s); anything left is asked for again about every
+second. Until then a client keeps the chart visible, frozen, with a notice. Once
+the provider has answered three times without the candle, the gap stays in `gaps`,
+nothing is fabricated, and the series continues (`live`, with the count in
+`detail`); candles next to the gap are neighbours, as in imported files.
 
 ## 3. Two paths (non-negotiable)
 

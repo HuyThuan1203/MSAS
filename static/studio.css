@@ -173,7 +173,10 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .live-bar [hidden]{display:none}
 .live-status[data-status="stale"]{background:#8d2f3f}
 .live-status[data-status="replay"],.live-status[data-status="syncing"]{background:#7a5a1e}
-.live-gap .stream,.live-gap .graph,.live-gap .structure-statusbar,.live-gap .overlaybar,.live-gap .quote{visibility:hidden}
+.live-notice{position:absolute;z-index:4;left:50%;bottom:34px;transform:translateX(-50%);max-width:calc(100% - 120px);padding:6px 12px;border-radius:8px;background:#7a5a1e;color:#fff;font-size:12px;line-height:1.4;pointer-events:none;text-align:center}
+.live-notice[hidden]{display:none}
+.live-notice[data-kind="loading"]{bottom:auto;top:45%;background:#152734;font-size:14px}
+.live-switching #chart,.live-switching .chart-signal,.live-switching .stream,.live-switching .structure-statusbar,.live-switching .quote{opacity:.35}
 
 /* V6 layout: fill any viewport ratio (720p, 16:10, 21:9 ultrawide, portrait, phone). */
 .app{max-width:none}

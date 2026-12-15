@@ -18,6 +18,7 @@
     "emit_ms": {"type": "integer"},
     "received_at_utc": {"type": "string"},
     "gaps": {"type": "integer", "minimum": 0},
+    "gaps_pending": {"type": "integer", "minimum": 0},
     "event_id": {"type": "string", "minLength": 1},
     "cursor": {"type": ["integer", "null"]},
     "transport": {"enum": ["rest", "ws"]},
