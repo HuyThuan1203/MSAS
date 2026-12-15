@@ -62,6 +62,7 @@ def http_smoke(url: str, simulated: bool) -> dict:
 
     health = get("/api/health")
     assert health["ok"] and health["datasets"] >= 4 and health["realtime"] == simulated
+    assert health["version"] == "7.0.0-rc.1"
     candles = get("/api/datasets/btcusd-sample")["candles"][:12]
     request = urllib.request.Request(
         url + "/api/desktop/analyze",
@@ -120,7 +121,7 @@ def provider_smoke(report: Path) -> None:
 def show_window(url: str, home: Path, smoke: Path | None) -> None:
     import webview
 
-    window = webview.create_window("MSAS 1.1.0", url, width=1440, height=900, min_size=(900, 560))
+    window = webview.create_window("MSAS 7.0.0 RC1", url, width=1440, height=900, min_size=(900, 560))
 
     def gui_smoke() -> None:
         try:
@@ -171,7 +172,7 @@ def serve(args, home: Path) -> None:
             "simulator": simulated, "default_provider": providers,
             "autostart": [{"provider": providers, "symbol": "BTCUSDT", "timeframes": ["M15"]}],
         },
-        "storage": {"data_dir": str(home / "market_data")},
+        "storage": {"data_dir": str(home / "market_data"), **({"backend": "shadow"} if args.live_test else {})},
     }, env={})
     # Offer other venues on first install. Only the selected source is polled.
     if not (simulated or args.self_test or args.replay) and not (home / "msas.config.json").exists():
@@ -179,6 +180,14 @@ def serve(args, home: Path) -> None:
             "okx", "coinbase", "kraken", "binance_usdm", "bybit_linear"
         ]
         config.validate(cfg)
+    # The desktop ships the protected native chart engine, not the Node service worker.
+    # Do not start a missing JS worker even when Node happens to be installed on the host.
+    cfg["realtime"]["engine_worker"] = "off"
+    if (cfg.get("notifications") or {}).get("enabled") or (cfg.get("plugins") or {}).get("enabled"):
+        print("V7 desktop candidate: notifications and plugins require the separate MSAS service.", flush=True)
+    cfg["notifications"]["enabled"] = False
+    cfg["plugins"]["enabled"] = []
+    server.APP_VERSION = "7.0.0-rc.1"
     server.configure(cfg)
 
     class Handler(server.Handler):

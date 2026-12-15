@@ -59,6 +59,7 @@ PORT = int(CONFIG['server']['port'])
 HOST = CONFIG['server']['host']
 LIVE = None  # market_gateway.manager.LiveManager when real-time is enabled
 NOTIFIER = None  # notifications.Notifier when notifications.enabled
+APP_VERSION = '5.5.0'  # overridden by versioned desktop entry point
 
 
 class Server(ThreadingHTTPServer):
@@ -279,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith('/api/live/') or path.startswith('/api/diagnostics/'):
                 return self.live_get(path,parse_qs(parsed.query))
             if path=='/api/health':
-                return self.reply_json(200,{'ok':True,'service':'market-structure','version':'5.5.0','schema_version':'1.0.0','datasets':len(datasets()),
+                return self.reply_json(200,{'ok':True,'service':'market-structure','version':APP_VERSION,'schema_version':'1.0.0','datasets':len(datasets()),
                                             'realtime':bool(LIVE),'live_series':len(LIVE.series) if LIVE else 0})
             if path=='/api/datasets':
                 return self.reply_json(200,{'datasets':datasets()})

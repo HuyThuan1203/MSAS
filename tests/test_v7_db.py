@@ -397,8 +397,15 @@ class MigrationToolTests(unittest.TestCase):
         st = S.SqliteSeriesStore(db, self.data, 'binance', 'BTCUSDT', 'M1')
         self.assertEqual(st.load(), SeriesStore(self.data, 'binance', 'BTCUSDT', 'M1').load())
         db.close()
-        day = next((self.data / 'live' / 'binance' / 'BTCUSDT' / 'M1').glob('2*.csv'))
-        day.write_text(day.read_text().replace(',101.5,', ',101.25,'))
+        days = sorted((self.data / 'live' / 'binance' / 'BTCUSDT' / 'M1').glob('2*.csv'))
+        targets = [p for p in days if ',101.5,' in p.read_text(encoding='utf-8')]
+        self.assertEqual(len(targets), 1, 'fixture must contain the corrected candle')
+        day = targets[0]
+        original = day.read_bytes()
+        self.assertEqual(original.count(b',101.5,'), 1)
+        altered = original.replace(b',101.5,', b',101.25,', 1)
+        self.assertNotEqual(original, altered)
+        day.write_bytes(altered)
         code, rep = self.run_tool()
         self.assertEqual((code, rep['verdict']), (1, 'FAIL'))
         bad = [s for s in rep['series'] if s['status'] == 'FAIL']

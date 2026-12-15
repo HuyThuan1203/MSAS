@@ -16,7 +16,9 @@ from pathlib import Path
 from build_desktop_windows import BASE_JS, BASELINE, NATIVE_TAIL, ROOT, parity, run, stage_payload
 
 QUICKJS_COMMIT = "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
-VERSION = "1.1.0"
+VERSION = "7.0.0"
+RELEASE_VERSION = "7.0.0-rc.1"
+SOURCE_COMMIT = "bf10deba08134c9faa4eb8244a67c21738c0a917"
 MIN_MACOS = "13.0"
 
 
@@ -59,6 +61,8 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
         "--distpath", work / "dist", "--workpath", work / "pyinstaller", "--specpath", work,
         "--paths", ROOT, "--paths", ROOT / "app",
         "--collect-all", "webview", "--collect-data", "certifi",
+        "--collect-submodules", "market_gateway",
+        "--add-data", f"{ROOT / 'market_gateway' / 'db' / 'migrations'}:market_gateway/db/migrations",
         "--add-data", f"{stage / 'static'}:static", "--add-data", f"{stage / 'samples'}:samples",
         "--add-binary", f"{engine}:.", "--add-data", f"{stage / 'QUICKJS-LICENSE.txt'}:.",
         ROOT / "scripts" / "desktop_macos_entry.py",
@@ -93,16 +97,19 @@ def create_and_test_dmg(app: Path, work: Path, release: Path, arch: str) -> Path
     run(["ditto", app, staging / app.name])
     (staging / "Applications").symlink_to("/Applications")
     (staging / "Install.txt").write_text(
-        f"MSAS {VERSION} for macOS {MIN_MACOS}+ ({arch})\n\n"
+        f"MSAS {RELEASE_VERSION} for macOS {MIN_MACOS}+ ({arch})\n\n"
         "Drag MSAS to Applications, then open MSAS from Applications.\n"
-        "Python, the analysis engine and all application dependencies are included.\n"
+        "Python, the chart analysis engine and desktop dependencies are included.\n"
+        "V7 desktop candidate: WebSocket gateway, gap recovery, settings and optional SQLite.\n"
+        "Server-side Node engine, Telegram/APNs and plugin lifecycle require the separate service; not included in this desktop candidate.\n"
+        "The chart uses the existing native prefix bridge; desktop latency is not certified against browser benchmarks.\n"
         "Live mode starts with BTCUSDT M15. Public market endpoints require internet access.\n"
         "App data and logs: ~/Library/Application Support/MSAS/\n\n"
         "This build has an ad-hoc signature and no Apple notarization. "
         "Gatekeeper may require a per-app approval in Privacy & Security.\n",
         encoding="utf-8",
     )
-    dmg = release / f"MSAS_{VERSION}_macOS_{arch}.dmg"
+    dmg = release / f"MSAS_{RELEASE_VERSION}_macOS_{arch}.dmg"
     run(["hdiutil", "create", "-fs", "HFS+", "-format", "UDZO",
          "-volname", f"MSAS {VERSION}", "-srcfolder", staging, dmg])
     run(["hdiutil", "verify", dmg])
@@ -152,6 +159,13 @@ def main() -> None:
         parity(engine, work, stage, release)
         app = bundle_app(work, stage, engine, arch)
         dmg = create_and_test_dmg(app, work, release, arch)
+        (release / "BUILD_MANIFEST.json").write_text(json.dumps({
+            "version": RELEASE_VERSION, "source_commit": SOURCE_COMMIT,
+            "build_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+            "architecture": arch, "minimum_macos": MIN_MACOS,
+            "scope": "V7 desktop candidate; server-side Node engine, Telegram/APNs and plugin lifecycle excluded",
+            "signing": "ad-hoc; not notarized", "desktop_latency": "not certified",
+        }, indent=2), encoding="utf-8")
         (release / "SHA256SUMS.txt").write_text(
             hashlib.sha256(dmg.read_bytes()).hexdigest() + f"  {dmg.name}\n", encoding="ascii",
         )
