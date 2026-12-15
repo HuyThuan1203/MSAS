@@ -496,6 +496,8 @@ def section_follow(browser, base):
     page.click("#followLive")
     page.wait_for_function(f"MSASStudio.snapshot().current==MSASStudio.snapshot().head")
     check("G.return-snaps-to-newest", page.evaluate("MSASStudio.snapshot().current") == n0 + 3)
+    # The control is updated by the next drawn frame, not by the click itself.
+    page.evaluate("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1))))")
     check("G.return-hidden-after", not page.is_visible("#followLive"))
     # following again: next candle advances
     page.evaluate("c=>MSASStudio.appendClosed(c)", base_payload["candles"][n0 + 4])
