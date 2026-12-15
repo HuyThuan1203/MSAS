@@ -141,6 +141,22 @@ def native_final_allowed(provider, strict: bool = False) -> bool:
     return st['eligible'] or (st['waived'] and not strict)
 
 
+_RFC3339 = re.compile(r'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d+))?Z')
+
+
+def rfc3339_ms(value) -> int | None:
+    """'2026-12-15T18:17:00.123456789Z' -> epoch ms (fraction truncated); None when it is not that exact UTC form."""
+    m = _RFC3339.fullmatch(str(value))
+    if not m:
+        return None
+    try:
+        y, mo, d, h, mi, s = map(int, m.groups()[:6])
+        return int(datetime(y, mo, d, h, mi, s, tzinfo=timezone.utc).timestamp()) * 1000 + \
+            int((m.group(7) or '0')[:3].ljust(3, '0'))
+    except ValueError:
+        return None
+
+
 class SubscribeByMessage:
     """Venues that subscribe with a message after the upgrade (everything except Binance) open one fixed URL."""
 
@@ -625,15 +641,6 @@ class CoinbaseSpot(SubscribeByMessage, SpotWindow):
         self._seq = seq
         return True
 
-    @staticmethod
-    def _rfc3339_ms(value) -> int | None:
-        m = re.fullmatch(r'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.(\d+))?Z', str(value))
-        if not m:
-            return None
-        y, mo, d, h, mi, s = map(int, m.groups()[:6])
-        frac = int((m.group(7) or '0')[:3].ljust(3, '0'))
-        return int(datetime(y, mo, d, h, mi, s, tzinfo=timezone.utc).timestamp()) * 1000 + frac
-
     def ws_parse(self, text):
         """-> list of (stream, 'kline', (Bar(closed=False), event_ms)) or None."""
         try:
@@ -647,7 +654,7 @@ class CoinbaseSpot(SubscribeByMessage, SpotWindow):
                 return None
             if msg.get('channel') != 'candles':
                 return None                                  # subscriptions, heartbeats
-            event_ms = self._rfc3339_ms(msg.get('timestamp'))
+            event_ms = rfc3339_ms(msg.get('timestamp'))
             newest = {}
             for event in msg['events']:
                 for c in event['candles']:
@@ -672,12 +679,79 @@ class CoinbaseSpot(SubscribeByMessage, SpotWindow):
                 for c in body['candles']], set()
 
 
-class KrakenSpot(SpotWindow):
+class KrakenSpot(SubscribeByMessage, SpotWindow):
     id, name, venue, base = 'kraken', 'Kraken Spot', 'KRAKEN', 'https://api.kraken.com'
     finality_settle_ms = 1000   # docs/live/V6_FINALITY.md
     symbols, max_limit = _USD, 720
     intervals = {'M1': '1', 'M5': '5', 'M15': '15', 'H1': '60'}
     time_path, clock_unit = '/0/public/Time', 1000
+
+    # ---- V7.1 WebSocket (I23). Source: https://docs.kraken.com/api/docs/websocket-v2/ohlc, .../websocket-v2/ping and
+    # https://docs.kraken.com/api/docs/guides/spot-ws-intro (read 2026-12-16). Public v2 endpoint wss://ws.kraken.com/v2,
+    # no auth. `ohlc` intervals 1/5/15/30/60/240/1440 ...; update on every trade; NO closed flag (the deprecated
+    # `timestamp` is the interval END, `interval_begin` the start); app-level ping `{"method":"ping"}`; idle connection
+    # closed after ~1 min; ~150 connection attempts / rolling 10 min per IP (else a 10 min IP ban); after a drop do not
+    # reconnect faster than once per 5 s. The stream is forming-only and REST stays the only final.
+    ws_url = 'wss://ws.kraken.com/v2'
+    ws_forming_only = True
+    ws_ping_text = '{"method":"ping"}'
+    ws_min_reconnect_s = 5.0
+    ws_max_connects_per_10min = 60
+
+    def _pair(self, symbol):
+        return self.check_symbol(symbol)[:-3] + '/USD'            # v2 uses BTC, not XBT
+
+    def ws_streams(self, symbol, tf):
+        return [f'ohlc:{self._pair(symbol)}:{self.interval(tf)}']
+
+    def _ws_msgs(self, method, streams, req_id):
+        by_interval: dict[str, list[str]] = {}
+        for s in streams:
+            _, pair, interval = s.split(':')
+            by_interval.setdefault(interval, []).append(pair)
+        return [json.dumps({'method': method, 'req_id': int(req_id) * 100 + i,
+                            'params': {'channel': 'ohlc', 'symbol': pairs, 'interval': int(interval)}})
+                for i, (interval, pairs) in enumerate(sorted(by_interval.items(), key=lambda kv: int(kv[0])))]
+
+    def ws_initial(self, streams, req_id):
+        return self._ws_msgs('subscribe', streams, req_id)
+
+    def ws_subscribe(self, streams, req_id):
+        return self._ws_msgs('subscribe', streams, req_id)
+
+    def ws_unsubscribe(self, streams, req_id):
+        return self._ws_msgs('unsubscribe', streams, req_id)
+
+    def ws_parse(self, text):
+        """-> list of (stream, 'kline', (Bar(closed=False), event_ms)) or None."""
+        try:
+            msg = json.loads(text)
+            if not isinstance(msg, dict):
+                raise ValueError('frame')
+            if msg.get('method') in ('subscribe', 'unsubscribe'):
+                if msg.get('success') is not True:
+                    self.ws_count('rejected')
+                return None
+            if msg.get('channel') != 'ohlc' or msg.get('type') not in ('snapshot', 'update'):
+                return None                                      # heartbeat, status, pong
+            event_ms = rfc3339_ms(msg.get('timestamp'))
+            newest = {}
+            for row in msg['data']:
+                begin = rfc3339_ms(row['interval_begin'])
+                if begin is None:
+                    raise ValueError('interval_begin')
+                key = (row['symbol'], int(row['interval']))
+                if key not in newest or begin > newest[key][0]:
+                    newest[key] = (begin, row)
+            out = []
+            for (pair, interval), (begin, row) in newest.items():
+                bar = self.ws_bar(str(interval), begin, float(row['open']), float(row['high']), float(row['low']),
+                                  float(row['close']), float(row['volume']), False)
+                if bar is not None:
+                    out.append((f'ohlc:{pair}:{interval}', 'kline', (bar, event_ms)))
+            return out or None
+        except (TypeError, KeyError, ValueError, OverflowError, AttributeError, IndexError):
+            raise ProviderError('Malformed stream payload') from None
 
     def clock(self, body):
         return body['result']['unixtime']
