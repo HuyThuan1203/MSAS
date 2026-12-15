@@ -450,30 +450,50 @@ class Series:
         c = sorted(opens)
         return [T.end_ms(self.tf, a) for a, b in zip(c, c[1:]) if b != T.end_ms(self.tf, a)]
 
+    def _ask(self, provider, target: int, stop: int, now: int):
+        """One look at a hole: (candles of target..stop, where the answer ends, requests used). Venues with a fixed
+        query window answer nothing when the window itself is empty, so move on window by window."""
+        at = target
+        for used in range(1, 6):
+            page = provider.klines(self.symbol, self.tf, provider.max_limit, start_ms=at, now_ms=now)
+            page = [b for b in page if b.closed and b.open_ms >= target and valid_ohlc(b)]
+            if page:
+                return [b for b in page if b.open_ms < stop], max(b.open_ms for b in page), used
+            for _ in range(provider.max_limit):
+                at = T.end_ms(self.tf, at)
+            if at >= stop:
+                break
+        return [], min(at, stop), used
+
+    def _answered(self, asked: dict, holes, first: int, last: int, settled_before: int) -> None:
+        """Holes inside first..last got an answer without their candle. For an old one that is final; near the
+        live edge the venue may only be late, so it takes GAP_ANSWERS of them."""
+        for m in holes:
+            if first <= m <= last:
+                asked[m] = self.GAP_ANSWERS if m < settled_before and m < last else asked.get(m, 0) + 1
+
     def _fill_holes(self, provider, bars: list[Bar], now: int):
         """Fetch what closed while the app was off BEFORE the history is published, so nobody is handed a
         history with a hole that the next poll would fill anyway."""
         with self.store.lock:
             have = {r['open_ms'] for r in self.store.load()}
         have |= {b.open_ms for b in bars if b.closed}
-        bars, asked, stop = list(bars), {}, time.monotonic() + self.BOOT_FILL_S
-        for _ in range(self.BOOT_FILL_PAGES):
+        bars, asked, stop, pages = list(bars), {}, time.monotonic() + self.BOOT_FILL_S, 0
+        tail = sorted(have)[-32:]
+        while pages < self.BOOT_FILL_PAGES:
             target = next((m for m in self._holes(have) if m not in asked), None)
             if target is None or time.monotonic() > stop:
                 break
             self._set_status('backfilling', 'fetching candles missed while offline')
             try:
-                page = provider.klines(self.symbol, self.tf, provider.max_limit, start_ms=target, now_ms=now)
+                page, end, used = self._ask(provider, target, tail[-1] + 1, now)
             except ProviderError:
                 break                                    # the history we have is still good; polls retry
-            page = [b for b in page if b.closed and b.open_ms >= target and valid_ohlc(b)]
+            pages += used
             have |= {b.open_ms for b in page}
             # Older rows first: the latest observation of a candle wins in _ordered().
             bars = page + bars
-            end = max((b.open_ms for b in page), default=target)
-            for m in self._holes(have):
-                if target <= m <= end:
-                    asked[m] = 1
+            self._answered(asked, self._holes(have), target, end, tail[0])
         return bars, asked
 
     def _pending_gaps(self) -> list[int]:
@@ -484,11 +504,11 @@ class Series:
     def _freshness(self, now):
         pending = len(self._pending_gaps())
         if pending:
-            self._set_status('gap', f'{pending} gap(s) in provider history, repairing')
+            self._set_status('gap', f'{pending} gap(s) in provider history, asking the provider again')
         elif not self.candles or self._overdue(self.candles[-1]['open_ms'], now):
             self._set_status('stale', 'Waiting for a finalized provider candle')
         else:
-            self._set_status('live', f'{self.gaps} gap(s): the provider has no candle there' if self.gaps else '')
+            self._set_status('live', f'{self.gaps} gap(s): the provider returned no candles there' if self.gaps else '')
 
     def _overdue(self, last, now):
         return T.end_ms(self.tf, T.end_ms(self.tf, last)) <= now
@@ -541,13 +561,18 @@ class Series:
             target = holes[self._repair_cursor % len(holes)]
             self._repair_cursor += 1
             if start is not None and target < start:
-                page = provider.klines(self.symbol, self.tf, provider.max_limit, start_ms=target, now_ms=now)
-                bars.extend(b for b in page if b.closed and target <= b.open_ms < start and valid_ohlc(b))
+                try:
+                    page, end, _ = self._ask(provider, target, start, now)
+                except ProviderError as exc:
+                    if getattr(exc, 'retry_after', 0):
+                        raise                            # told to slow down: no further request now
+                    page, end = [], target               # old history unavailable: new candles still go on
+                bars.extend(page)
                 recovered = any(b.open_ms == target for b in bars)
                 self._repair_failures = 0 if recovered else min(6, self._repair_failures + 1)
                 self._repair_due = 0 if recovered else time.monotonic() + (
                     2 if self._pending_gaps() else 2 ** self._repair_failures)
-                covered.append((target, max((b.open_ms for b in bars), default=target)))
+                covered.append((target, end))
         if start is None:
             bars = provider.klines(self.symbol, self.tf, 3, now_ms=now)
         else:
@@ -576,9 +601,8 @@ class Series:
             self._apply(bars)
             if start is not None:
                 covered.append((start, max((b.open_ms for b in bars if b.closed), default=start)))
-            for m in self._missing:
-                if any(a <= m <= z for a, z in covered):
-                    self._asked[m] = self._asked.get(m, 0) + 1
+            for a, z in covered:
+                self._answered(self._asked, self._missing, a, z, start if start is not None else 0)
             self._freshness(now)
 
     def _apply(self, bars: list[Bar]) -> None:  # lock held

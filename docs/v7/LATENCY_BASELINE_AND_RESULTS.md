@@ -53,14 +53,36 @@ A 10-minute re-measurement with the native final gave final p50 235 ms (it was 7
 - The WS partial interval p50 was 836 ms.
 - OKX stays on REST settle, because 8 samples are too few to trust the native final.
 
-## Browser end to end (Chromium, 1.2 min, Binance spot)
+## One-hour soak (Binance spot, two series at the same time)
 
-| Segment | p50 | p95 |
+Commit `9c5cae7`, 60 min each, REST reconcile every 30 s.
+
+| Metric | BTCUSDT M1 | ETHUSDT M5 |
 |---|---|---|
-| Venue event → rendered frame | 84 ms | 168 ms |
-| Candle end → closed candle rendered | 135 ms | – |
-| SSE receive → frame | 2 ms | – |
-| Gateway receive → durable commit | ≈10 ms | – |
+| Finals published | 60 | 12 |
+| Final latency p50 / p95 / p99 / max | 131 / 277 / 331 / 361 ms | 151 / 328 / 351 / 357 ms |
+| Reference WS final p50 / p95 | 118 / 260 ms | 154 / 329 ms |
+| Forming info age p50 / p95 / p99 | 374 / 1 342 / 1 840 ms | 500 / 1 910 / 3 462 ms |
+| Finals equal to the reference | 28 of 28 compared | 6 of 6 compared |
+| Corrections after final | 0 | 0 |
+
+The reference connection recorded only 28 and 6 finals in that hour, so 32 and 6 finals have no independent comparison.
+The owner reduced the soak from 3 hours to 1 hour. The 24 h extension was not run.
+
+## Browser end to end (Chromium, 15 min, Binance spot BTCUSDT M1, commit `9c5cae7`)
+
+Forming updates are sent at most every 50 ms.
+
+| Segment | p50 | p95 | p99 |
+|---|---|---|---|
+| Gateway receive → rendered frame | 6 ms | **61 ms** | 71 ms |
+| Closed candle: receive → frame | – | **28 ms** | – |
+| Venue event → rendered frame | 120 ms | 180 ms | – |
+| Candle end → closed candle rendered | 151 ms | 191 ms | – |
+| Gateway receive → durable commit | – | 12.3 ms | – |
+| Engine per closed bar | – | 0.6 ms | – |
+
+With the earlier forming cadence, receive → frame p95 was 115 ms, above the 100 ms target.
 
 ## Load test
 
@@ -75,6 +97,9 @@ Synthetic exchange, 100 series × 20 SSE clients, 120 s, with the engine worker 
 | Engine round trip p50 / p95 | 70 / 288 ms (queue 0) |
 | CPU | 162 % of one core |
 | RSS | 93 → 421 MB |
+
+The independent QA repeated the load on `9c5cae7` for 60 s: 5 900 / 5 900 finals, closed p50 / p95 / p99 32 / 79 / 109 ms, CPU 146 % of one core.
+The 500 series / 100 clients stretch goal was not run.
 
 The first load run found three defects, all fixed before the run above:
 
@@ -91,4 +116,4 @@ The 50 000-bar replay `analyzePrefix` step has p95 0.022 ms and max 60.8 ms (the
 ## Not measured
 
 - Real iPhone and Telegram delivery latency (blocked: no device or credentials).
-- A multi-hour WS soak with 23 h rotation (rotation is covered by unit tests only).
+- A WS soak longer than 1 hour, and the 23 h connection rotation on a live venue (rotation is covered by unit tests only).

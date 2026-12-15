@@ -204,6 +204,29 @@ class DeliveryTests(Base):
         self.assertEqual(len(self.tx.calls), 2)
         self.assertEqual(self.tx.calls[1]['reply_to'], self.tx.calls[0]['message_id'])
 
+    def test_signal_that_comes_back_after_its_retraction(self):
+        n = self.make()
+        new = rec()
+        back = rec(status='retract')
+        back.update(supersedes=new['id'], dedupe_key=new['dedupe_key'])
+        sent = []
+        for r in (new, new, back, back, new, new, back, back):      # every record is also replayed once
+            n.on_signal(entry(r))
+            n.run_once()
+            sent.append(len(self.tx.calls))
+        self.assertEqual(sent, [1, 1, 2, 2, 3, 3, 4, 4])
+
+    def test_retraction_of_an_alert_that_died_unsent_is_not_delivered(self):
+        n = self.make()
+        new = rec()
+        back = rec(status='retract')
+        back.update(supersedes=new['id'], dedupe_key=new['dedupe_key'])
+        n.on_signal(entry(new))
+        n.on_signal(entry(back))
+        n.outbox.mark_dead(self.rows()[0][0], 'max attempts')
+        n.run_once()
+        self.assertEqual(len(self.tx.calls), 0)
+
     def test_signal_lookup_uses_an_index(self):
         n = self.make()
         seen, query = [], self.db.query

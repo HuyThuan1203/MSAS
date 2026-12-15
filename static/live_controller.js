@@ -29,6 +29,7 @@ function view(history){
 // While the server repairs a gap the chart stays visible but frozen: candles and labels already drawn are
 // kept, nothing new is analysed across the hole, and the notice says why. Gaps the provider has no candle
 // for (`gaps_pending` 0) do not block: the series runs on and the notice states how many are missing.
+let drawn=null;    // lineage of the data last drawn: a venue fallback keeps the series id
 const pendingOf=x=>x?.gaps_pending??x?.gaps??0;
 let missing=0;
 function blockGap(value,gaps=0){
@@ -41,10 +42,10 @@ function notice(){
  const n=$('liveNotice');if(!n)return;
  // Until the snapshot of the series being opened is drawn, the chart still shows the previous one.
  const shown=!!key&&S()?.datasetId()==='live:'+key;
- const text=!key?'':status==='error'?'':!shown?t('noticeLoading',{name:label(key)}):blocked?t('noticeRepair',{gaps:missing||1})
+ const text=!key?'':!shown?t(status==='error'?'noticeFailed':'noticeLoading',{name:label(key)}):blocked?t('noticeRepair',{gaps:missing||1})
    :missing?t('noticeMissing',{gaps:missing}):'';
  n.textContent=text;n.hidden=!text;n.dataset.kind=!key||shown?(blocked?'repair':'missing'):'loading';
- document.body.classList.toggle('live-switching',!!key&&!shown&&status!=='error');
+ document.body.classList.toggle('live-switching',!!key&&!shown);
 }
 
 async function getJSON(path,options){
@@ -118,7 +119,7 @@ async function sync(k,g){
  warmup=!!p.live.warmup;
  blockGap(pendingOf(p.live)>0,p.live.gaps);
  // Never a blank chart: a series that is not on screen yet is drawn with what is known.
- if(!blocked||S().datasetId()!==p.dataset.id)S().load(p);
+ if(!blocked||S().datasetId()!==p.dataset.id||drawn!==lineage){S().load(p);drawn=lineage;}
  setStatus(p.live.status,p.live.detail);
  connect(k,g,p.live.last_event_id);
 }

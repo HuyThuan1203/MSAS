@@ -92,6 +92,40 @@ class GapRecoveryTests(unittest.TestCase):
             s.step()
         self.assertEqual((s.status, s.gaps), ('live', 1))
 
+    def test_failing_repair_does_not_stop_new_candles(self):
+        from market_gateway.adapters import ProviderError
+        s, q = self.restart_after(300)
+        real = s.provider.klines
+
+        def old_pages_fail(*a, start_ms=None, **k):
+            if start_ms is not None and start_ms < T0 + 200 * M1:
+                raise ProviderError('history down')
+            return real(*a, start_ms=start_ms, **k)
+        s.provider.klines = old_pages_fail
+        s.step()
+        self.assertEqual(s.gaps, 1)
+        for i in range(300, 306):
+            self.extend(i, i + 1)
+            s._repair_due = 0
+            s.step()
+        self.assertEqual(s.candles[-1]['open_ms'], T0 + 305 * M1)
+        s.provider.klines = real
+        s._repair_due = 0
+        s.step()
+        self.assertEqual((s.status, s.gaps, len(s.candles)), ('live', 0, 296))
+
+    def test_venue_with_a_fixed_window_and_an_empty_first_window(self):
+        s, q = self.restart_after(4000, skip=range(60, 1500))
+        real = s.provider.klines
+
+        def windowed(*a, start_ms=None, **k):
+            rows = real(*a, start_ms=start_ms, **k)
+            return rows if start_ms is None else [b for b in rows if b.open_ms < start_ms + 1000 * M1]
+        s.provider.klines = windowed
+        s.step()
+        self.assertEqual((s.status, s.gaps), ('live', 1))
+        self.assertEqual(len(s.candles), 50 + 2500)
+
 
 if __name__ == '__main__':
     unittest.main()

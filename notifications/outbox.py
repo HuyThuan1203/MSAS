@@ -96,22 +96,34 @@ class Notifier:
         user; otherwise the latest one about the same signal that can. The exact one may be unknown (the engine
         forgets the id of an update over a restart) or dead (all attempts failed) while the alert before it was read."""
         rows = self.db.query('SELECT state, message_ref FROM notification_outbox WHERE destination = ? AND '
-                             'event_id = ? AND revision = 0', (destination, rec['supersedes']))
+                             'event_id = ? AND id < ? ORDER BY revision DESC LIMIT 1',
+                             (destination, rec['supersedes'], before or 2**62))
         if rows and rows[0][0] in LIVE_STATES:
             return rows[0]
         last = self._latest(destination, rec, before)
         return last[:2] if last and last[2]['status'] != 'retract' else None
 
     def _latest(self, destination, rec, before=None):
-        """(state, message_ref, record) of the newest other message about the same signal that is not dead, or None.
+        """(state, message_ref, record, row id) of the newest other message about the same signal that is not dead, or None.
         `before`: only outbox rows older than this id."""
         if not rec.get('dedupe_key'):
             return None
-        rows = self.db.query("SELECT state, message_ref, payload FROM notification_outbox WHERE destination = ? AND "
+        rows = self.db.query("SELECT state, message_ref, payload, id FROM notification_outbox WHERE destination = ? AND "
                              "event_id <> ? AND json_extract(payload, '$.record.dedupe_key') = ? AND id < ? "
                              f"AND state IN ({','.join('?' * len(LIVE_STATES))}) ORDER BY id DESC LIMIT 1",
                              (destination, rec['id'], rec['dedupe_key'], before or 2**62, *LIVE_STATES))
-        return (rows[0][0], rows[0][1], json.loads(rows[0][2])['record']) if rows else None
+        return (rows[0][0], rows[0][1], json.loads(rows[0][2])['record'], rows[0][3]) if rows else None
+
+    def _revision(self, destination, rec) -> int:
+        """0, so the same record is never sent twice, unless the user's last word on this signal is the opposite:
+        a signal that came back after its retraction, or the retraction of one that came back."""
+        last = self._latest(destination, rec)
+        if not last or (last[2]['status'] == 'retract') == (rec.get('status', 'new') == 'retract'):
+            return 0
+        newest = self.db.query('SELECT MAX(id), COUNT(*) FROM notification_outbox WHERE destination = ? AND '
+                               'event_id = ?', (destination, rec['id']))[0]
+        # _latest skips this record itself: if this record is the newer of the two, it is a plain repeat.
+        return newest[1] if newest[1] and newest[0] < last[3] else 0
 
     def _already_told(self, destination, rec) -> bool:
         """A signal replayed as new after a restart, whose corrected form was already sent under another id."""
@@ -154,7 +166,7 @@ class Notifier:
                 if action == 'defer':
                     due = extra
             payload = {'record': rec, 'key': entry.get('key'), 'bypass': bypass, 'enq_ms': now}
-            self.outbox.enqueue(dest, rec['id'], 0, payload, next_attempt_ms=due)
+            self.outbox.enqueue(dest, rec['id'], self._revision(dest, rec), payload, next_attempt_ms=due)
             n += 1
         self.stats['enqueued'] += n
         return n
@@ -203,6 +215,9 @@ class Notifier:
             orig = self._original(it['destination'], rec, oid)
             if orig and orig[0] in ('pending', 'sending'):
                 self._defer(oid, now + 1000)   # original not out yet: keep order, reply once it has a message id
+                return False
+            if rec['status'] == 'retract' and not (orig and orig[0] in LIVE_STATES):
+                self.outbox.mark_dead(oid, 'the alert it takes back was never delivered')
                 return False
             reply_to = orig[1] if orig and orig[0] == 'sent' else None
         rules = Rules.from_dict(d['rules'])

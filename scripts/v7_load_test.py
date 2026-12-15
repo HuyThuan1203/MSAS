@@ -9,7 +9,7 @@ Checks: every closed candle reaches every connected client in order with no
 gap (else the client must have received ``resync``), publish -> client receive
 latency, engine queue/latency, process CPU and RSS.
 
-  python scripts/v7_load_test.py --series 100 --clients 20 --seconds 120 --out C:/HT/data/temp/msas_v7/g3
+  python scripts/v7_load_test.py --series 100 --clients 20 --seconds 120 --out qa-artifacts/v7
 """
 from __future__ import annotations
 

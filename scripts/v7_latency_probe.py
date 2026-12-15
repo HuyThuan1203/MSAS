@@ -20,7 +20,7 @@ Metrics (all in ms unless stated):
   ref_final_latency  reference k.x=true receive - candle end
   final_parity       candidate closed OHLCV == reference final kline OHLCV
 
-Usage:  python scripts/v7_latency_probe.py --path v6 --minutes 20 --out C:/HT/data/temp/msas_v7/g0
+Usage:  python scripts/v7_latency_probe.py --path v6 --minutes 20 --out qa-artifacts/v7
 """
 from __future__ import annotations
 
