@@ -26,10 +26,26 @@ let replay=false,blocked=false,warmup=false;
 function view(history){
  replay=history;setStatus(status,detail);
 }
-function blockGap(value){
- blocked=value;
+// While the server repairs a gap the chart stays visible but frozen: candles and labels already drawn are
+// kept, nothing new is analysed across the hole, and the notice says why. Gaps the provider has no candle
+// for (`gaps_pending` 0) do not block: the series runs on and the notice states how many are missing.
+let drawn=null;    // lineage of the data last drawn: a venue fallback keeps the series id
+const pendingOf=x=>x?.gaps_pending??x?.gaps??0;
+let missing=0;
+function blockGap(value,gaps=0){
+ blocked=value;missing=gaps;
  document.body.classList.toggle('live-gap',blocked);
  $('exportAudit').disabled=blocked;
+ notice();
+}
+function notice(){
+ const n=$('liveNotice');if(!n)return;
+ // Until the snapshot of the series being opened is drawn, the chart still shows the previous one.
+ const shown=!!key&&S()?.datasetId()==='live:'+key;
+ const text=!key?'':!shown?t(status==='error'?'noticeFailed':'noticeLoading',{name:label(key)}):blocked?t('noticeRepair',{gaps:missing||1})
+   :missing?t('noticeMissing',{gaps:missing}):'';
+ n.textContent=text;n.hidden=!text;n.dataset.kind=!key||shown?(blocked?'repair':'missing'):'loading';
+ document.body.classList.toggle('live-switching',!!key&&!shown);
 }
 
 async function getJSON(path,options){
@@ -67,6 +83,7 @@ function decorate(select){
 }
 function setStatus(s,d=''){
  status=s||status;detail=d||'';
+ notice();
  const pill=$('liveStatus');if(!pill)return;
  const back=$('returnLive');
  if(back)back.hidden=!key||!replay||blocked;
@@ -100,8 +117,9 @@ async function sync(k,g){
  if(!p||g!==gen)return;                         // superseded by a newer open/resync
  lineage=p.live.lineage_id;boot=p.live.boot;storage=p.live.storage||'';
  warmup=!!p.live.warmup;
- blockGap(!!(p.live.gaps||p.meta.gaps));
- if(!blocked)S().load(p);
+ blockGap(pendingOf(p.live)>0,p.live.gaps);
+ // Never a blank chart: a series that is not on screen yet is drawn with what is known.
+ if(!blocked||S().datasetId()!==p.dataset.id||drawn!==lineage){S().load(p);drawn=lineage;}
  setStatus(p.live.status,p.live.detail);
  connect(k,g,p.live.last_event_id);
 }
@@ -137,10 +155,9 @@ function connect(k,g,after){
    }
    if(type==='source.changed'||type==='history.reset'||type==='resync')return fn(ev);
    if(ev.lineage_id&&ev.lineage_id!==lineage)return resync();
-   if(ev.gaps||type==='gap.detected'){
-    blockGap(true);setStatus('gap');return;
-   }
-   if(blocked){if(ev.gaps===0)resync();return;}
+   if(pendingOf(ev)>0){blockGap(true,ev.gaps);setStatus('gap');return;}
+   if(blocked)return resync();
+   if((ev.gaps||0)!==missing)blockGap(false,ev.gaps||0);
    fn(ev);
    if(g===gen&&['candle.closed','candle.corrected'].includes(type))S().record?.(ev,ingest);
   }catch(_){resync();}

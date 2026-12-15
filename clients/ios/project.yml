@@ -1,0 +1,56 @@
+name: MSAS
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # No development team and no signing identity are committed. The owner sets them in Xcode
+    # (Signing & Capabilities) or via DEVELOPMENT_TEAM on the command line, never in this file.
+    CODE_SIGN_STYLE: Automatic
+packages:
+  MSASCore:
+    path: MSASCore
+targets:
+  MSAS:
+    type: application
+    platform: iOS
+    sources: [MSAS]
+    dependencies:
+      - package: MSASCore
+    info:
+      path: MSAS/Info.plist
+      properties:
+        CFBundleDisplayName: MSAS
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.msas
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  MSASTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [MSASTests]
+    dependencies:
+      - target: MSAS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.msas.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  MSAS:
+    build:
+      targets:
+        MSAS: all
+        MSASTests: [test]
+    test:
+      targets: [MSASTests]

@@ -1,0 +1,14 @@
+{
+  "id": "provider_template",
+  "version": "1.0.0",
+  "contract_version": "msas.live/7.0",
+  "category": "provider_adapter",
+  "description": "Template showing how a provider adapter maps onto market_gateway.adapters.Provider (REST klines plus optional ws_* hooks). Not registered as a live provider and not dispatched events.",
+  "capabilities": ["provider.rest_klines"],
+  "permissions": {"network": {"hosts": ["klines.example.invalid"]}, "filesystem": {"scope": "none"}, "secrets": []},
+  "budget": {"max_queue": 1, "max_ms_per_call": 5000, "max_calls_per_sec": 10},
+  "license": "MIT",
+  "entrypoint": "plugins.builtin.provider_template.plugin:create",
+  "tests": ["tests/test_v7_plugins.py"],
+  "rollback": "Nothing to undo: a provider adapter plugin is only wired by the integrator, never by enabling it. Remove the integrator registration."
+}

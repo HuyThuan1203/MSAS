@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/HuyThuan1203/MSAS/schemas/live_event.v7.schema.json",
+  "title": "MSAS live event, contract msas.live/7.0 (superset of msas.live.v1)",
+  "type": "object",
+  "required": ["event_schema", "contract", "id", "boot", "type", "subscription_id", "lineage_id", "series_key",
+               "emit_ms", "received_at_utc", "source", "gaps", "event_id", "cursor", "transport", "source_event_ms", "trace"],
+  "properties": {
+    "event_schema": {"const": "msas.live.v1"},
+    "contract": {"const": "msas.live/7.0"},
+    "id": {"type": "integer", "minimum": 1},
+    "boot": {"type": "string", "minLength": 1},
+    "type": {"enum": ["candle.partial", "candle.closed", "candle.corrected", "history.reset", "gap.detected",
+                      "feed.status", "source.changed"]},
+    "subscription_id": {"type": "string"},
+    "lineage_id": {"type": "string"},
+    "series_key": {"type": "string"},
+    "emit_ms": {"type": "integer"},
+    "received_at_utc": {"type": "string"},
+    "gaps": {"type": "integer", "minimum": 0},
+    "gaps_pending": {"type": "integer", "minimum": 0},
+    "event_id": {"type": "string", "minLength": 1},
+    "cursor": {"type": ["integer", "null"]},
+    "transport": {"enum": ["rest", "ws"]},
+    "source_event_ms": {"type": ["integer", "null"]},
+    "trace": {
+      "type": "object",
+      "properties": {
+        "receive_ms": {"type": ["integer", "null"]},
+        "normalize_ms": {"type": ["integer", "null"]},
+        "commit_ms": {"type": ["integer", "null"]},
+        "publish_ms": {"type": ["integer", "null"]}
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["provider", "venue", "feed", "symbol", "timeframe", "price_basis"],
+      "properties": {
+        "provider": {"type": "string"}, "venue": {"type": "string"}, "feed": {"type": "string"},
+        "symbol": {"type": "string"}, "timeframe": {"type": "string"}, "price_basis": {"type": "string"},
+        "volume_kind": {"type": "string"}
+      }
+    },
+    "finality": {"enum": ["forming", "final_native", "final_settled", "corrected"]},
+    "revision": {"type": "integer", "minimum": 1},
+    "closed": {"type": "boolean"},
+    "status": {"enum": ["connecting", "backfilling", "live", "delayed", "stale", "gap", "reconnecting",
+                        "market_closed", "offline", "error", "source_changed"]},
+    "candle": {
+      "type": ["object", "null"],
+      "required": ["time", "open_ms", "close_ms", "open", "high", "low", "close", "volume", "revision", "index"],
+      "properties": {
+        "time": {"type": "string"}, "open_ms": {"type": "integer"}, "close_ms": {"type": "integer"},
+        "open": {"type": "number"}, "high": {"type": "number"}, "low": {"type": "number"}, "close": {"type": "number"},
+        "volume": {"type": ["number", "null"]}, "revision": {"type": "integer", "minimum": 1},
+        "index": {"type": "integer", "minimum": 0}
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"type": {"enum": ["candle.partial", "candle.closed", "candle.corrected"]}}},
+     "then": {"required": ["finality", "revision", "closed", "candle"]}},
+    {"if": {"properties": {"type": {"const": "candle.partial"}}},
+     "then": {"properties": {"finality": {"const": "forming"}, "closed": {"const": false}}}},
+    {"if": {"properties": {"type": {"const": "candle.closed"}}},
+     "then": {"properties": {"finality": {"enum": ["final_native", "final_settled"]}, "closed": {"const": true}}}},
+    {"if": {"properties": {"type": {"const": "candle.corrected"}}},
+     "then": {"properties": {"finality": {"const": "corrected"}, "closed": {"const": true}}}},
+    {"if": {"properties": {"type": {"const": "feed.status"}}}, "then": {"required": ["status"]}}
+  ]
+}

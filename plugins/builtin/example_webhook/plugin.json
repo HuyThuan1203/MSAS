@@ -1,0 +1,16 @@
+{
+  "id": "example_webhook",
+  "version": "1.0.0",
+  "contract_version": "msas.live/7.0",
+  "category": "output_channel",
+  "description": "Template notification channel: POSTs each signal to a webhook through the injected, allowlisted fetch. Ships with a reserved .invalid host; it does nothing until an operator edits a copy.",
+  "capabilities": ["notify.webhook"],
+  "subscribes": ["signal"],
+  "permissions": {"network": {"hosts": ["hooks.example.invalid"]}, "filesystem": {"scope": "none"}, "secrets": ["WEBHOOK_TOKEN"]},
+  "budget": {"max_queue": 100, "max_ms_per_call": 3000, "max_calls_per_sec": 5},
+  "config_schema": {"endpoint": {"type": "string", "default": "https://hooks.example.invalid/msas"}},
+  "license": "MIT",
+  "entrypoint": "plugins.builtin.example_webhook.plugin:create",
+  "tests": ["tests/test_v7_plugins.py"],
+  "rollback": "Remove example_webhook@1.0.0 from plugins.enabled. No local state is written."
+}

@@ -6,7 +6,9 @@ imported files never needs the network.
 """
 from __future__ import annotations
 
+import hmac
 import json
+import time
 import mimetypes
 import os
 import queue
@@ -17,7 +19,7 @@ from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse, urlencode
 
 from importer import DataError, MAX_UPLOAD_BYTES, SUPPORTED, normalize
 
@@ -56,6 +58,12 @@ LEGACY_DATA = (BASE / 'data').resolve()
 PORT = int(CONFIG['server']['port'])
 HOST = CONFIG['server']['host']
 LIVE = None  # market_gateway.manager.LiveManager when real-time is enabled
+NOTIFIER = None  # notifications.Notifier when notifications.enabled
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128   # V7 load test: the default 5 refused bursts of SSE clients
 
 
 def configure(cfg: dict) -> None:
@@ -124,15 +132,62 @@ def datasets():
     return results
 
 
+# V7 private API (docs/v7/SECURITY_AND_DATA_RIGHTS.md). Token from env only, never from a
+# repo file. Unset = V6 behaviour (loopback desktop/replay use). MSAS_REQUIRE_TOKEN=1 makes
+# a missing token a startup error (the private always-on service sets it).
+API_TOKEN=os.environ.get('MSAS_API_TOKEN','')
+_FAILS={}            # ip -> [count, window_start]
+FAIL_LIMIT,FAIL_WINDOW=10,60.0
+
+
+def token_ok(value: str) -> bool:
+    return bool(API_TOKEN) and bool(value) and hmac.compare_digest(value.encode(),API_TOKEN.encode())
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version='MarketStructureStudio/5.0'
+
+    def authorized(self, parsed) -> bool:
+        """Every /api/* except /api/health needs the token when one is configured:
+        'Authorization: Bearer <t>', the HttpOnly cookie set by /?token=<t>, or ?token= (EventSource)."""
+        if not API_TOKEN or not parsed.path.startswith('/api/') or parsed.path=='/api/health':
+            return True
+        ip=self.client_address[0];now=time.monotonic()
+        count,start=_FAILS.get(ip,(0,now))
+        if now-start>FAIL_WINDOW: count,start=0,now
+        if count>=FAIL_LIMIT:
+            self.reply_json(429,{'error':'Too many failed authentication attempts.','code':'AUTH_RATE_LIMIT'});return False
+        auth=self.headers.get('Authorization','')
+        cookie=next((c.split('=',1)[1] for c in self.headers.get('Cookie','').split('; ') if c.startswith('msas_token=')),'')
+        query=(parse_qs(parsed.query).get('token') or [''])[0]
+        if token_ok(auth[7:] if auth.startswith('Bearer ') else '') or token_ok(cookie) or token_ok(query):
+            return True
+        _FAILS[ip]=(count+1,start)
+        self.reply_json(401,{'error':'Authentication required.','code':'AUTH_REQUIRED'});return False
+
+    def token_login(self, parsed) -> bool:
+        """/?token=<t>: set an HttpOnly cookie and drop the token from the address bar."""
+        q=parse_qs(parsed.query)
+        if parsed.path.startswith('/api/') or 'token' not in q or not token_ok(q['token'][0]):
+            return False
+        rest=urlencode([(k,v) for k,vs in q.items() if k!='token' for v in vs])   # re-encoded: no CR/LF in the header
+        self.send_response(303)
+        self.send_header('Set-Cookie',f'msas_token={API_TOKEN}; HttpOnly; SameSite=Strict; Path=/')
+        self.send_header('Location',parsed.path+('?'+rest if rest else ''))
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+        return True
     def log_message(self, fmt, *args):
-        print('%s %s' % (self.address_string(),fmt%args),file=sys.stderr,flush=True)
+        line=re.sub(r'token=[^&\s"]+','token=***',fmt%args)     # never log the API token
+        print('%s %s' % (self.address_string(),line),file=sys.stderr,flush=True)
 
     def reply_json(self, status: int, data):
         payload=json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
+        self.reply(status,payload,'application/json; charset=utf-8')
+
+    def reply(self, status: int, payload: bytes, ctype: str):
         self.send_response(status)
-        self.send_header('Content-Type','application/json; charset=utf-8')
+        self.send_header('Content-Type',ctype)
         self.send_header('Content-Length',str(len(payload)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
@@ -165,6 +220,19 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/live/events':
             s=self.live_series(qs)
             return s and self.stream_events(s,qs)
+        if path=='/api/live/signals':
+            # V7: notification records from the server-side canonical engine (closed candles only)
+            key=(qs.get('subscription_id') or [None])[0]
+            try: limit=int((qs.get('limit') or ['100'])[0])
+            except ValueError: limit=100
+            return self.reply_json(200,{'engine':LIVE.engine.status() if LIVE.engine else None,
+                                        'signals':LIVE.recent_signals(key,limit)})
+        if path=='/api/diagnostics/snapshot':
+            from market_gateway import diagnostics
+            return self.reply_json(200,diagnostics.snapshot(LIVE,LIVE.plugin_host))
+        if path=='/api/diagnostics/metrics':
+            from market_gateway import diagnostics
+            return self.reply(200,diagnostics.metrics(LIVE,LIVE.plugin_host).encode('utf-8'),'text/plain; version=0.0.4; charset=utf-8')
         return self.reply_json(404,{'error':'API không tồn tại.'})
 
     def stream_events(self, s, qs):
@@ -206,8 +274,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed=urlparse(self.path);path=parsed.path
+        if self.token_login(parsed) or not self.authorized(parsed): return
         try:
-            if path.startswith('/api/live/'):
+            if path.startswith('/api/live/') or path.startswith('/api/diagnostics/'):
                 return self.live_get(path,parse_qs(parsed.query))
             if path=='/api/health':
                 return self.reply_json(200,{'ok':True,'service':'market-structure','version':'5.5.0','schema_version':'1.0.0','datasets':len(datasets()),
@@ -232,6 +301,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed=urlparse(self.path)
+        if not self.authorized(parsed): return
         if parsed.path=='/api/live/subscriptions':
             if not LIVE:
                 return self.reply_json(503,{'error':'Real-time data is disabled.','code':'REALTIME_DISABLED'})
@@ -286,6 +356,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_json(500,{'error':'Lỗi máy chủ trong quá trình nhập tệp.'})
 
     def do_DELETE(self):
+        if not self.authorized(urlparse(self.path)): return
         path=urlparse(self.path).path
         if path.startswith('/api/live/subscriptions/'):
             key=unquote(path.removeprefix('/api/live/subscriptions/'))
@@ -326,17 +397,33 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(cfg: dict | None = None, on_ready=None) -> None:
     """Start the HTTP server; start the live gateway when realtime.enabled."""
-    global LIVE
+    global LIVE, NOTIFIER
     if cfg is not None:
         configure(cfg)
-    server=ThreadingHTTPServer((HOST,PORT),Handler)
-    server.daemon_threads=True
+    loopback=HOST in ('127.0.0.1','localhost','::1')
+    if not API_TOKEN and os.environ.get('MSAS_REQUIRE_TOKEN')=='1':
+        raise SystemExit('MSAS_REQUIRE_TOKEN=1 but MSAS_API_TOKEN is not set; refusing to start.')
+    if not API_TOKEN and not loopback:
+        print(f'WARNING: listening on {HOST} without MSAS_API_TOKEN; anyone who can reach this port can use the API.',flush=True)
+    server=Server((HOST,PORT),Handler)
     url=f'http://{HOST}:{PORT}'
     print(f'Market Structure available at {url}',flush=True)
     if CONFIG['realtime']['enabled']:
         from market_gateway.manager import LiveManager
         LIVE=LiveManager(CONFIG)
         LIVE.start()
+        if (CONFIG.get('notifications') or {}).get('enabled'):
+            from notifications import attach
+            from market_gateway.db import open_db
+            db=LIVE.db or open_db(LIVE.root/str(CONFIG['storage'].get('db_file','msas.sqlite3')))
+            NOTIFIER=attach(LIVE,CONFIG,db)
+            print('Notifications ON (transport: %s)'%('telegram' if NOTIFIER and NOTIFIER.bot else 'none - outbox only'),flush=True)
+        plug=CONFIG.get('plugins') or {}
+        if plug.get('enabled'):
+            from plugins.runtime import PluginHost  # a bad id@version raises here: fail closed
+            LIVE.plugin_host=PluginHost(enabled=plug['enabled'],config=plug.get('config'),data_dir=LIVE.root/'plugins')
+            LIVE.signal_listeners.append(LIVE.plugin_host.on_signal)
+            print('Plugins ON: %s'%(', '.join(LIVE.plugin_host.slots) or 'none accepted'),flush=True)
         print(f'Real-time data ON  -> {LIVE.root} (retention {CONFIG["storage"]["retention_days"]} days)',flush=True)
     else:
         print('Real-time data OFF (replay/import only). Enable: python run.py --realtime true',flush=True)
@@ -344,6 +431,7 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
     try: server.serve_forever(poll_interval=0.25)
     except KeyboardInterrupt: pass
     finally:
+        if NOTIFIER: NOTIFIER.stop()
         if LIVE: LIVE.stop()
         server.server_close()
 

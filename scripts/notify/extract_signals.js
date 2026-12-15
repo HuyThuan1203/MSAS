@@ -229,4 +229,6 @@ function main() {
 }
 // A retract needs the original event for text; rebuild from stored record fields.
 function findF(base, rec) { return base.found.find((f) => f.ev.id === rec.source.event_id) ; }
-main();
+// V7: engine_worker/worker.js reuses these exact functions (one signal logic, not two).
+module.exports = {KINDS, lv, prepare, buildRecord, analyse, loadCatalog, material, closeMs};
+if (require.main === module) main();

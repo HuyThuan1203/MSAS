@@ -65,7 +65,7 @@ candle is therefore ≤ poll interval + request time.
 |---|---|---|---|
 | L0 | transient error (network, 5xx, 429) | exponential backoff 2..60 s with jitter, status RECONNECTING | no |
 | L1 | closes missed while disconnected | same-provider REST backfill, replayed in order, page by page | no |
-| — | provider has no candle for an interval | `gap.detected`, status GAP, nothing fabricated | no |
+| — | provider has no candle for an interval | `gap.detected`, status GAP while it is asked for again, then LIVE with the gap reported; nothing fabricated | no |
 | L3 | `fallback_after_failures` errors, or a permanent error (e.g. HTTP 451 region block, bad symbol) | next provider in `default_provider + fallback_providers`; fresh history; `source.changed` | **yes** |
 
 A series never falls back to the synthetic `simulated` provider.

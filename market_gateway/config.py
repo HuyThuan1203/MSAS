@@ -29,6 +29,12 @@ DEFAULTS = {
         'fallback_providers': ['bybit'],
         'fallback_after_failures': 5,
         'poll_seconds': 2.0,
+        # V7: 'auto' streams over WebSocket where the adapter supports it (REST
+        # still bootstraps, reconciles and repairs); 'rest' is the V6 rollback.
+        'transport': 'auto',
+        'ws_reconcile_seconds': 30,
+        # server-side canonical engine for alerts: 'auto' (on when Node exists) | 'off'
+        'engine_worker': 'auto',
         'history_limit': 500,
         'max_subscriptions': 16,
         'idle_release_minutes': 10,
@@ -36,9 +42,18 @@ DEFAULTS = {
         'simulator': False,   # offline synthetic test feed; never used as fallback
         'autostart': [{'provider': 'binance', 'symbol': 'BTCUSDT', 'timeframes': ['M1', 'M15']}],
     },
+    # V7 alerts (notifications/__init__.py); OFF by default, real Telegram sends also need
+    # env MSAS_TELEGRAM_BOT_TOKEN and notifications.telegram.enabled=true.
+    'notifications': {'enabled': False},
+    # V7 plugins: list of 'id@version' from plugins/builtin; empty = plugin host not started
+    'plugins': {'enabled': [], 'config': {}},
     'storage': {
         # Relative paths are resolved against the repository root.
         'data_dir': 'market_data',
+        # V7: 'csv' (default, V6), 'shadow' (CSV authoritative + SQLite written and compared),
+        # 'sqlite' (explicit cutover only after scripts/v7_migrate_csv_to_sqlite.py PASS)
+        'backend': 'csv',
+        'db_file': 'msas.sqlite3',
         'retention_days': 30,
         'retention_days_by_timeframe': {'D1': 3650, 'W1': 3650, 'MN1': 3650},
         'cleanup_interval_minutes': 60,
@@ -95,10 +110,14 @@ def validate(cfg: dict) -> None:
     if not isinstance(names, list) or any(not isinstance(n, str) or n not in EXTRA_PROVIDERS for n in names):
         raise ValueError('Unknown additional provider. Choose from: ' + ', '.join(EXTRA_PROVIDERS))
     rt['enabled'] = parse_bool(rt['enabled'])
+    if str(rt.get('transport', 'auto')).lower() not in ('auto', 'ws', 'rest'):
+        raise ValueError("realtime.transport must be 'auto', 'ws' or 'rest'")
     if float(rt['poll_seconds']) < 0.5:
         raise ValueError('realtime.poll_seconds must be >= 0.5 (provider rate limits)')
     if not 50 <= int(rt['history_limit']) <= 1000:
         raise ValueError('realtime.history_limit must be between 50 and 1000')
+    if str(st.get('backend', 'csv')) not in ('csv', 'shadow', 'sqlite'):
+        raise ValueError("storage.backend must be 'csv', 'shadow' or 'sqlite'")
     if int(st['retention_days']) < 1:
         raise ValueError('storage.retention_days must be >= 1')
     for tf, days in st.get('retention_days_by_timeframe', {}).items():

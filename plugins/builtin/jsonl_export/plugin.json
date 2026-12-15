@@ -1,0 +1,16 @@
+{
+  "id": "jsonl_export",
+  "version": "1.0.0",
+  "contract_version": "msas.live/7.0",
+  "category": "storage_export",
+  "description": "Appends signals and closed/corrected candles to a local JSONL file inside the plugin data directory.",
+  "capabilities": ["export.jsonl"],
+  "subscribes": ["signal", "candle.closed", "candle.corrected"],
+  "permissions": {"network": {"hosts": []}, "filesystem": {"scope": "plugin_data"}, "secrets": []},
+  "budget": {"max_queue": 1000, "max_ms_per_call": 200, "max_calls_per_sec": 200},
+  "config_schema": {"dir": {"type": "string", "default": "export"}, "filename": {"type": "string", "default": "events.jsonl"}},
+  "license": "MIT",
+  "entrypoint": "plugins.builtin.jsonl_export.plugin:create",
+  "tests": ["tests/test_v7_plugins.py"],
+  "rollback": "Remove jsonl_export@1.0.0 from plugins.enabled. The JSONL file under the plugin data directory is left in place and can be deleted by hand."
+}

@@ -4,3 +4,6 @@ samples/raw/*.csv -text
 
 # Keep normalized/generated CSV output consistent across platforms.
 samples/normalized/*.csv text eol=lf
+
+# Generated stress fixtures: manifest hashes are over LF bytes (fresh Windows clones failed).
+fixtures/generated/*.csv text eol=lf

@@ -1,0 +1,5 @@
+retry: 3000
+
+event: resync
+data: {"type":"resync","reason":"events not replayable"}
+

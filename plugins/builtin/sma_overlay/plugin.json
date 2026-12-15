@@ -1,0 +1,16 @@
+{
+  "id": "sma_overlay",
+  "version": "1.0.0",
+  "contract_version": "msas.live/7.0",
+  "category": "chart_overlay",
+  "description": "Presentation-only simple moving average of closed candle closes. Read-only: never feeds the structure engine.",
+  "capabilities": ["overlay.sma"],
+  "subscribes": ["candle.closed", "candle.corrected"],
+  "permissions": {"network": {"hosts": []}, "filesystem": {"scope": "none"}, "secrets": []},
+  "budget": {"max_queue": 500, "max_ms_per_call": 50, "max_calls_per_sec": 500},
+  "config_schema": {"period": {"type": "integer", "default": 20}, "keep": {"type": "integer", "default": 500}},
+  "license": "MIT",
+  "entrypoint": "plugins.builtin.sma_overlay.plugin:create",
+  "tests": ["tests/test_v7_plugins.py"],
+  "rollback": "Remove sma_overlay@1.0.0 from plugins.enabled. State is in memory only."
+}

@@ -112,7 +112,8 @@ class RecoveryTests(unittest.TestCase):
         hidden = self.fx.candles.pop(missing)
         s = self.series
         s.step()
-        self.assertEqual(s.status, 'gap')
+        # An old hole the venue answered without its candle is reported, not blocking (V7), and still repaired.
+        self.assertEqual((s.gaps, s.status_view()['gaps_pending']), (1, 0))
         q = s.listen(None).queue
         self.fx.candles[missing] = hidden
         self.fx.add(65, 10, 14, 9, 10)

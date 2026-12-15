@@ -36,8 +36,14 @@ from . import config as C
 from . import timeframes as T
 from .adapters import EXTRA_PROVIDERS, PROVIDERS, REAL_PROVIDERS, Bar, ProviderError
 from .store import SeriesStore, cleanup, ensure_layout
+from .streaming import StreamHub
 
 SCHEMA = 'msas.live.v1'
+CONTRACT = 'msas.live/7.0'   # docs/v7/DATA_CONTRACT.md (superset of msas.live.v1)
+PARTIAL_MIN_S = 0.05         # path A: at most one forming update per series per 50 ms
+# After a restart the last few stored candles are analysed again as new: the process may have died after the
+# commit and before the alert was enqueued. Signal ids are deterministic, so consumers drop the repeats.
+REPLAY_CANDLES = 3
 REPLAY_EVENTS = 5000       # replay ring per series
 MAX_LISTENERS = 20         # SSE clients per series
 QUEUE_SIZE = 2000
@@ -67,6 +73,18 @@ class Listener:
         self.overflow = False   # set when an event could not be queued -> client must resync
 
 
+class StreamSink:
+    """Hub-facing side of one series lineage: whatever the hub still delivers after a provider switch is dropped."""
+    def __init__(self, series: 'Series', lineage: str):
+        self.series, self.lineage = series, lineage
+
+    def on_stream(self, stream, kind, payload, receive_ms) -> None:
+        self.series.on_stream(stream, kind, payload, receive_ms, self.lineage)
+
+    def on_stream_state(self, up, detail) -> None:
+        self.series.on_stream_state(up, detail, self.lineage)
+
+
 class Series:
     def __init__(self, mgr: 'LiveManager', provider_id: str, symbol: str, tf: str, autostart: bool = False):
         self.mgr = mgr
@@ -87,12 +105,22 @@ class Series:
         self.thread: threading.Thread | None = None
         self.status = 'connecting'
         self.detail = ''
+        # V7 path A (forming): latest-value cache written by the stream hub thread
+        self._alock = threading.Lock()
+        self._inbox: collections.deque = collections.deque()   # finals and stream state, in arrival order
+        self._wake = threading.Event()
+        self._hub = None
+        self.ws_up = False
+        self.stream_errors = 0
+        self.last_stream_ms = None
         with self.lock:
             self._use_provider(provider_id, reason=None)
 
     # ---- identity (call with lock held) ----------------------------------
     def _use_provider(self, provider_id: str, reason: str | None) -> None:
+        self._detach_stream()
         self.provider = self.mgr.make_provider(provider_id)
+        self.transport = self.mgr.transport_for(self.provider)
         self.store = self.mgr.store_for(provider_id, self.symbol, self.tf)
         self.feed = getattr(self.provider, 'feed', 'spot')
         self.basis = self.provider.capabilities()['price_basis']
@@ -100,6 +128,7 @@ class Series:
         self.lineage_id = f'{self.series_key}#{BOOT_ID}.{next(LINEAGE_SEQ)}'
         self._positions = {}
         self._missing = []
+        self._asked: dict[int, int] = {}      # missing open_ms -> answers of the provider without that candle
         self._repair_cursor = 0
         self._repair_failures = 0
         self._repair_due = 0.0
@@ -108,6 +137,12 @@ class Series:
         self.quiet_retries = 0                 # single transient failures retried without an outage
         self.candles: list[dict] = []
         self.partial: dict | None = None
+        with self._alock:                      # lineage_id is already the new one: see on_stream
+            self._form = None                  # forming candle from the stream (never analysed)
+            self._form_dirty = False
+            self._inbox.clear()                # never splice a queued final of the previous provider
+        self._last_partial_mono = 0.0
+        self._pending_finals: dict[int, tuple] = {}
         self.gaps = 0
         self.bootstrapped = False
         self.status, self.detail = 'connecting', reason or ''
@@ -118,19 +153,98 @@ class Series:
                 'volume_kind': self.provider.capabilities()['volume_kind']}
 
     # ---- events -----------------------------------------------------------
-    def _emit(self, typ: str, **body) -> dict:
+    def _emit(self, typ: str, *, event_id: str | None = None, transport: str = 'rest',
+              source_event_ms: int | None = None, trace: dict | None = None, live: bool = True,
+              batch: list | None = None, **body) -> dict:
+        """live=False: durable log and plugins only. For candles whose clients reload through history.reset.
+        With `batch` the event is only collected; the caller stores all of them with _flush."""
         with self.lock:
-            self.seq += 1
-            ev = {'event_schema': SCHEMA, 'id': self.seq, 'boot': BOOT_ID, 'type': typ, 'subscription_id': self.id,
-                  'lineage_id': self.lineage_id, 'series_key': self.series_key, 'gaps': self.gaps,
-                  'emit_ms': time.time_ns() // 1_000_000, 'source': self.source(), 'received_at_utc': utc_now_iso(), **body}
+            if live:
+                self.seq += 1
+            now = time.time_ns() // 1_000_000
+            ev = {'event_schema': SCHEMA, 'contract': CONTRACT, 'id': self.seq, 'boot': BOOT_ID, 'type': typ,
+                  'subscription_id': self.id, 'lineage_id': self.lineage_id, 'series_key': self.series_key,
+                  'gaps': self.gaps, 'gaps_pending': len(self._pending_gaps()), 'emit_ms': now, 'source': self.source(), 'received_at_utc': utc_now_iso(),
+                  'event_id': event_id or f'{self.lineage_id}|{typ}|{self.seq}', 'cursor': None,
+                  'transport': transport, 'source_event_ms': source_event_ms,
+                  'trace': {'receive_ms': None, 'normalize_ms': None, 'commit_ms': None, **(trace or {}),
+                            'publish_ms': now}, **body}
+            if batch is not None:
+                batch.append(ev)
+                return ev
+            if self.mgr.event_log is not None and typ in ('candle.closed', 'candle.corrected'):
+                try:   # durable cursor (DATA_CONTRACT 2/5); idempotent on event_id
+                    ev['cursor'] = self.mgr.event_log.append([{'event_id': ev['event_id'], 'series_key': self.series_key,
+                                                               'type': typ, 'payload': ev}])[0]
+                except OSError:
+                    pass          # the candle itself is already durable; cursor stays null
+            if self.mgr.plugin_host is not None:
+                self.mgr.plugin_host.on_event(ev)   # non-blocking; each plugin receives its own copy
+            if not live:
+                return ev
             self.ring.append(ev)
+            if self.mgr.engine is not None and typ in ('candle.closed', 'candle.corrected'):
+                self._feed_engine(typ, ev)
             for lst in list(self.listeners):
                 try:
                     lst.queue.put_nowait(ev)
                 except queue.Full:
                     lst.overflow = True   # never drop silently: that client resyncs
             return ev
+
+    def engine_meta(self) -> dict:
+        return {'provider': self.provider.id, 'symbol': self.symbol, 'tf': self.tf, 'lineage': self.lineage_id,
+                'lineage_override': self.lineage_id}
+
+    def _feed_engine(self, typ: str, ev: dict) -> None:   # lock held; enqueue only, never blocks
+        eng = self.mgr.engine
+        if typ == 'candle.closed':
+            eng.submit_append(self.id, ev['candle'])
+        else:
+            eng.submit_correct(self.id, ev['candle']['index'], ev['candle'])
+
+    def _catch_up(self, prior: list[dict]) -> None:   # lock held, after a bootstrap
+        """Candles that closed or were revised while nothing was running are finals like any other: log them and
+        let the engine report their signals (the notifier's age limit drops old alerts). `prior` is what the store
+        held before this bootstrap; empty on a first run, where history is only seeded."""
+        # Older history fetched now (a larger history_limit) is context, not news: it is seeded too.
+        seed = ([r for r in self.candles if r['open_ms'] < prior[0]['open_ms']] + prior[:-REPLAY_CANDLES]
+                if prior else self.candles)
+        if self.mgr.engine is not None:
+            self.mgr.engine.submit_open(self.id, self.engine_meta(), list(seed))
+            if prior:
+                self.mgr.engine.submit_rebase(self.id, self.engine_meta(), list(self.candles))
+        if not prior:
+            return
+        old, log = {r['open_ms']: r for r in prior}, self.mgr.event_log
+        todo = {r['open_ms'] for r in self.candles if old.get(r['open_ms']) != r and r['open_ms'] >= prior[0]['open_ms']}
+        first = log.first_open_ms(self.series_key) if log is not None else None
+        if first is not None:      # also whatever an earlier crash or a busy database kept out of the log
+            ids = {self._event_id(r): r['open_ms'] for r in self.candles if r['open_ms'] >= first}
+            todo |= {ids[x] for x in log.missing(ids)}
+        batch: list[dict] = []
+        for i, rec in enumerate(self.candles):
+            if rec['open_ms'] in todo:
+                fixed = rec.get('revision', 1) > 1
+                self._candle_event('candle.corrected' if fixed else 'candle.closed', rec, i, True,
+                                   'corrected' if fixed else 'final_settled', live=False, batch=batch)
+        self._flush(batch)
+
+    def _flush(self, batch: list[dict]) -> None:
+        log = self.mgr.event_log
+        for at in range(0, len(batch), 500):              # one transaction per 500, not one per candle
+            part = batch[at:at + 500]
+            if log is not None:
+                try:
+                    cursors = log.append([{'event_id': e['event_id'], 'series_key': self.series_key, 'type': e['type'],
+                                           'payload': e} for e in part])
+                    for e, c in zip(part, cursors):
+                        e['cursor'] = c
+                except OSError:
+                    pass                                  # candles are durable; the next start logs them once any event is logged
+            if self.mgr.plugin_host is not None:
+                for e in part:
+                    self.mgr.plugin_host.on_event(e)
 
     def _set_status(self, status: str, detail: str = '') -> None:
         with self.lock:
@@ -145,8 +259,20 @@ class Series:
                 'revision': rec['revision'], 'open': rec['open'], 'high': rec['high'], 'low': rec['low'],
                 'close': rec['close'], 'volume': rec['volume'], 'index': index}
 
-    def _candle_event(self, typ: str, rec: dict, index: int, closed: bool) -> None:
-        self._emit(typ, closed=closed, revision=rec.get('revision', 1),
+    def _event_id(self, rec: dict) -> str:
+        return f'{self.series_key}|{rec["open_ms"]}|r{rec.get("revision", 1)}'
+
+    def _candle_event(self, typ: str, rec: dict, index: int, closed: bool, finality: str,
+                      transport: str = 'rest', source_event_ms: int | None = None, trace: dict | None = None,
+                      live: bool = True, batch: list | None = None) -> None:
+        rev = rec.get('revision', 1)
+        event_id = (self._event_id(rec) if closed
+                    else f'{self.lineage_id}|p|{rec["open_ms"]}|{self.seq + 1}')
+        if trace is None:
+            trace = {'receive_ms': self.received_ms, 'commit_ms': self.committed_ms if closed else None}
+        self._emit(typ, event_id=event_id, transport=transport, source_event_ms=source_event_ms, trace=trace, live=live,
+                   batch=batch,
+                   finality=finality, closed=closed, revision=rev,
                    received_ms=self.received_ms, committed_ms=self.committed_ms if closed else None,
                    timestamps={'candle_open_utc': T.iso(rec['open_ms']),
                                'candle_end_exclusive_utc': T.iso(T.end_ms(self.tf, rec['open_ms']))},
@@ -187,6 +313,8 @@ class Series:
                 else:
                     self._poll()
             self.failures = 0
+            if self.bootstrapped and self._hub is None and self.transport == 'ws':
+                self._attach_stream()
             self.next_due = self._next_poll()
         except ProviderError as exc:
             self._on_error(exc)
@@ -207,9 +335,15 @@ class Series:
     def _next_poll(self) -> float:
         mono = time.monotonic()
         regular = mono + float(self.mgr.rt['poll_seconds'])
+        if self.ws_up and self.transport == 'ws':
+            # The stream delivers forming and final candles; REST only reconciles
+            # (and still verifies every close at end + settle, below).
+            regular = mono + max(float(self.mgr.rt['poll_seconds']), float(self.mgr.rt.get('ws_reconcile_seconds', 30)))
         clock = getattr(self, '_clock', None)
         if not clock or not self.candles or self.tf not in T.FIXED_MS:
             return regular
+        if self._pending_gaps():         # clients wait for this repair; do not leave it to the slow reconcile
+            regular = min(regular, max(mono + 1.0, self._repair_due))
         provider_ms, sampled = clock
         forming_end = T.end_ms(self.tf, T.end_ms(self.tf, self.candles[-1]['open_ms']))
         due = sampled + (forming_end + self.settle_ms() - provider_ms) / 1000 + self.BOUNDARY_MARGIN
@@ -279,6 +413,7 @@ class Series:
         now = provider.server_time_ms()                       # clock BEFORE the data
         self._clock = (now, time.monotonic())
         bars = provider.klines(self.symbol, self.tf, limit, now_ms=now)
+        bars, asked = self._fill_holes(provider, bars, now)
         now = self._final_clock(provider, now)
         bars = self._settle(bars, now)
         # Stored rows the provider clock has not closed yet (clock skew, copied
@@ -289,6 +424,7 @@ class Series:
             if provider is not self.provider:
                 return
             fresh = [rec_of(b) for b in self._ordered(bars) if b.closed]
+            prior = [r for r in self.store.load() if T.end_ms(self.tf, r['open_ms']) <= now]
             self.store.append(fresh)
             self.committed_ms = time.time_ns() // 1_000_000
             self.candles = [r for r in self.store.load() if T.end_ms(self.tf, r['open_ms']) <= now]
@@ -297,21 +433,82 @@ class Series:
                                    **self.source(), 'updated_at_utc': utc_now_iso(),
                                    'closed_rule': 'provider clock >= end + finality settle plus adapter finality checks',
                                    'finality_settle_ms': self.settle_ms(provider)})
+            self._asked = asked
             self._recount_gaps()
             live = [b for b in self._ordered(bars) if not b.closed and
                     (not self.candles or b.open_ms > self.candles[-1]['open_ms'])]
             self.partial = rec_of(live[0]) if live else None
             self.bootstrapped = True
             self._emit('history.reset', rows=len(self.candles), gaps=self.gaps)
+            self._catch_up(prior)
             self._freshness(now)
 
+    # Pages are paced by the provider; what is left over is repaired by the polls that follow at once.
+    BOOT_FILL_PAGES, BOOT_FILL_S, GAP_ANSWERS = 20, 15.0, 3
+
+    def _holes(self, opens) -> list[int]:
+        c = sorted(opens)
+        return [T.end_ms(self.tf, a) for a, b in zip(c, c[1:]) if b != T.end_ms(self.tf, a)]
+
+    def _ask(self, provider, target: int, stop: int, now: int):
+        """One look at a hole: (candles of target..stop, where the answer ends, requests used). Venues with a fixed
+        query window answer nothing when the window itself is empty, so move on window by window."""
+        at = target
+        for used in range(1, 6):
+            page = provider.klines(self.symbol, self.tf, provider.max_limit, start_ms=at, now_ms=now)
+            page = [b for b in page if b.closed and b.open_ms >= target and valid_ohlc(b)]
+            if page:
+                return [b for b in page if b.open_ms < stop], max(b.open_ms for b in page), used
+            for _ in range(provider.max_limit):
+                at = T.end_ms(self.tf, at)
+            if at >= stop:
+                break
+        return [], min(at, stop), used
+
+    def _answered(self, asked: dict, holes, first: int, last: int, settled_before: int) -> None:
+        """Holes inside first..last got an answer without their candle. For an old one that is final; near the
+        live edge the venue may only be late, so it takes GAP_ANSWERS of them."""
+        for m in holes:
+            if first <= m <= last:
+                asked[m] = self.GAP_ANSWERS if m < settled_before and m < last else asked.get(m, 0) + 1
+
+    def _fill_holes(self, provider, bars: list[Bar], now: int):
+        """Fetch what closed while the app was off BEFORE the history is published, so nobody is handed a
+        history with a hole that the next poll would fill anyway."""
+        with self.store.lock:
+            have = {r['open_ms'] for r in self.store.load()}
+        have |= {b.open_ms for b in bars if b.closed}
+        bars, asked, stop, pages = list(bars), {}, time.monotonic() + self.BOOT_FILL_S, 0
+        tail = sorted(have)[-32:]
+        while pages < self.BOOT_FILL_PAGES:
+            target = next((m for m in self._holes(have) if m not in asked), None)
+            if target is None or time.monotonic() > stop:
+                break
+            self._set_status('backfilling', 'fetching candles missed while offline')
+            try:
+                page, end, used = self._ask(provider, target, tail[-1] + 1, now)
+            except ProviderError:
+                break                                    # the history we have is still good; polls retry
+            pages += used
+            have |= {b.open_ms for b in page}
+            # Older rows first: the latest observation of a candle wins in _ordered().
+            bars = page + bars
+            self._answered(asked, self._holes(have), target, end, tail[0])
+        return bars, asked
+
+    def _pending_gaps(self) -> list[int]:
+        """Holes still being repaired. The others were asked for GAP_ANSWERS times and the provider has no such
+        candle: they are reported (`gaps`), never fabricated, and no longer hold the series back."""
+        return [m for m in self._missing if self._asked.get(m, 0) < self.GAP_ANSWERS]
+
     def _freshness(self, now):
-        if self.gaps:
-            self._set_status('gap', f'{self.gaps} gap(s) in provider history')
+        pending = len(self._pending_gaps())
+        if pending:
+            self._set_status('gap', f'{pending} gap(s) in provider history, asking the provider again')
         elif not self.candles or self._overdue(self.candles[-1]['open_ms'], now):
             self._set_status('stale', 'Waiting for a finalized provider candle')
         else:
-            self._set_status('live')
+            self._set_status('live', f'{self.gaps} gap(s): the provider returned no candles there' if self.gaps else '')
 
     def _overdue(self, last, now):
         return T.end_ms(self.tf, T.end_ms(self.tf, last)) <= now
@@ -319,8 +516,8 @@ class Series:
     def _recount_gaps(self) -> None:
         c = self.candles
         self._positions = {r['open_ms']: i for i, r in enumerate(c)}
-        self._missing = [T.end_ms(self.tf, a['open_ms']) for a, b in zip(c, c[1:])
-                         if b['open_ms'] != T.end_ms(self.tf, a['open_ms'])]
+        self._missing = self._holes(self._positions)
+        self._asked = {m: self._asked[m] for m in self._missing if m in self._asked}
         self.gaps = len(self._missing)
 
     def settle_ms(self, provider=None) -> int:
@@ -357,16 +554,25 @@ class Series:
             # everything after them; page until the provider has no more.
             horizon = min(max(3, int(self.mgr.rt.get('revision_bars', 32))), provider.max_limit)
             start = self.candles[-min(horizon, len(self.candles))]['open_ms'] if self.candles else None
+            holes = self._pending_gaps() or list(self._missing)
         bars: list[Bar] = []
-        if self._missing and time.monotonic() >= self._repair_due:
-            target = self._missing[self._repair_cursor % len(self._missing)]
+        covered = []                # [first, last] open times this poll asked the provider for
+        if holes and time.monotonic() >= self._repair_due:
+            target = holes[self._repair_cursor % len(holes)]
             self._repair_cursor += 1
             if start is not None and target < start:
-                page = provider.klines(self.symbol, self.tf, provider.max_limit, start_ms=target, now_ms=now)
-                bars.extend(b for b in page if b.closed and target <= b.open_ms < start)
+                try:
+                    page, end, _ = self._ask(provider, target, start, now)
+                except ProviderError as exc:
+                    if getattr(exc, 'retry_after', 0):
+                        raise                            # told to slow down: no further request now
+                    page, end = [], target               # old history unavailable: new candles still go on
+                bars.extend(page)
                 recovered = any(b.open_ms == target for b in bars)
                 self._repair_failures = 0 if recovered else min(6, self._repair_failures + 1)
-                self._repair_due = 0 if recovered else time.monotonic() + 2 ** self._repair_failures
+                self._repair_due = 0 if recovered else time.monotonic() + (
+                    2 if self._pending_gaps() else 2 ** self._repair_failures)
+                covered.append((target, end))
         if start is None:
             bars = provider.klines(self.symbol, self.tf, 3, now_ms=now)
         else:
@@ -393,6 +599,10 @@ class Series:
                 return
             self.received_ms = time.time_ns() // 1_000_000
             self._apply(bars)
+            if start is not None:
+                covered.append((start, max((b.open_ms for b in bars if b.closed), default=start)))
+            for a, z in covered:
+                self._answered(self._asked, self._missing, a, z, start if start is not None else 0)
             self._freshness(now)
 
     def _apply(self, bars: list[Bar]) -> None:  # lock held
@@ -406,6 +616,7 @@ class Series:
             committed = self.store.committed(r['open_ms'] for r in fresh)
             self.committed_ms = time.time_ns() // 1_000_000
         inserted = False
+        silent = []          # finals that clients get through history.reset instead of their own event
         last = self.candles[-1]['open_ms'] if self.candles else None
         for ms, rec in committed.items():
             if last is None or ms > last:
@@ -416,29 +627,245 @@ class Series:
                 self._positions[ms] = len(self.candles)
                 self.candles.append(rec)
                 last = ms
-                if not inserted:
-                    self._candle_event('candle.closed', rec, len(self.candles) - 1, True)
+                if inserted:
+                    silent.append(('candle.closed', rec, 'final_settled'))
+                else:
+                    self._candle_event('candle.closed', rec, len(self.candles) - 1, True, 'final_settled')
             elif ms in self._positions:
                 i = self._positions[ms]
                 if self.candles[i] != rec:
                     self.candles[i] = rec
-                    if not inserted:
-                        self._candle_event('candle.corrected', rec, i, True)
+                    if inserted:
+                        silent.append(('candle.corrected', rec, 'corrected'))
+                    else:
+                        self._candle_event('candle.corrected', rec, i, True, 'corrected')
             else:
                 self.candles.append(rec)
+                silent.append(('candle.closed', rec, 'final_settled'))
                 inserted = True
         if inserted:
             self.candles.sort(key=lambda r: r['open_ms'])
             self._recount_gaps()
+            for typ, rec, finality in silent:
+                self._candle_event(typ, rec, self._positions[rec['open_ms']], True, finality, live=False)
             self._emit('history.reset', rows=len(self.candles), reason='late candle filled a gap')
+            if self.mgr.engine is not None:   # same series, changed history: report what it adds or takes back
+                self.mgr.engine.submit_rebase(self.id, self.engine_meta(), list(self.candles))
         if partial and last is not None and partial['open_ms'] <= last:
             partial = None
+        if self.ws_up and self.transport == 'ws':
+            return            # the stream owns the forming candle; a REST snapshot is older
         if partial != self.partial:
             self.partial = partial
             if partial is None:
                 self._emit('candle.partial', closed=False, candle=None)
             else:
-                self._candle_event('candle.partial', partial, len(self.candles), False)
+                self._candle_event('candle.partial', partial, len(self.candles), False, 'forming')
+
+    # ---- V7 stream (path A forming, path B native final) ----------------------
+    def _attach_stream(self) -> None:
+        hub = self.mgr.hub_for(self.provider)
+        if hub is None:
+            return
+        self._hub, self._sink = hub, StreamSink(self, self.lineage_id)
+        hub.add(self.provider.ws_streams(self.symbol, self.tf), self._sink)
+
+    def _detach_stream(self) -> None:
+        hub, self._hub = getattr(self, '_hub', None), None
+        if hub is not None:
+            hub.remove(self._sink)
+        self.ws_up = False
+
+    def on_stream_state(self, up: bool, detail: str, lineage: str | None = None) -> None:      # hub thread
+        with self._alock:
+            if lineage is not None and lineage != self.lineage_id:
+                return                 # message of a provider this series no longer uses
+            if not up:
+                self._form = None      # the cache may have missed trades; REST partial takes over
+            self._inbox.append(('state', up, detail))
+        self._wake.set()
+
+    def on_stream(self, stream: str, kind: str, payload, receive_ms: int, lineage: str | None = None) -> None:   # hub thread
+        self.last_stream_ms = receive_ms
+        if kind == 'kline':
+            bar, src = payload
+            with self._alock:
+                if lineage is not None and lineage != self.lineage_id:
+                    return
+                if bar.closed:
+                    self._inbox.append(('final', bar, src, receive_ms, self.lineage_id))
+                    self._wake.set()
+                    return
+                f = self._form
+                if f is None or bar.open_ms > f['open_ms']:
+                    self._form = {'open_ms': bar.open_ms, 'open': bar.open, 'high': bar.high, 'low': bar.low,
+                                  'close': bar.close, 'volume': bar.volume, 'E': src, 'tE': 0, 'recv': receive_ms}
+                elif bar.open_ms == f['open_ms']:
+                    f.update(open=bar.open, high=max(f['high'], bar.high), low=min(f['low'], bar.low),
+                             volume=bar.volume, recv=receive_ms)
+                    if src is None or src >= f['tE']:      # no venue time (OKX): arrival order
+                        f['close'] = bar.close
+                    if src is not None:
+                        f['E'] = src if f['E'] is None else max(f['E'], src)
+                else:
+                    return
+                self._form_dirty = True
+        elif kind == 'trade':
+            trade_ms, price, src = payload
+            if not math.isfinite(price) or price <= 0:
+                return
+            with self._alock:
+                if lineage is not None and lineage != self.lineage_id:
+                    return
+                f = self._form
+                if f is None or trade_ms < f['open_ms']:
+                    return              # no snapshot yet, or a late trade of a finalized candle
+                end = T.end_ms(self.tf, f['open_ms'])
+                if trade_ms >= end:
+                    for _ in range(3):  # trades may skip a whole quiet candle
+                        if trade_ms < T.end_ms(self.tf, end):
+                            break
+                        end = T.end_ms(self.tf, end)
+                    else:
+                        return
+                    self._form = {'open_ms': end, 'open': price, 'high': price, 'low': price, 'close': price,
+                                  'volume': None, 'E': src, 'tE': src, 'recv': receive_ms}
+                else:
+                    f.update(high=max(f['high'], price), low=min(f['low'], price), close=price,
+                             tE=src, E=src if f['E'] is None else max(f['E'], src), recv=receive_ms)
+                self._form_dirty = True
+        else:
+            return
+        self._wake.set()
+
+    def pump(self) -> float | None:
+        """Series thread: apply queued stream finals in order, then the forming
+        update. Returns seconds until a held forming update may be sent."""
+        while self._inbox:
+            try:
+                item = self._inbox.popleft()
+            except IndexError:                 # cleared by a provider switch
+                break
+            if item[0] == 'final':
+                self._on_final(*item[1:])
+            elif item[0] == 'state':
+                self._on_state(item[1], item[2])
+        if self._pending_finals:
+            self._retry_pending()
+        return self._maybe_partial()
+
+    def _on_state(self, up: bool, detail: str) -> None:
+        if up == self.ws_up:
+            return
+        self.ws_up = up
+        if not up:
+            self.stream_errors += 1
+            self.next_due = time.monotonic()      # REST takes over immediately and repairs any gap
+        with self.lock:
+            self._emit('feed.status', transport='ws', status=self.status,
+                       detail=('stream connected' if up else 'stream reconnecting; REST polling meanwhile'))
+
+    def _provider_now(self) -> int | None:
+        clock = getattr(self, '_clock', None)
+        return None if clock is None else int(clock[0] + (time.monotonic() - clock[1]) * 1000)
+
+    def _on_final(self, bar: Bar, src: int, receive_ms: int, lineage: str) -> None:
+        if not getattr(self.provider, 'ws_native_final', False):
+            return                     # finals of this venue come from the REST settle rule only
+        if not valid_ohlc(bar):
+            self.stream_errors += 1
+            self.next_due = time.monotonic()
+            return
+        normalize_ms = time.time_ns() // 1_000_000
+        with self.lock:
+            if not self.bootstrapped or lineage != self.lineage_id:
+                return
+            last = self.candles[-1]['open_ms'] if self.candles else None
+            if last is not None and bar.open_ms <= last:
+                i = self._positions.get(bar.open_ms)
+                old = self.candles[i] if i is not None else None
+                if old is None or any(old[k] != v for k, v in rec_of(bar).items() if k != 'revision'):
+                    self.next_due = time.monotonic()   # REST history decides corrections
+                return
+            if last is not None and bar.open_ms != T.end_ms(self.tf, last):
+                self._pending_finals[bar.open_ms] = (bar, src, receive_ms, lineage)
+                self.next_due = time.monotonic()       # repair the gap through REST first, never skip
+                return
+            with self.store.lock:
+                self.store.append([rec_of(bar)])
+                rec = self.store.committed([bar.open_ms])[bar.open_ms]
+            commit_ms = time.time_ns() // 1_000_000
+            self.received_ms, self.committed_ms = receive_ms, commit_ms
+            self._positions[bar.open_ms] = len(self.candles)
+            self.candles.append(rec)
+            self._pending_finals.pop(bar.open_ms, None)
+            if self.partial and self.partial['open_ms'] <= bar.open_ms:
+                self.partial = None
+            self._candle_event('candle.closed', rec, len(self.candles) - 1, True, 'final_native', transport='ws',
+                               source_event_ms=src, trace={'receive_ms': receive_ms, 'normalize_ms': normalize_ms,
+                                                           'commit_ms': commit_ms})
+            now = self._provider_now()
+            if now is not None:
+                self._freshness(max(now, T.end_ms(self.tf, bar.open_ms)))
+        with self._alock:
+            if self._form is not None:
+                self._form_dirty = True   # the held next forming candle may go out now
+
+    def _retry_pending(self) -> None:
+        with self.lock:
+            last = self.candles[-1]['open_ms'] if self.candles else None
+            for k in [k for k in self._pending_finals if last is not None and k <= last]:
+                del self._pending_finals[k]       # REST already closed it
+            nxt = self._pending_finals.get(T.end_ms(self.tf, last)) if last is not None else None
+        if nxt:
+            self._on_final(*nxt)
+
+    def _maybe_partial(self) -> float | None:
+        if not self._form_dirty or not self.ws_up:
+            return None
+        wait = self._last_partial_mono + PARTIAL_MIN_S - time.monotonic()
+        if wait > 0:
+            return wait
+        with self._alock:
+            f = dict(self._form) if self._form else None
+            self._form_dirty = False
+        if not f:
+            return None
+        with self.lock:
+            if not self.bootstrapped or not self.candles:
+                return None
+            # Only the exact next candle: while the previous final is still in
+            # flight, hold the new forming candle instead of drawing it one slot early.
+            if f['open_ms'] != T.end_ms(self.tf, self.candles[-1]['open_ms']):
+                return None
+            rec = {'open_ms': f['open_ms'], 'open': f['open'], 'high': f['high'], 'low': f['low'],
+                   'close': f['close'], 'volume': f['volume'], 'revision': 1}
+            if rec == self.partial:
+                return None
+            self.partial = rec
+            self._candle_event('candle.partial', rec, len(self.candles), False, 'forming', transport='ws',
+                               source_event_ms=f['E'], trace={'receive_ms': f['recv'],
+                                                              'normalize_ms': time.time_ns() // 1_000_000})
+        self._last_partial_mono = time.monotonic()
+        return None
+
+    def run_stream(self) -> None:
+        """Second worker of a streamed series: never does network I/O, so a slow
+        REST request can not delay a final or a forming update."""
+        timeout = 1.0
+        while not self.stopped.is_set():
+            self._wake.wait(timeout)
+            self._wake.clear()
+            try:
+                wait = self.pump()
+            except Exception as exc:     # report, keep the worker alive; REST still runs
+                wait = None
+                self.stream_errors += 1
+                try:
+                    self._set_status('error', f'stream worker error: {type(exc).__name__}')
+                except Exception:
+                    pass
+            timeout = wait if wait is not None else 1.0
 
     # ---- views ---------------------------------------------------------------
     def snapshot(self) -> dict:
@@ -467,9 +894,14 @@ class Series:
                     'provider': self.provider.id, 'symbol': self.symbol, 'timeframe': self.tf,
                     'series_key': self.series_key, 'warmup': self.store.truncated,
                     'bootstrapped': self.bootstrapped, 'closed_rows': len(self.candles), 'gaps': self.gaps,
+                    'gaps_pending': len(self._pending_gaps()),
                     'last_event_id': self.seq, 'quiet_retries': self.quiet_retries,
                     'partial': self.ui_candle(self.partial, len(self.candles)) if self.partial else None,
                     'listeners': len(self.listeners), 'autostart': self.autostart,
+                    'transport': 'ws' if (self.ws_up and self.transport == 'ws') else 'rest',
+                    'stream_errors': self.stream_errors,
+                    'freshness_ms': (None if self.received_ms is None and self.last_stream_ms is None else
+                                     time.time_ns() // 1_000_000 - max(self.received_ms or 0, self.last_stream_ms or 0)),
                     'storage': str(self.store.dir.relative_to(self.mgr.root)).replace('\\', '/')}
 
     # ---- worker ----------------------------------------------------------------
@@ -496,12 +928,24 @@ class Series:
 
 
 class LiveManager:
-    def __init__(self, cfg: dict, fetch=None, start_threads: bool = True):
+    def __init__(self, cfg: dict, fetch=None, start_threads: bool = True, hub_factory=None):
         self.cfg = cfg
+        self.hub_factory = hub_factory   # tests inject a fake hub; None -> real StreamHub when threads run
+        self.hubs: dict[str, object] = {}
+        self.engine = None               # engine_worker.host.EngineHost (server-side canonical engine)
+        self.signals: collections.deque = collections.deque(maxlen=1000)
+        self.signal_listeners: list = []
+        self.plugin_host = None          # plugins.runtime.PluginHost when plugins.enabled (display/export only)
         self.rt = cfg['realtime']
         self.st = cfg['storage']
         self.root = C.data_dir(cfg)
         ensure_layout(self.root)
+        self.backend = str(self.st.get('backend', 'csv'))
+        self.db = self.event_log = None
+        if self.backend != 'csv':
+            from .db import EventLog, open_db
+            self.db = open_db(self.root / str(self.st.get('db_file', 'msas.sqlite3')))
+            self.event_log = EventLog(self.db)
         self.fetch = fetch
         self.start_threads = start_threads
         self.series: dict[str, Series] = {}
@@ -518,12 +962,35 @@ class LiveManager:
             kwargs['fetch'] = self.fetch
         return PROVIDERS[provider_id](**kwargs)
 
+    def transport_for(self, provider) -> str:
+        mode = str(self.rt.get('transport', 'auto')).lower()
+        streamable = bool(getattr(provider, 'ws_url', None)) and (self.start_threads or self.hub_factory is not None)
+        return 'ws' if mode in ('auto', 'ws') and streamable else 'rest'
+
+    def hub_for(self, provider):
+        """One shared stream connection per provider endpoint."""
+        with self.lock:
+            if self.stopped.is_set():
+                return None
+            hub = self.hubs.get(provider.ws_url)
+            if hub is None:
+                fresh = self.make_provider(provider.id)
+                hub = self.hub_factory(fresh) if self.hub_factory else StreamHub(fresh)
+                self.hubs[provider.ws_url] = hub
+            return hub
+
     def store_for(self, provider: str, symbol: str, tf: str) -> SeriesStore:
         """One store (one writer lock) per venue series folder."""
         with self.lock:
             key = (provider, symbol, tf)
             if key not in self.stores:
-                self.stores[key] = SeriesStore(self.root, provider, symbol, tf)
+                if self.backend == 'csv':
+                    self.stores[key] = SeriesStore(self.root, provider, symbol, tf)
+                else:
+                    from .db import ShadowSeriesStore, SqliteSeriesStore
+                    lite = SqliteSeriesStore(self.db, self.root, provider, symbol, tf)
+                    self.stores[key] = (lite if self.backend == 'sqlite' else
+                                        ShadowSeriesStore(SeriesStore(self.root, provider, symbol, tf), lite))
             return self.stores[key]
 
     def allowed(self) -> list[str]:
@@ -555,6 +1022,8 @@ class LiveManager:
         if self.start_threads:
             s.thread = threading.Thread(target=s.run, name=f'live-{key}', daemon=True)
             s.thread.start()
+            if s.transport == 'ws':
+                threading.Thread(target=s.run_stream, name=f'stream-{key}', daemon=True).start()
         return s
 
     def get(self, key: str) -> Series | None:
@@ -564,7 +1033,11 @@ class LiveManager:
         with self.lock:
             s = self.series.pop(key, None)
         if s:
+            if self.engine is not None:
+                self.engine.submit_close(key)
             s.stopped.set()
+            s._wake.set()
+            s._detach_stream()
             s._set_status('offline', 'subscription released')
 
     def run_cleanup(self) -> list[Path]:
@@ -590,7 +1063,52 @@ class LiveManager:
                 print('market_data cleanup failed:', exc, flush=True)
             self.stopped.wait(period)
 
+    def start_engine(self, host=None) -> None:
+        """Server-side canonical engine for alerts (no browser needed). 'auto':
+        on when Node is installed; failures leave the gateway running without it."""
+        mode = str(self.rt.get('engine_worker', 'auto')).lower()
+        if host is None and (mode == 'off' or not self.start_threads):
+            return
+        try:
+            if host is None:
+                from engine_worker.host import EngineHost, find_node
+                if not find_node():
+                    print('engine worker off: node not found', flush=True)
+                    return
+                host = EngineHost(on_records=self._on_records, history=self._engine_history).start()
+            self.engine = host
+        except Exception as exc:
+            print('engine worker failed to start:', exc, flush=True)
+
+    def _engine_history(self, key: str):
+        s = self.series.get(key)
+        if s is None:
+            return None
+        with s.lock:
+            return s.engine_meta(), list(s.candles)
+
+    def _on_records(self, key: str, records: list, reply: dict) -> None:
+        now = time.time_ns() // 1_000_000
+        if reply.get('op') == 'rebased':
+            # Catch-up after downtime or a gap fill: alerts are for recent candles. Corrections always pass.
+            age = (self.cfg.get('notifications') or {}).get('max_age_timeframes', 2)
+            oldest = reply['count'] - max(REPLAY_CANDLES, math.ceil(age) + 1)
+            records = [r for r in records if r['status'] != 'new' or r['candle']['index'] >= oldest]
+        for rec in records:
+            entry = {'key': key, 'received_ms': now, 'record': rec}
+            self.signals.append(entry)
+            for fn in list(self.signal_listeners):
+                try:
+                    fn(entry)
+                except Exception as exc:
+                    print('signal listener failed:', type(exc).__name__, flush=True)
+
+    def recent_signals(self, key: str | None = None, limit: int = 100) -> list:
+        rows = [e for e in list(self.signals) if key is None or e['key'] == key]
+        return rows[-max(1, min(int(limit), 1000)):]
+
     def start(self) -> None:
+        self.start_engine()
         if self.start_threads:
             threading.Thread(target=self._cleanup_loop, name='market-data-retention', daemon=True).start()
         for item in self.rt.get('autostart', []):
@@ -604,12 +1122,21 @@ class LiveManager:
         self.stopped.set()
         for key in list(self.series):
             self.release(key)
+        for hub in list(self.hubs.values()):
+            hub.stop()
+        if self.engine is not None:
+            self.engine.stop()
+        if self.plugin_host is not None:
+            self.plugin_host.stop()
 
     def public_config(self) -> dict:
         return {'enabled': True, 'default_provider': self.rt['default_provider'],
                 'fallback_providers': self.rt.get('fallback_providers', []),
                 'providers': self.providers(), 'timeframes': [{'id': tf, 'label': T.LABELS[tf]} for tf in T.TIMEFRAMES],
                 'autostart': self.rt.get('autostart', []), 'poll_seconds': self.rt['poll_seconds'],
+                'transport': self.rt.get('transport', 'auto'), 'contract': CONTRACT,
+                'engine': self.engine.status() if self.engine is not None else None,
+                'streams': [h.status() for h in list(self.hubs.values()) if hasattr(h, 'status')],
                 'storage': {'data_dir': '.', 'retention_days': self.st['retention_days'],
                             'retention_days_by_timeframe': self.st.get('retention_days_by_timeframe', {})},
                 'series': [s.status_view() for s in list(self.series.values())]}

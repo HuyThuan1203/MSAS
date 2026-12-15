@@ -40,16 +40,27 @@ def run(label: str, argv: list[str], timeout: int = 120) -> dict:
                                    timeout=timeout, check=False)
         detail = (completed.stdout + completed.stderr).strip()
         status = "PASS" if completed.returncode == 0 else "FAIL"
+        # The tail alone can hide the one line that matters: always show (and report) the failing checks.
+        failed = [line[:400] for line in detail.splitlines()
+                  if line.startswith(("FAIL", "ERROR:"))][:40] if status == "FAIL" else []
         if detail:
             print(detail[-2500:])
+        if failed:
+            print("failing checks:", *failed, sep="\n  ")
         print(f"[{status}] {label} ({time.monotonic() - started:.2f}s)")
-        return {"name": label, "status": status, "exit_code": completed.returncode}
+        result = {"name": label, "status": status, "exit_code": completed.returncode}
+        if status == "FAIL":
+            result.update(failed=failed, tail=detail[-2500:])
+        return result
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"[FAIL] {label}: {exc}")
         return {"name": label, "status": "FAIL", "error": str(exc)}
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):  # cp1252 consoles cannot print child UTF-8 output
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-node", action="store_true",
                         help="Fail if Node.js is not installed (recommended in CI)")
@@ -98,6 +109,7 @@ def main() -> int:
                            [sys.executable, "scripts/browser_smoke.py"], timeout=150))
         results.append(run("SSE live parity", [sys.executable, "scripts/v6_browser_parity.py"], timeout=180))
         results.append(run("Drawing tools / feed toggle / responsive E2E", [sys.executable, "scripts/ui_tools_e2e.py"], timeout=600))
+        results.append(run("V7 settings / status badge E2E", [sys.executable, "scripts/v7_ui_settings_e2e.py"], timeout=600))
     if args.docker:
         docker = shutil.which("docker")
         if docker:

@@ -1,0 +1,20 @@
+{
+  "server": {"host": "0.0.0.0", "port": 8080, "open_browser": false},
+  "realtime": {
+    "enabled": true,
+    "default_provider": "binance",
+    "fallback_providers": ["bybit"],
+    "transport": "auto",
+    "engine_worker": "auto",
+    "autostart": [
+      {"provider": "binance", "symbol": "BTCUSDT", "timeframes": ["M15", "H1"]}
+    ]
+  },
+  "notifications": {"enabled": false},
+  "storage": {
+    "data_dir": "/data",
+    "backend": "shadow",
+    "db_file": "msas.sqlite3",
+    "retention_days": 30
+  }
+}

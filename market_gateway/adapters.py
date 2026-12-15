@@ -112,6 +112,8 @@ class Provider:
     base = ''
     intervals: dict[str, str] = {}
     max_limit = 1000
+    ws_url = None   # V7: set by adapters that implement ws_streams/ws_parse
+    ws_native_final = False
     # REST klines keep aggregating trades for a moment after the candle end:
     # a bar is final only when the provider clock is >= end + this (measured
     # per venue, docs/live/V6_FINALITY.md). Overridable: realtime.finality_settle_ms.
@@ -123,7 +125,8 @@ class Provider:
 
     def capabilities(self) -> dict:
         return {'id': self.id, 'name': self.name, 'venue': self.venue, 'asset_class': 'crypto_' + self.feed,
-                'symbols': list(self.symbols), 'transport': 'REST', 'max_page': self.max_limit,
+                'symbols': list(self.symbols), 'transport': 'REST', 'stream': 'WS' if self.ws_url else None,
+                'max_page': self.max_limit,
                 'price_basis': 'last_trade', 'volume_kind': 'base_asset_traded', 'calendar': 'crypto_24_7',
                 'timeframes': [tf for tf in T.TIMEFRAMES if tf in self.intervals], 'required_secrets': []}
 
@@ -194,6 +197,40 @@ class BinanceSpot(Provider):
         rows = self._get(self.prefix + '/klines', params)
         # [openTime, open, high, low, close, volume, closeTime, ...]
         return self._parse(rows if isinstance(rows, list) else None, tf, now)
+
+    # ---- V7 WebSocket (market data only, no auth) -------------------------
+    # Combined stream: {"stream": "...", "data": {...}}. kline k.x is the
+    # venue's own final flag; aggTrade is every trade (forming path only).
+    ws_url = 'wss://stream.binance.com:9443/stream'
+    ws_native_final = True   # k.x; equality with the settled REST kline is probed (docs/v7/PROVIDER_MATRIX.md)
+
+    def ws_streams(self, symbol: str, tf: str) -> list[str]:
+        s = self.check_symbol(symbol).lower()
+        return [f'{s}@kline_{self.interval(tf)}', f'{s}@aggTrade']
+
+    def ws_subscribe(self, streams: list[str], req_id: int) -> str:
+        return json.dumps({'method': 'SUBSCRIBE', 'params': streams, 'id': req_id})
+
+    def ws_unsubscribe(self, streams: list[str], req_id: int) -> str:
+        return json.dumps({'method': 'UNSUBSCRIBE', 'params': streams, 'id': req_id})
+
+    def ws_parse(self, text: str):
+        """-> (stream, kind, payload) or None. kind 'kline': (Bar, E); 'trade': (T, price, E)."""
+        try:
+            msg = json.loads(text)
+            stream, d = msg.get('stream'), msg.get('data')
+            if not stream or not isinstance(d, dict):
+                return None                      # subscribe acks, unknown frames
+            if d.get('e') == 'kline':
+                k = d['k']
+                bar = Bar(int(k['t']), float(k['o']), float(k['h']), float(k['l']), float(k['c']), float(k['v']),
+                          bool(k['x']))
+                return stream, 'kline', (bar, int(d['E']))
+            if d.get('e') == 'aggTrade':
+                return stream, 'trade', (int(d['T']), float(d['p']), int(d['E']))
+        except (TypeError, KeyError, ValueError, OverflowError):
+            raise ProviderError('Malformed stream payload') from None
+        return None
 
 
 class BybitSpot(Provider):
@@ -300,6 +337,9 @@ class BinanceUSDM(BinanceSpot):
     id, name, venue, base = 'binance_usdm', 'Binance USD-M perpetual', 'BINANCE', 'https://fapi.binance.com'
     finality_settle_ms = 7000   # docs/live/V6_FINALITY.md
     feed, symbols, prefix, max_limit = 'linear_perpetual', _USDT, '/fapi/v1', 499
+    ws_url = 'wss://fstream.binance.com/market/stream'   # 2026-12-15: /stream connects but carries no data
+    ws_native_final = True   # 2026-12-15: stream final == REST settled 30/30 (PROVIDER_MATRIX.md);
+                             # REST reconcile + settle verify stay on and emit candle.corrected on any diff
     intervals = {'M1': '1m', 'M5': '5m', 'M15': '15m', 'H1': '1h'}
 
 
@@ -357,6 +397,46 @@ class OKXSpot(SpotWindow):
         if any(r[8] not in ('0', '1') for r in rows):
             raise ProviderError('Invalid OKX confirmation')
         return rows, {int(r[0]) for r in rows if r[8] == '0'}
+
+
+    # ---- V7 WebSocket: OKX v5 business channel candle<bar> (confirm "1" = final) ----
+    ws_url = 'wss://ws.okx.com:8443/ws/v5/business'
+    ws_native_final = False    # REST settle 2 s until stream confirm is proven equal (PROVIDER_MATRIX.md)
+    ws_ping_text = 'ping'      # OKX closes idle connections after 30 s; it answers 'pong'
+
+    def ws_streams(self, symbol, tf):
+        return [f'candle{self.interval(tf)}:{self.check_symbol(symbol)[:-4]}-USDT']
+
+    def ws_open_url(self, streams):
+        return self.ws_url
+
+    def _args(self, streams):
+        return [{'channel': s.split(':')[0], 'instId': s.split(':')[1]} for s in streams]
+
+    def ws_initial(self, streams, req_id):
+        return json.dumps({'op': 'subscribe', 'args': self._args(streams)})
+
+    def ws_subscribe(self, streams, req_id):
+        return json.dumps({'op': 'subscribe', 'args': self._args(streams)})
+
+    def ws_unsubscribe(self, streams, req_id):
+        return json.dumps({'op': 'unsubscribe', 'args': self._args(streams)})
+
+    def ws_parse(self, text):
+        if text == 'pong':
+            return None
+        try:
+            msg = json.loads(text)
+            arg, rows = msg.get('arg') or {}, msg.get('data')
+            if not rows or 'event' in msg or not str(arg.get('channel', '')).startswith('candle'):
+                return None
+            r = rows[-1]
+            if r[8] not in ('0', '1'):
+                raise ValueError('confirm')
+            bar = Bar(int(r[0]), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]), r[8] == '1')
+            return f"{arg['channel']}:{arg['instId']}", 'kline', (bar, None)   # OKX publishes no event time
+        except (TypeError, KeyError, ValueError, IndexError, OverflowError):
+            raise ProviderError('Malformed stream payload') from None
 
 
 class CoinbaseSpot(SpotWindow):
