@@ -107,7 +107,9 @@ def frame(page):
 
 def goto(page, dataset, index):
     page.select_option("#datasetSelect", dataset)
-    page.wait_for_function("id=>MSASStudio.datasetId()===id", arg=dataset)
+    # The select is disabled while the dataset loads. Re-selecting the open dataset reloads it too, and then
+    # the id check alone is already true: scrubbing before the load ends would be reset to bar 0.
+    page.wait_for_function("id=>!document.getElementById('datasetSelect').disabled&&MSASStudio.datasetId()===id", arg=dataset)
     page.wait_for_function("document.querySelector('#progressCount').textContent.includes('/ 40')")
     page.evaluate("i=>{const s=document.getElementById('scrubber');s.value=String(i);s.dispatchEvent(new Event('input',{bubbles:true}));}", index)
     page.wait_for_function("i=>MSASStudio.snapshot().current===i", arg=index)
