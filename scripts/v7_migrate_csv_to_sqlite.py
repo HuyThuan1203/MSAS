@@ -13,6 +13,15 @@ canonical dump of all revisions. Refuses a non-empty DB unless ``--resume``
 (already-copied series are then only verified). Rollback = stop MSAS and
 delete the new DB file (plus -wal/-shm); this tool never does it.
 
+Every migrated series is attached to derived replay as a baseline (its history is context, only later
+revisions are pending), in the same transaction as its rows.
+
+Reverse export (reversible cutover): ``--export-csv OUT_DIR --db <db>`` writes the V6 CSV tree
+(live/<provider>/<SYMBOL>/<TF>/YYYY-MM-DD.csv, series.json) from the database into a NEW empty folder, every
+revision preserved, then re-reads it and verifies it against the database exactly like the forward
+migration. It never touches the database or an existing CSV tree. Use it before leaving the ``sqlite``
+backend (a pure-SQLite period leaves the live CSV tree without the newer candles).
+
 Exit: 0 PASS (or dry run OK), 1 FAIL, 2 refused.
 """
 from __future__ import annotations
@@ -33,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from market_gateway import timeframes as T  # noqa: E402
 from market_gateway.store import COLUMNS, DAY_FILE, _validate  # noqa: E402
 from market_gateway.db import sqlite_store as S  # noqa: E402
+from market_gateway.db.recovery import attach_in  # noqa: E402
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -121,19 +131,80 @@ def copy_series(db, data_dir, folder, provider, symbol, tf, rows) -> None:
                                            None if meta is None else S._dumps(meta),
                                            (meta or {}).get('series_key'), (meta or {}).get('lineage_id'),
                                            store.series_key))
+        attach_in(c, store.series_key, 'baseline')
         if rows:
             c.execute('INSERT INTO ingestion_offsets(series_key, through_open_ms, updated_ms) VALUES (?, ?, ?)',
                       (store.series_key, max(r[0] for r in rows), ts))
 
 
+def export_csv(db_path: Path, out_dir: Path) -> dict:
+    """Database -> V6 CSV tree in a new folder, then verified by re-reading it. Returns the report."""
+    report = {'tool': 'v7_migrate_csv_to_sqlite', 'mode': 'export-csv', 'sqlite_version': S.SQLITE_VERSION,
+              'db': db_path.name, 'out_dir': str(out_dir), 'series': []}
+    if out_dir.exists() and any(out_dir.iterdir()):
+        report.update(verdict='REFUSED', detail='output folder exists and is not empty (export never overwrites)')
+        return report
+    if not db_path.is_file():
+        report.update(verdict='REFUSED', detail='database not found')
+        return report
+    conn = sqlite3.connect('file:' + urllib.request.pathname2url(str(db_path.resolve())) + '?mode=ro', uri=True)
+    try:
+        report['integrity_check'] = conn.execute('PRAGMA integrity_check').fetchone()[0]
+        series = conn.execute('SELECT series_key, provider_id, symbol, timeframe, meta_json, truncated FROM series '
+                              'ORDER BY series_key').fetchall()
+        for key, provider, symbol, tf, meta, truncated in series:
+            item = {'series': f'{provider}/{symbol}/{tf}', 'series_key': key}
+            folder = out_dir / 'live' / provider / symbol / tf
+            try:
+                rows = conn.execute('SELECT open_ms, revision, open, high, low, close, volume, received_ms FROM '
+                                    'candle_revisions WHERE series_key = ? ORDER BY open_ms, revision', (key,)).fetchall()
+                if not rows and not meta:
+                    item.update(status='SKIPPED', detail='no rows')
+                    report['series'].append(item)
+                    continue
+                folder.mkdir(parents=True)
+                days: dict[str, list] = {}
+                for ms, rev, o, h, lo, c, v, rcv in rows:
+                    received = (EPOCH + timedelta(milliseconds=rcv)).isoformat(timespec='microseconds')
+                    days.setdefault(T.day(ms) + '.csv', []).append(
+                        [T.iso(ms), ms, repr(o), repr(h), repr(lo), repr(c), '' if v is None else repr(v), rev, received])
+                for name, lines in sorted(days.items()):
+                    with (folder / name).open('x', newline='', encoding='utf-8') as fh:
+                        w = csv.writer(fh, lineterminator='\n')
+                        w.writerow(COLUMNS)
+                        w.writerows(lines)
+                if meta:
+                    (folder / 'series.json').write_text(json.dumps(json.loads(meta), indent=2, ensure_ascii=False),
+                                                        encoding='utf-8')
+                if truncated:
+                    (folder / '.expired').write_bytes(b'retained prefix incomplete')
+                back = read_csv_series(folder)
+                item.update(compare(back, db_rows(conn, key)))
+            except (OSError, ValueError, KeyError, TypeError, csv.Error, sqlite3.Error) as exc:
+                item.update(status='FAIL', error=f'{type(exc).__name__}: {exc}')
+            report['series'].append(item)
+    finally:
+        conn.close()
+    statuses = {s['status'] for s in report['series']}
+    ok = 'FAIL' not in statuses and report['integrity_check'] == 'ok'
+    report['verdict'] = 'PASS' if ok else 'FAIL'
+    return report
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('--data-dir', required=True, type=Path)
+    ap.add_argument('--data-dir', type=Path)
     ap.add_argument('--db', required=True, type=Path)
+    ap.add_argument('--export-csv', type=Path, metavar='OUT_DIR', help='reverse export of the database into a new CSV tree')
     ap.add_argument('--apply', action='store_true', help='copy into the DB (default: dry run)')
     ap.add_argument('--resume', action='store_true', help='allow a non-empty DB; copied series are only verified')
     ap.add_argument('--report', type=Path, help='JSON report path (default: <db>.migration-report.json)')
     a = ap.parse_args(argv)
+    if a.export_csv:
+        report = export_csv(a.db, a.export_csv)
+        return finish(a, report, {'PASS': 0, 'REFUSED': 2}.get(report['verdict'], 1))
+    if not a.data_dir:
+        ap.error('--data-dir is required (except with --export-csv)')
     report = {'tool': 'v7_migrate_csv_to_sqlite', 'mode': 'apply' if a.apply else 'dry-run',
               'sqlite_version': S.SQLITE_VERSION, 'db': a.db.name,
               'started_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'series': []}
