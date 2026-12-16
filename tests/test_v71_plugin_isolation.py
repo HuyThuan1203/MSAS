@@ -339,7 +339,7 @@ class TestProcessMode(Tmp):
         self.assertTrue(h.flush(60))
         hl = self.hl(h)
         self.assertGreaterEqual(hl['breaker_opens'], 1)
-        self.assertEqual(hl['process']['starts'], 1)                    # a plugin exception does not restart the child
+        self.assertEqual(hl['process']['starts'], 1, hl)                # a plugin exception does not restart the child
 
     def test_child_has_no_inherited_environment_or_secrets(self):
         os.environ['MSAS_G8_FAKE_SECRET'] = 'not-a-real-secret'
@@ -362,7 +362,7 @@ class TestProcessMode(Tmp):
         h.dispatch('signal', {'n': 7})
         self.assertTrue(h.flush(30))
         self.assertFalse(outside.exists())
-        self.assertEqual(self.hl(h)['failures'], 2)
+        self.assertEqual(self.hl(h)['failures'], 2, self.hl(h))
         self.assertEqual([r['n'] for r in self.results()], [7])          # inside the data dir still works
 
     def test_network_and_new_processes_denied_deterrent(self):
@@ -379,14 +379,14 @@ class TestProcessMode(Tmp):
         h.dispatch('signal', {'mode': 'print'})
         h.dispatch('signal', {'n': 2})
         self.assertTrue(h.flush(30))
-        self.assertEqual(self.hl(h)['failures'], 0)
+        self.assertEqual(self.hl(h)['failures'], 0, self.hl(h))
 
     def test_oversized_payload_is_refused_without_touching_the_child(self):
         h = self.host(m={'budget': {'max_queue': 10, 'max_ms_per_call': 3000, 'max_calls_per_sec': 1000}})
         h.dispatch('signal', {'mode': 'ok', 'n': 'x' * (1 << 21)})
         h.dispatch('signal', {'n': 3})
         self.assertTrue(h.flush(30))
-        self.assertEqual(self.hl(h)['failures'], 1)
+        self.assertEqual(self.hl(h)['failures'], 1, self.hl(h))
         self.assertEqual([r['n'] for r in self.results()], [3])
 
     @unittest.skipUnless(os.name == 'nt', 'Windows Job Object memory limit; POSIX rlimit path is NOT_RUN here')

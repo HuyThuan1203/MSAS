@@ -44,7 +44,7 @@ jobs:
           python scripts/qa_gate.py --require-node 2>&1 | tee qa-gate.log
           rc=${PIPESTATUS[0]}
           if [ "$rc" != 0 ]; then
-            msg=$( (grep -n -E '^\[FAIL\]|^(FAIL|ERROR):|Traceback|Error:|timed out|TIMEOUT' qa-gate.log | head -25; echo '--- tail ---'; tail -25 qa-gate.log) | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')
+            msg=$( (grep -n -E '^\[FAIL\]|^(FAIL|ERROR):|Traceback|Error:|timed out|TIMEOUT' qa-gate.log | head -25; echo '--- tail ---'; tail -25 qa-gate.log) | cut -c1-1200 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')
             echo "::error title=qa_gate failed on macOS::$msg"
           fi
           exit $rc

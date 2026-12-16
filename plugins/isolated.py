@@ -79,8 +79,10 @@ class ProcessPlugin:
         else:
             def limits():
                 import resource
-                for res, val in ((resource.RLIMIT_AS, self.memory_limit), (resource.RLIMIT_FSIZE, 64 << 20),
-                                 (resource.RLIMIT_NOFILE, 64), (resource.RLIMIT_CORE, 0)):
+                pairs = [(resource.RLIMIT_FSIZE, 64 << 20), (resource.RLIMIT_NOFILE, 64), (resource.RLIMIT_CORE, 0)]
+                if sys.platform != 'darwin':        # macOS counts the dyld shared cache in RLIMIT_AS: a 256 MiB cap kills the interpreter
+                    pairs.insert(0, (resource.RLIMIT_AS, self.memory_limit))
+                for res, val in pairs:
                     resource.setrlimit(res, (val, val))
             kw['preexec_fn'], kw['start_new_session'] = limits, True
         self.proc = subprocess.Popen([exe, '-I', '-B', str(CHILD)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -102,7 +104,11 @@ class ProcessPlugin:
     def _apply_limits(self) -> None:
         self.limits, self.limit_error = [], None
         if os.name != 'nt':
-            self.limits = [f'rlimit:as={self.memory_limit >> 20}MiB', 'rlimit:fsize=64MiB', 'rlimit:nofile=64']
+            self.limits = ['rlimit:fsize=64MiB', 'rlimit:nofile=64']
+            if sys.platform == 'darwin':
+                self.limit_error = 'memory_limit_not_enforced_on_macos'     # honest: wall-clock kill and fsize/nofile only
+            else:
+                self.limits.insert(0, f'rlimit:as={self.memory_limit >> 20}MiB')
             return
         try:
             self.job = _windows_job(self.proc, self.memory_limit)
