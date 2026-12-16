@@ -43,9 +43,19 @@ DOM = """()=>({
  levels:['MajorHigh','MajorLow','InternalHigh','InternalLow'].map(
     k=>document.getElementById('feed'+k).textContent.split(' · ')[0]),
  signal:document.querySelector('#chartSignal').textContent,
- status:document.querySelector('#liveStatus').textContent,drawn
+ status:document.querySelector('#liveStatus').textContent,drawn,
+ badges:MSASStudio.badges(),vp:MSASStudio.viewport(),ann:MSASStudio.annotation()
 })"""
-SIGNALS = dict(major_reversal='MSS S+', mss_weak='MSS C', cisd='CISD B')
+# Owner decision (UI-05 / LOG-01): ONE active reversal slot holds S+ (MSS) and B (CISD), newest wins, C never occupies it.
+# Re-derived here from the cold analysis, independently of static/reversal_projection.js.
+SLOT = dict(major_reversal=('S+', 'MSS', 2), cisd=('B', 'CISD', 1))
+SIGNALS = dict(major_reversal='MSS S+', mss_weak='MSS C', cisd='CISD B')   # audit labels (the events stay in the stream)
+
+
+def active_reversal(adv, index):
+    pool = [(e['at'], SLOT[e['kind']][2], int(str(e['id']).split(':')[-1]), e) for e in adv['events']
+            if e['kind'] in SLOT and e.get('layer') != 'internal' and e['at'] <= index]
+    return max(pool, key=lambda x: x[:3])[3] if pool else None
 
 
 def compare(actual, expected, where):
@@ -90,24 +100,31 @@ def check_dom(dom, analysis, index, baseline=False):
                 margin = .14 * max(1, hi-lo)
                 if not lo-margin <= pivot['price'] <= hi+margin:
                     continue
-            x, y = labels[key]
-            line_y = y + (6 if j == 0 else -12)
-            assert any(cmd[0] == 'lineTo' and abs(cmd[1]-x-5) < .01 and
-                       abs(cmd[2]-line_y) < .01 for cmd in dom['drawn']), (index, key)
+            # the badge may sit beside its line (stacking); the LINE ends at the right edge of the candle area at exactly the pivot price
+            badge = next((b for b in (dom['badges'] or {}).get('placed', []) if b['id'] == ('MH' if j == 0 else 'ML')), None)
+            assert badge, (index, key, 'no gutter badge')
+            edge = dom['vp']['left'] + dom['vp']['innerW']
+            assert any(cmd[0] == 'lineTo' and abs(cmd[1] - edge) < .01 and abs(cmd[2] - badge['anchorY']) < .01 for cmd in dom['drawn']), (index, key)
     signals = []
-    for ev in adv['events']:
-        if ev['at'] != index or ev['kind'] not in SIGNALS:
-            continue
-        label = SIGNALS[ev['kind']]
-        signals.append(label)
-        fvg = ev['data'].get('fvg')
-        mark = ('FVG+' if fvg['strength'] == 'strong' else 'FVG−') if fvg else None
-        if baseline:
-            if not any(label in t for t in labels):
-                print('baseline missing canvas', index, label, flush=True)
-            continue
-        assert label in dom['signal'], (index, label, dom['signal'])
-        assert any(label in t and (mark in t if mark else 'FVG' not in t) for t in labels), (index, label, mark)
+    act = active_reversal(adv, index)
+    rev_texts = [t for t in labels if t.startswith(('MSS ', 'CISD '))]
+    if baseline:
+        return signals
+    if act is None:
+        assert not rev_texts and dom['ann'] is None, (index, 'reversal drawn with none active', rev_texts)
+    else:
+        word, arrow = SLOT[act['kind']][1], '↑' if act['data']['direction'] == 'up' else '↓'
+        assert len(rev_texts) == 1 and rev_texts[0].startswith(f'{word} {arrow}'), (index, act['id'], rev_texts)
+        fvg = act['data'].get('fvg')
+        mark = ('· FVG+' if fvg['strength'] == 'strong' else '· FVG−') if fvg else None
+        if mark:
+            assert mark in labels, (index, mark)
+        assert dom['ann'] and dom['ann']['id'] == act['id'], (index, dom['ann'] and dom['ann']['id'], act['id'])
+        if act['at'] == index:
+            assert dom['signal'].startswith(f'{word} {arrow}'), (index, act['id'], dom['signal'])
+            signals.append(SIGNALS[act['kind']])
+        else:
+            assert dom['signal'] == '', (index, 'banner shown for an older active reversal', dom['signal'])
     return signals
 
 
@@ -137,7 +154,7 @@ def run(browser, sample, baseline):
             page.add_init_script(TRACE)
             # This check compares EVERY on-chart layer with the cold engine (C, B, FVG, levels): seed the full view as a stored
             # choice; the compact first-install view hides most of them (V7.1 I20).
-            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:2,layers:{mhml:true,internal:true,fvg:true,inside:true,major_reversal:true,mss_weak:true,cisd:true,advancedPanels:true}}))")
+            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{mhml:true,internal:true,fvg:true,inside:true,reversal:true,advancedPanels:true}}))")
             page.set_default_timeout(5000)
             try:
                 page.goto(f'http://127.0.0.1:{http.server_port}/?diagnostics=1')
@@ -198,21 +215,21 @@ def checks(page, fx, series, baseline):
             else:
                 raise AssertionError('stale DOM escaped comparison')
     if len(rows) == 9:
-        compare(signals,['MSS C','CISD B'],'simultaneous C+B')
+        # the fixture closes C and B on the same bar: only B (CISD) occupies the single slot; C stays in the audit
+        compare(signals,['CISD B'],'simultaneous C+B -> one annotation')
+        kinds = page.evaluate(f"MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.at===8).map(e=>e.kind).sort()")
+        compare(kinds, ['cisd', 'mss_weak'], 'audit keeps C and B')
         page.set_viewport_size({'width':390,'height':844})
         page.select_option('#languageSelect','vi')
-        for toggle, wanted in [('',signals), ('B',signals[:1]), ('C',[]), ('B',signals[1:])]:
+        for toggle, wanted in [(False, 1), (True, 0), (True, 1)]:
             if toggle:
-                page.evaluate("id=>document.getElementById('toggle'+id).click()", toggle)
+                page.evaluate("document.getElementById('toggleReversal').click()")
             page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1))))')
             dom = page.evaluate(DOM)
-            texts = [cmd for cmd in dom['drawn'] if cmd[0]=='fillText' and 'FVG+' in cmd[1]]
-            compare([cmd[1].split(' ↓')[0] for cmd in texts],wanted,'mobile signals')
-            for label in signals:
-                compare(label in dom['signal'],label in wanted,'banner signal')
-            if len(texts)==2:
-                assert abs(texts[0][3]-texts[1][3]) >= 22, 'coincident markers overlap'
-        print('PASS simultaneous C+B, strong FVG, EN/VI mobile toggles and separation')
+            texts = [cmd for cmd in dom['drawn'] if cmd[0]=='fillText' and cmd[1].startswith(('MSS ', 'CISD '))]
+            compare(len(texts), wanted, 'mobile reversal labels')
+            compare(bool(dom['signal']), bool(wanted), 'banner')
+        print('PASS simultaneous C+B -> ONE annotation (B), C in audit, strong FVG, EN/VI mobile layer toggle')
         return
     if not baseline:
         # A true revision, identical retry, a missing close, then late repair.

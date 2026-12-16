@@ -217,7 +217,7 @@ def section_layers(browser, base):
     base_sig = analysis_blob(page)
     base_feed = feed_blob(page)
     check("B.xau37-has-mhml", count(cmds, r"^(MH|ML)\b") >= 2, f"{count(cmds, r'^(MH|ML)')} labels")
-    check("B.full-signals-and-fvg", count(cmds, r"^MSS S\+") == 1 and count(cmds, r"^CISD B") >= 1 and count(cmds, r"FVG[+−]") >= 1,
+    check("B.full-signals-and-fvg", count(cmds, r"^(MSS|CISD) ") == 1 and count(cmds, r"^MSS ") == 1 and count(cmds, r"FVG[+−]") >= 1,
           str([t for t in texts(cmds) if 'MSS' in t or 'CISD' in t]))
     check("B.full-prices", count(cmds, r"^\d{1,3}(,\d{3})+$") >= 4)
     check("B.full-no-volume-no-fvgzones", not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds) and count(cmds, r"^FVG[+−]$") == 0)
@@ -250,10 +250,10 @@ def section_layers(browser, base):
     # UI-04: the Structure feature is gone: no setting for it, no zig-zag node markers or HH/HL/LH/LL/SH?/SL? labels, MH/ML stay
     check("B.structure-removed.no-setting-row", page.evaluate("document.getElementById('pref_swings')")is None and "swings" not in page.evaluate("Object.keys(MSASSettings.layers)"))
     check("B.structure-removed.no-pivot-labels", count(frame(page), r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and count(frame(page), r"^(MH|ML)\b") >= 2)
-    mb, ma = run_toggle("major_reversal", lambda c: count(c, r"^MSS S\+"), "mss-s")
-    check("B.mss-s.label-hidden", mb == 1 and ma == 0)
-    mb, ma = run_toggle("cisd", lambda c: count(c, r"^CISD B"), "cisd-b")
-    check("B.cisd-b.label-hidden", mb >= 1 and ma == 0)
+    # UI-05 / LOG-01: ONE reversal layer, ONE annotation (the newest S+ / B); xauusd-sample @37 has S+ at 37, B earlier at 36 (superseded)
+    mb, ma = run_toggle("reversal", lambda c: count(c, r"^(MSS|CISD) "), "reversal")
+    check("B.reversal.single-label-hidden", mb == 1 and ma == 0, f"{mb}->{ma}")
+    check("B.reversal.newest-only", count(frame(page), r"^MSS ") == 1 and count(frame(page), r"^CISD ") == 0 and count(frame(page), r"^MSS C") == 0)
     mb, ma = run_toggle("fvg", lambda c: count(c, r"· FVG"), "fvg-suffix")
     check("B.fvg-suffix.removed-when-off", mb >= 1 and ma == 0)
     mb, ma = run_toggle("fvgZones", lambda c: count(c, r"^FVG[+−]$"), "fvg-zones")
@@ -290,12 +290,13 @@ def section_layers(browser, base):
 
     # the remaining toolbar buttons are views of the same preferences; the Structure master button no longer exists (UI-04)
     check("B.structure-button-removed", page.evaluate("document.getElementById('toggleStructure')") is None)
-    page.evaluate("document.getElementById('toggleS').click()")
-    check("B.legacy-S-button-syncs-settings", page.evaluate("MSASSettings.get('major_reversal')===false&&document.getElementById('pref_major_reversal').checked===false"))
-    page.evaluate("document.getElementById('toggleS').click()")
+    check("B.old-reversal-buttons-gone", page.evaluate("['toggleS','toggleC','toggleB'].every(i=>document.getElementById(i)===null)") and "major_reversal" not in page.evaluate("Object.keys(MSASSettings.layers)"))
+    page.evaluate("document.getElementById('toggleReversal').click()")
+    check("B.reversal-button-syncs-settings", page.evaluate("MSASSettings.get('reversal')===false&&document.getElementById('pref_reversal').checked===false&&document.getElementById('toggleReversal').getAttribute('aria-pressed')==='false'"))
+    page.evaluate("document.getElementById('toggleReversal').click()")
 
     # theme unchanged with everything off
-    for k in ["mhml", "internal", "major_reversal", "mss_weak", "cisd", "fvg", "inside", "priceLabels"]:
+    for k in ["mhml", "internal", "reversal", "fvg", "inside", "priceLabels"]:
         page.evaluate(f"MSASSettings.set('{k}',false)")
     frame(page)
     px = page.evaluate("(()=>{const c=document.getElementById('chart'),g=c.getContext('2d').getImageData(Math.round(c.width*.5),3,1,1).data;return [g[0],g[1],g[2]];})()")
@@ -305,9 +306,10 @@ def section_layers(browser, base):
 
 
 def section_coincident(browser, base):
+    """Coincident C+B at one closed candle (same fixture as scripts/v6_browser_parity.py). Owner decision (UI-05 / LOG-01): ONE active
+    reversal slot holds S+ / B; C never occupies it. So the chart draws ONE annotation (B), while the audit keeps both events."""
     ctx, page = open_page(browser, base)
-    page.evaluate("MSASSettings.preset('full')")   # C and B are opt-in layers in the compact view
-    # REV1 C+B at one closed candle (same fixture as scripts/v6_browser_parity.py)
+    page.evaluate("MSASSettings.preset('full')")
     rows = [(p - .5, p + 1, p - 1, p) for p in [105, 90, 120, 100, 160]]
     rows += [(115, 139, 114, 138), (138, 146, 137, 145), (142, 143, 117, 118), (118, 119, 98, 104)]
     payload = page.evaluate("""rows=>({candles:rows.map((r,i)=>({index:i,time:'2026-11-11 00:'+String(i).padStart(2,'0')+':00',source_time:'',open:r[0],high:r[1],low:r[2],close:r[3],volume:null})),
@@ -317,19 +319,17 @@ def section_coincident(browser, base):
     page.wait_for_function("MSASStudio.snapshot().current===8")
     cmds = frame(page)
     labels = [t for t in texts(cmds) if t.startswith(("MSS", "CISD"))]
-    check("C.coincident-C-and-B-both-drawn", any(t.startswith("MSS C") for t in labels) and any(t.startswith("CISD B") for t in labels), str(labels), page)
-    ys = [c[3] for c in cmds if c[0] == "fillText" and str(c[1]).startswith(("MSS C", "CISD B"))]
-    check("C.coincident-labels-separated", len(ys) == 2 and abs(ys[0] - ys[1]) >= 22, str(ys))
+    check("C.coincident-C-and-B-one-annotation-B", len(labels) == 1 and labels[0].startswith("CISD "), str(labels), page)
+    kinds = page.evaluate("MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.at===8).map(e=>e.kind)")
+    check("C.audit-keeps-both-C-and-B", "mss_weak" in kinds and "cisd" in kinds, str(kinds))
     sig = analysis_blob(page)
-    set_pref(page, "mss_weak", False)
+    set_pref(page, "reversal", False)
     labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("C.C-off-keeps-B", len(labels) == 1 and labels[0].startswith("CISD B"), str(labels))
-    set_pref(page, "mss_weak", True); set_pref(page, "cisd", False)
+    check("C.layer-off-draws-nothing", labels == [], str(labels))
+    check("C.audit-unchanged-by-layer", page.evaluate("MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.at===8).map(e=>e.kind)") == kinds)
+    set_pref(page, "reversal", True)
     labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("C.B-off-keeps-C", len(labels) == 1 and labels[0].startswith("MSS C"), str(labels))
-    set_pref(page, "cisd", True)
-    labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("C.both-return", len(labels) == 2, str(labels))
+    check("C.layer-on-returns-one", len(labels) == 1, str(labels))
     check("C.analysis-unchanged", analysis_blob(page) == sig)
     page.evaluate("MSASSettings.reset()")
     ctx.close()
@@ -340,7 +340,7 @@ def section_persistence(browser, base):
     page.evaluate("MSASSettings.reset()")
     set_pref(page, "volume", True); set_pref(page, "mhml", False); set_pref(page, "drawTools", True)
     s = stored(page)
-    check("D.stored-namespaced", s is not None and s.get("v") == 2 and s["layers"] == {"volume": True, "mhml": False, "drawTools": True}, str(s))
+    check("D.stored-namespaced", s is not None and s.get("v") == 3 and s["layers"] == {"volume": True, "mhml": False, "drawTools": True}, str(s))
     check("D.stores-only-explicit-choices", set(s["layers"]) == {"volume", "mhml", "drawTools"}, str(s))
     page.reload(wait_until="networkidle")
     page.wait_for_function("document.querySelector('#progressCount').textContent.includes('40')")
@@ -356,7 +356,7 @@ def section_persistence(browser, base):
     page.click("#settingsReset")
     s = stored(page)
     defaults = page.evaluate("MSASSettings.defaults")
-    check("D.reset-restores-defaults", s == {"v": 2, "layers": {}} and page.evaluate("JSON.stringify(MSASSettings.layers)===JSON.stringify(MSASSettings.defaults)"), str(s), page)
+    check("D.reset-restores-defaults", s == {"v": 3, "layers": {}} and page.evaluate("JSON.stringify(MSASSettings.layers)===JSON.stringify(MSASSettings.defaults)"), str(s), page)
     check("D.reset-ui", page.evaluate("document.getElementById('pref_volume').checked===false&&document.getElementById('pref_mhml').checked===true") and page.evaluate("document.documentElement.hasAttribute('data-hide-draw')"))
     close_settings(page)
     check("D.reset-toolbar-hidden-compact", not page.is_visible("#drawTools"))
@@ -570,10 +570,10 @@ def section_viewports(browser, base):
 
 
 LEGACY_FULL = {"mhml": True, "internal": True, "fvg": True, "fvgZones": False, "inside": True, "raw": False,
-               "major_reversal": True, "mss_weak": True, "cisd": True, "volume": False, "priceLabels": True, "drawTools": True,
+               "reversal": True, "volume": False, "priceLabels": True, "drawTools": True,
                "advancedPanels": True}
 COMPACT = {"mhml": True, "internal": False, "fvg": False, "fvgZones": False, "inside": False, "raw": False,
-           "major_reversal": True, "mss_weak": True, "cisd": True, "volume": False, "priceLabels": True, "drawTools": False,
+           "reversal": True, "volume": False, "priceLabels": True, "drawTools": False,
            "advancedPanels": False}
 
 
@@ -586,9 +586,9 @@ def section_compact(browser, base):
     ctx, page = open_page(browser, base)
     check("I.defaults-are-compact", page.evaluate("MSASSettings.layers") == COMPACT, str(page.evaluate("MSASSettings.layers")))
     check("I.preset-compact-active", page.evaluate("MSASSettings.view()") == "compact" and page.evaluate("MSASSettings.status()") == "none")
-    check("I.nothing-stored-on-first-run", page.evaluate(f"localStorage.getItem('{PREFS}')") is None and page.evaluate("localStorage.getItem('msas.prefs.seen')") == "2")
+    check("I.nothing-stored-on-first-run", page.evaluate(f"localStorage.getItem('{PREFS}')") is None and page.evaluate("localStorage.getItem('msas.prefs.seen')") == "3")
     cmds = goto(page, "xauusd-sample", 37)
-    check("I.chart-has-main-levels-and-s-plus", count(cmds, r"^(MH|ML)\b") >= 2 and count(cmds, r"^MSS S\+") == 1, str([t for t in texts(cmds) if re.match(r"(MH|ML|MSS)", str(t))]))
+    check("I.chart-has-main-levels-and-one-reversal", count(cmds, r"^(MH|ML)\b") >= 2 and count(cmds, r"^(MSS|CISD) ") == 1, str([t for t in texts(cmds) if re.match(r"(MH|ML|MSS|CISD)", str(t))]))
     check("I.chart-has-no-advanced-layers", count(cmds, r"^(iSH|iSL)\b") == 0
           and count(cmds, r"^IB ") == 0 and count(cmds, r"FVG") == 0 and not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds),
           str([t for t in texts(cmds) if re.match(r"(iS|CISD|MSS C|IB|.*FVG)", str(t))]))
@@ -659,15 +659,13 @@ def section_compact(browser, base):
     page.evaluate("p=>{MSASStudio.load(p);const s=document.getElementById('scrubber');s.value='8';s.dispatchEvent(new Event('input',{bubbles:true}));}", payload)
     page.wait_for_function("MSASStudio.snapshot().current===8")
     labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("I.compact-shows-c-and-b-on-chart", any(l.startswith("MSS C") for l in labels) and any(l.startswith("CISD B") for l in labels), str(labels))
-    page.evaluate("MSASSettings.set('mss_weak',false);MSASSettings.set('cisd',false)")
-    off = [t for t in texts(frame(page)) if t.startswith(("MSS C", "CISD B"))]
-    check("I.c-and-b-hidden-when-user-turns-them-off", off == [], str(off))
-    page.evaluate("MSASSettings.set('mss_weak',true);MSASSettings.set('cisd',true)")
-    cmds = frame(page)
-    labels = [t for t in texts(cmds) if t.startswith(("MSS C", "CISD B"))]
-    ys = [c[3] for c in cmds if c[0] == "fillText" and str(c[1]).startswith(("MSS C", "CISD B"))]
-    check("I.coincident-c-and-b-rendered-when-on-390", len(labels) == 2 and len(ys) == 2 and abs(ys[0] - ys[1]) >= 22, str(labels) + str(ys), page)
+    check("I.compact-shows-ONE-reversal-on-chart-390", len(labels) == 1 and labels[0].startswith("CISD "), str(labels))
+    page.evaluate("MSASSettings.set('reversal',false)")
+    off = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
+    check("I.reversal-hidden-when-user-turns-it-off", off == [], str(off))
+    page.evaluate("MSASSettings.set('reversal',true)")
+    labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
+    check("I.reversal-rendered-when-on-390", len(labels) == 1, str(labels), page)
     check("I.no-horizontal-scroll-390", page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
     page.screenshot(path=str(SHOTS / "compact-390.png"))
     ctx.close()
@@ -697,7 +695,7 @@ def section_migration(browser, base):
     ctx, page = case("v1-full", raw, expect=v1, status="migrated", hidden=[False, False])
     set_pref(page, "raw", True)
     s = stored(page)
-    check("J.v1-full.converted-to-v2-on-next-change", s["v"] == 2 and s["layers"] == {**v1, "raw": True}, str(s))
+    check("J.v1-full.converted-to-v2-on-next-change", s["v"] == 3 and s["layers"] == {**v1, "raw": True}, str(s))
     ctx.close()
     # v1 written by hand with a single key: it still means "the old defaults plus that key"
     ctx, page = case("v1-partial", json.dumps({"v": 1, "layers": {"volume": True}}), expect={**LEGACY_FULL, "volume": True}, status="migrated", hidden=[False, False])
@@ -706,9 +704,18 @@ def section_migration(browser, base):
     ctx, page = case("v-missing", json.dumps({"layers": {"internal": False}}), expect={**LEGACY_FULL, "internal": False}, status="migrated")
     ctx.close()
     # v2: only the explicit choices, the rest follows the (compact) defaults
-    ctx, page = case("v2-explicit", json.dumps({"v": 2, "layers": {"internal": True}}), expect={**COMPACT, "internal": True}, status="ok", hidden=[True, True])
+    ctx, page = case("v2-explicit", json.dumps({"v": 2, "layers": {"internal": True}}), expect={**COMPACT, "internal": True}, status="migrated", hidden=[True, True])
     ctx.close()
-    ctx, page = case("v2-draw-visible", json.dumps({"v": 2, "layers": {"drawTools": True}}), expect={**COMPACT, "drawTools": True}, status="ok", hidden=[False, True])
+    ctx, page = case("v2-draw-visible", json.dumps({"v": 2, "layers": {"drawTools": True}}), expect={**COMPACT, "drawTools": True}, status="migrated", hidden=[False, True])
+    ctx.close()
+    # UI-05: the old S+ / C / B keys fold into ONE `reversal` layer on load and are dropped from storage on the next change
+    ctx, page = case("v2-old-reversal-keys-both-off", json.dumps({"v": 2, "layers": {"major_reversal": False, "mss_weak": True, "cisd": False, "volume": True}}),
+                     expect={**COMPACT, "reversal": False, "volume": True}, status="migrated", hidden=[True, True])
+    set_pref(page, "raw", True)
+    check("J.v2-old-reversal-keys.dropped-on-next-change", stored(page) == {"v": 3, "layers": {"reversal": False, "volume": True, "raw": True}}, str(stored(page)))
+    ctx.close()
+    ctx, page = case("v2-old-reversal-keys-b-kept", json.dumps({"v": 2, "layers": {"major_reversal": False, "mss_weak": False, "cisd": True}}),
+                     expect=COMPACT, status="migrated", hidden=[True, True])
     ctx.close()
     # a newer schema is read best-effort
     ctx, page = case("newer", json.dumps({"v": 9, "layers": {"swings": True, "future_key": 1}}), expect=COMPACT, status="newer")
@@ -721,10 +728,10 @@ def section_migration(browser, base):
     check("J.v1-full-with-removed-swings.no-structure-drawn", count(cmds, r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and sum(1 for c in cmds if c[0] == "arc") <= 2 and count(cmds, r"^(MH|ML)\b") >= 2,
           str([t for t in texts(cmds) if re.match(r"(SH|SL|HH|HL|LH|LL|MH|ML)", str(t))]))
     set_pref(page, "raw", True)
-    check("J.v1-full-with-removed-swings.key-dropped-on-next-change", stored(page) == {"v": 2, "layers": {**LEGACY_FULL, "raw": True}}, str(stored(page)))
+    check("J.v1-full-with-removed-swings.key-dropped-on-next-change", stored(page) == {"v": 3, "layers": {**LEGACY_FULL, "raw": True}}, str(stored(page)))
     ctx.close()
     # unknown keys and non-boolean values are ignored
-    ctx, page = case("junk-values", json.dumps({"v": 2, "layers": {"mhml": "yes", "volume": 1, "bogus": True, "inside": True}}), expect={**COMPACT, "inside": True}, status="ok")
+    ctx, page = case("junk-values", json.dumps({"v": 2, "layers": {"mhml": "yes", "volume": 1, "bogus": True, "inside": True}}), expect={**COMPACT, "inside": True}, status="migrated")
     ctx.close()
     # corrupt / hostile storage: defaults, the page still works, the raw text is kept aside
     for name, raw in [("not-json", "{not json"), ("string", json.dumps("hello")), ("array", "[]"), ("null", "null"),
@@ -732,11 +739,11 @@ def section_migration(browser, base):
         ctx, page = case("corrupt-" + name, raw, expect=COMPACT, status="corrupt", hidden=[True, True])
         check(f"J.corrupt-{name}.raw-kept-aside", page.evaluate(f"localStorage.getItem('{PREFS}.corrupt')") == raw)
         set_pref(page, "volume", True)
-        check(f"J.corrupt-{name}.next-change-writes-valid-v2", stored(page) == {"v": 2, "layers": {"volume": True}}, str(stored(page)))
+        check(f"J.corrupt-{name}.next-change-writes-valid-v2", stored(page) == {"v": 3, "layers": {"volume": True}}, str(stored(page)))
         ctx.close()
     # an install that never opened Settings (no prefs, but older MSAS traces) keeps the view it had
     ctx, page = case("legacy-upgrade", init="localStorage.setItem('msas.feedCollapsed','0')", expect=LEGACY_FULL, status="legacy-kept", hidden=[False, False])
-    check("J.legacy-upgrade.stored-once", stored(page) == {"v": 2, "layers": LEGACY_FULL}, str(stored(page)))
+    check("J.legacy-upgrade.stored-once", stored(page) == {"v": 3, "layers": LEGACY_FULL}, str(stored(page)))
     page.reload(wait_until="networkidle")
     page.wait_for_function("window.MSASSettings")
     check("J.legacy-upgrade.second-load-unchanged", layer_state(page)[0] == json.dumps(LEGACY_FULL, separators=(",", ":")) or json.loads(layer_state(page)[0]) == LEGACY_FULL)

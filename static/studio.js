@@ -4,7 +4,9 @@ const E=window.MarketStructureEngine;
 const ADV=window.AdvancedStructureEngine;
 const I=window.MSASI18N;
 const THEME=window.MSASChartTheme;
-if(!I||!THEME)throw Error('Missing MSAS UI localization or chart theme module.');
+const PROJ=window.MsasReversalProjection;   // ONE active Major reversal (feedback LOG-01): static/reversal_projection.js
+const LBL=window.MsasChartLabels;           // gutter badge stacking (feedback UI-05 / T29): static/chart_labels.js
+if(!I||!THEME||!PROJ||!LBL)throw Error('Missing MSAS UI localization, chart theme, reversal projection or label module.');
 const $=id=>document.getElementById(id);
 // Data is imported using the local MSAS API; offline standalone installs a same-origin browser adapter.
 let datasetId='btcusd-sample', datasetDetails=null, fileWaiting=null;
@@ -55,9 +57,11 @@ const PAUSE_ICON='<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="1
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,lastFrame=0,request=null;
 let cache=new Map(),hover=null,geo=null,transition=null;
+const GUTTER=104;                 // px of badge gutter right of the candle area (UI-05); 0 below 760 px canvas width
+let ann=null,lastBadges=null;     // what the last frame drew for the active reversal / the badge stack (diagnostics + tests)
 // Display preferences live in static/settings.js (localStorage msas.prefs.v1). They only change drawing.
 // Fallback keeps the page working if settings.js is not shipped (e.g. an older staged payload).
-const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true},cbs=[];
+const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,reversal:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true},cbs=[];
  return {layers:l,onChange:f=>cbs.push(f),set(k,v){l[k]=!!v;cbs.forEach(f=>f());},relabel(){},setLiveStatus(){}};})();
 const layers=P.layers;
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
@@ -211,23 +215,37 @@ function updateTop(){
  $('progressCount').textContent=(current+1)+' / '+candles.length;
  $('timeLabel').textContent=time(c.time);$('feedTime').textContent=c.time.slice(0,16);
 }
-const signalKinds={major_reversal:'MSS S+',mss_weak:'MSS C',cisd:'CISD B'};
-function signalVisible(ev){return Object.hasOwn(signalKinds,ev.kind)&&layers[ev.kind];}
-function signalLabel(ev){
- const fvg=ev.data?.fvg;
- return signalKinds[ev.kind]+(ev.data?.direction==='up'?' ↑':' ↓')+
-   (fvg&&layers.fvg?` · FVG${fvg.strength==='strong'?'+':'−'}`:'');
+// ---- the ONE active Major reversal (MSS S+ / CISD B), derived by MsasReversalProjection from the visible closed events -------------------
+// Never a second source of truth: the projection only SELECTS from the append-only event list the engines already emit. The chart line, the
+// banner, the rail card and the primary notification all read this one result, so rewind / replay / live / reconnect cannot disagree.
+const REV_COLOR={up:'#047760',down:'#b73c52'};            // green / red role colours of the design; kind is carried by the word + arrow, not by colour alone
+const revWord=label=>label==='S+'?'MSS':'CISD';
+const revArrow=d=>d==='up'?'↑':'↓';
+function scopeOf(){const m=datasetDetails?.meta||{};return {symbol:m.symbol||'',timeframe:m.timeframe||'',dataset:datasetId};}
+let projMemo=null;
+function reversalProjection(){
+ if(!analysis?.advanced)return null;
+ const evs=analysis.advanced.events,scope=PROJ.scopeKey(scopeOf());
+ if(projMemo&&projMemo.evs===evs&&projMemo.len===evs.length&&projMemo.current===current&&projMemo.scope===scope)return projMemo.proj;
+ const proj=PROJ.selectActiveReversal(evs,current+1,{scope:scopeOf()});
+ projMemo={evs,len:evs.length,current,scope,proj};return proj;
 }
+// Text of the on-chart badge / banner: 'MSS ↓ 45,205.00' (+ ' · FVG+' when the FVG layer is on and the event carries one).
+function reversalText(a,{withPrice=true,fvg=true}={}){
+ const f=fvg&&layers.fvg?currentFvg(a):null;
+ return revWord(a.label)+' '+revArrow(a.direction)+(withPrice&&layers.priceLabels&&a.level!==null?' '+pivotPrice(a.level):'')+(f?' · FVG'+(f.strength==='strong'?'+':'−'):'');
+}
+function currentFvg(a){const ev=analysis.advanced.events.find(e=>e.at===a.at&&(e.kind==='major_reversal'||e.kind==='cisd')&&e.data?.label===a.label);return ev?.data?.fvg||null;}
 function updateFeed(animate){
  const atNow=currentEventList(),lead=atNow[0]||null;
  // Important signals are also announced INSIDE the chart, even if the
  // notification history is filtered. Only closed-bar events are eligible.
- const onChart=analysis.advanced.events.filter(ev=>ev.at===current&&signalVisible(ev));
+ const proj=reversalProjection(),act=proj?.anchor&&proj.active.at===current&&layers.reversal?proj.anchor:null;
  const banner=$('chartSignal');
- if(onChart.length){
-  banner.classList.remove('hidden');banner.dataset.kind=onChart[0].kind;
-  banner.textContent=onChart.map(ev=>signalLabel(ev)).join('  /  ');
- }else{banner.classList.add('hidden');banner.textContent='';banner.dataset.kind='none';}
+ if(act){
+  banner.classList.remove('hidden');banner.dataset.kind=proj.active.kind;banner.dataset.direction=act.direction;
+  banner.textContent=reversalText(act);
+ }else{banner.classList.add('hidden');banner.textContent='';banner.dataset.kind='none';delete banner.dataset.direction;}
  const her=$('hero');
  const key=(lead?lead.kind+'|'+lead.title:'none')+'|'+current;
  if(key!==feedSignature){
@@ -312,24 +330,60 @@ function clipPlot(ctx,left,top,innerW,innerH,dpr){
  const a=Math.round(left*dpr)/dpr,b=Math.round(top*dpr)/dpr,c=Math.round((left+innerW)*dpr)/dpr,d=Math.round((top+innerH)*dpr)/dpr;
  ctx.beginPath();ctx.rect(a,b,c-a,d-b);ctx.clip();
 }
+// Gutter badges: priority-first stacking (static/chart_labels.js). The LINE of a level is never moved; only its badge steps aside, joined to the
+// line by an oblique leader (>= 5 px of gap). If the gutter cannot hold every badge the lowest priorities are dropped (reported in lastBadges.hidden).
+function drawBadges(ctx,badges,{left,top,bottom,innerW,gut}){
+ lastBadges={placed:[],hidden:[]};
+ if(!badges.length)return;
+ ctx.save();ctx.font='bold 10px ui-monospace, monospace';ctx.textAlign='left';
+ const maxW=gut?gut-8:Infinity,H1=18,H2=30,rect={};
+ const items=badges.map(b=>{
+  const tw=ctx.measureText(b.text).width,sw=b.sub?ctx.measureText(b.sub).width:0;
+  return {...b,tw,w:Math.min(maxW,Math.ceil(Math.max(tw,sw)+12)),h:b.sub?H2:H1};
+ });
+ const res=LBL.stackBadges(items.map(b=>({id:b.id,y:b.y,h:b.h,prio:b.prio})),{top,bottom,gap:5});
+ lastBadges.hidden=res.hidden;
+ const lineEnd=left+innerW;
+ for(const p of res.placed){
+  const b=items.find(x=>x.id===p.id),x=gut?lineEnd+6:lineEnd-b.w-4,y=p.cy-b.h/2;
+  rect[p.id]={x,y,w:b.w,h:b.h};
+  if(p.leader&&!b.pinned){   // oblique leader from the (unmoved) line end to the badge; the badge is >= 5 px right of the line end
+   ctx.save();ctx.strokeStyle=b.color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(lineEnd+(gut?1:0),p.anchorY);ctx.lineTo(gut?x:x+b.w,p.cy);ctx.stroke();ctx.restore();
+  }
+  ctx.fillStyle=b.color;ctx.beginPath();ctx.roundRect(x,y,b.w,b.h,Math.min(b.radius,b.h/2));ctx.fill();
+  ctx.fillStyle='#ffffff';ctx.fillText(b.text,x+6,y+(b.sub?12:12.5),b.w-8);
+  if(b.sub){ctx.font='bold 9px ui-monospace, monospace';ctx.fillText(b.sub,x+6,y+24,b.w-8);ctx.font='bold 10px ui-monospace, monospace';}
+  lastBadges.placed.push({id:p.id,kind:b.kind,text:b.text,sub:b.sub||'',x,y,w:b.w,h:b.h,cy:p.cy,anchorY:p.anchorY,leader:p.leader&&!b.pinned,pinned:!!b.pinned});
+ }
+ if(ann){
+  const r=lastBadges.placed.find(x=>x.id==='REV');
+  if(r){ann.badge={...r};ann.leader=r.leader?{x1:lineEnd+(gut?1:0),y1:r.anchorY,x2:gut?r.x:r.x+r.w,y2:r.cy}:null;}
+  else if(ann.state==='drawn'){ann.state='hidden';ann.reason='no_room_in_gutter';}
+ }
+ ctx.restore();
+}
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
  const {ctx,w,h,dpr}=measure();if(w<80||h<100)return;
- const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ // `gut` = the badge gutter between the candle area and the price axis (UI-05): level and reversal badges live there, never over candles.
+ // Below 760 px the gutter is dropped and the badges overlay the right end of the plot (documented in docs/v7/UX_SETTINGS.md).
+ const gut=w>=760?GUTTER:0;
+ const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=(w<480?74:92)+gut,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const badges=[];
  // The slot count only depends on the zoom level: the candle width never changes while history grows or is short.
  const {count,ghost,first}=viewSpan(current);
  const step=innerW/count,cg=candleGrid(step,dpr),barWidth=cg.bodyDev/dpr;
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt,min,max};
+ geo={left,right,top,bottom,w,h,innerW,innerH,gutter:gut,step,first,count,xAt,yAt,min,max};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
  ctx.font='10px ui-monospace, monospace';
  for(let i=first;i<first+count&&i<=current;i+=ticks){const x=xAt(i);ctx.fillStyle='#385064';ctx.textAlign='center';ctx.fillText(time(candles[i].time),x,h-27);}
  for(let i=0;i<=5;i++){
   const y=top+(bottom-top)*i/5,value=max-(max-min)*i/5;
-  if(layers.priceLabels){ctx.textAlign='left';ctx.fillStyle='#425669';ctx.fillText(compact(value),left+innerW+9,y+3);}
+  if(layers.priceLabels){ctx.textAlign='left';ctx.fillStyle='#425669';ctx.fillText(compact(value),left+innerW+gut+9,y+3);}
  }
  if(current<candles.length-1){
   const nextX=Math.min(left+innerW,xAt(current)+step*.5),remain=Math.max(0,left+innerW-nextX);
@@ -392,9 +446,31 @@ function draw(now=performance.now()){
    usedY.push(yy);
    ctx.save();ctx.globalAlpha=m.alpha;ctx.strokeStyle=m.color;ctx.lineWidth=m.major?1.65:1;
    ctx.setLineDash(m.dash);ctx.beginPath();ctx.moveTo(Math.max(left,xAt(m.p.index)),yy);ctx.lineTo(left+innerW,yy);ctx.stroke();ctx.setLineDash([]);
-   ctx.fillStyle=m.color;ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='right';
-   const label=layers.priceLabels?m.label+' '+pivotPrice(m.p.price):m.label;
-   ctx.fillText(label,left+innerW-5,yy+(m.label==='ML'?12:-6));ctx.restore();
+   ctx.restore();
+   badges.push({id:m.label,kind:'level',y:yy,text:layers.priceLabels?m.label+' '+pivotPrice(m.p.price):m.label,color:m.color,prio:m.major?2:1,radius:4});
+  }
+ }
+ // ---- the ONE active Major reversal (UI-05 / LOG-01): a thin line at EXACTLY the anchor level (data-to-pixel y, never offset), from its
+ // start candle (clamped to the left edge) to the end of the candle area; its badge joins the gutter stack below. Nothing if none is active.
+ ann=null;
+ const proj=layers.reversal?reversalProjection():null;
+ if(proj?.anchor){
+  const a=proj.anchor,ls=Number.isInteger(a.lineStartIndex)?a.lineStartIndex:a.at,col=REV_COLOR[a.direction];
+  ann={id:proj.active.id,kind:proj.active.kind,label:a.label,direction:a.direction,at:a.at,level:a.level,lineStartIndex:ls,color:col,state:'drawn',reason:'',
+       y:null,x1:null,x2:left+innerW,clampedLeft:false,pinned:false,badge:null,leader:null};
+  if(a.level===null){ann.state='hidden';ann.reason='no_level';}
+  else if(ls>first+count-1){ann.state='hidden';ann.reason='start_right_of_view';}   // panned back past the level's start: it does not exist in this window
+  else{
+   const y=yAt(a.level),on=y>=top&&y<=bottom,sx=xAt(ls);
+   ann.y=y;ann.x1=Math.max(left,sx);ann.clampedLeft=sx<left;ann.pinned=!on;
+   if(on){
+    ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
+    ctx.strokeStyle=col;ctx.lineWidth=a.label==='S+'?2:1.5;ctx.beginPath();ctx.moveTo(ann.x1,y);ctx.lineTo(left+innerW,y);ctx.stroke();
+    if(!ann.clampedLeft){ctx.fillStyle='#ffffff';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(ann.x1,y,3.2,0,Math.PI*2);ctx.fill();ctx.stroke();}
+    ctx.restore();
+   }
+   const f=layers.fvg?currentFvg(a):null;
+   badges.push({id:'REV',kind:'reversal',y,pinned:!on,text:(on?'':y<top?'▲ ':'▼ ')+reversalText(a,{fvg:false}),sub:f?'· FVG'+(f.strength==='strong'?'+':'−'):'',color:col,prio:3,radius:a.label==='S+'?4:9});
   }
  }
  ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
@@ -431,37 +507,7 @@ function draw(now=performance.now()){
    ctx.fillStyle='#fff';ctx.fillText(label,bx,by+15);ctx.restore();
   }
  }
- // MSS / CISD are shown ON the chart at the triggering CLOSED candle.
- // Preserve both C and B if they occur together, instead of dropping one.
- if(analysis.advanced){
-  const events=analysis.advanced.events.filter(ev=>
-    signalVisible(ev) && ev.at<=current &&
-    ev.at>=first && ev.at<first+count);
-  const occupied=[];
-  for(const ev of events){
-   const candle=candles[ev.at],x=xAt(ev.at);
-   const upward=ev.data?.direction==='up',strong=ev.kind==='major_reversal';
-   const fill=strong?(upward?'#047760':'#b73c52'):ev.kind==='mss_weak'?'#9a6d2a':'#425ca9';
-   const isBelow=upward,anchorY=yAt(isBelow?candle.low:candle.high);
-   ctx.save();ctx.font='bold 10px ui-monospace,monospace';
-   const display=signalLabel(ev);
-   const bw=ctx.measureText(display).width+14;
-   const bx=Math.max(left+bw/2,Math.min(left+innerW-bw/2,x));
-   let y=Math.max(top+4,Math.min(bottom-26,anchorY+(isBelow?12:-33)));
-   // Resolve collisions deterministically without changing the candle anchor.
-   const preferred=y;
-   for(let k=1;k<=Math.ceil(innerH/27)*2;k++){
-    if(!occupied.some(r=>bx-bw/2<r.x+r.w+3&&bx+bw/2>r.x-3&&y<r.y+r.h+3&&y+22>r.y-3))break;
-    y=Math.max(top+4,Math.min(bottom-26,preferred+(k%2?1:-1)*27*Math.ceil(k/2)));
-   }
-   occupied.push({x:bx-bw/2,y,w:bw,h:22});
-   ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(bx-bw/2,y,bw,22,5);ctx.fill();
-   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText(display,bx,y+15);
-   ctx.strokeStyle=fill;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(bx,y+(anchorY<y?0:22));
-   ctx.lineTo(x,Math.max(top,Math.min(bottom,anchorY)));ctx.stroke();
-   ctx.restore();
-  }
- }
+ drawBadges(ctx,badges,{left,top,bottom,innerW,gut});
  // Connect the live event to its actual historical pivot; this is a visual pulse only.
  if(tr&&tr.flash&&p<1){
   const ev=currentEventList()[0];
@@ -490,17 +536,19 @@ function draw(now=performance.now()){
   if(on){
    const ys=(Math.round(valueY*dpr-.5)+.5)/dpr;
    ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1/dpr;ctx.setLineDash(quote.stale?[2,4]:[4,5]);
-   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(left+innerW,ys);ctx.stroke();ctx.restore();
+   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(left+innerW,ys);ctx.stroke();
+   if(gut){ctx.beginPath();ctx.moveTo(left+innerW,ys);ctx.lineTo(left+innerW+gut,ys);ctx.stroke();}   // the same line continues behind the badge gutter to the axis
+   ctx.restore();
   }
   const pillY=Math.max(top+10,Math.min(bottom-11,valueY));
-  ctx.fillStyle=quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+3,pillY-12,right-8,24,5);ctx.fill();
+  ctx.fillStyle=quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+gut+3,pillY-12,right-gut-8,24,5);ctx.fill();
   ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='bold 10px ui-monospace,monospace';
-  ctx.fillText((on?'':valueY<top?'▲ ':'▼ ')+priceLabel(quote.price),left+innerW+8,pillY+4,right-14);
+  ctx.fillText((on?'':valueY<top?'▲ ':'▼ ')+priceLabel(quote.price),left+innerW+gut+8,pillY+4,right-gut-14);
   if(quote.stale){   // not colour alone: the state and the age of the quote are written next to the price
    const tagY=pillY>bottom-44?pillY-17:pillY+25;
-   ctx.fillStyle='#7b5a21';ctx.beginPath();ctx.roundRect(left+innerW+3,tagY-11,right-8,15,4);ctx.fill();
+   ctx.fillStyle='#7b5a21';ctx.beginPath();ctx.roundRect(left+innerW+gut+3,tagY-11,right-gut-8,15,4);ctx.fill();
    ctx.fillStyle='#ffffff';ctx.font='bold 9px ui-monospace,monospace';
-   ctx.fillText(quote.stale.label+(quote.stale.age?' · '+quote.stale.age:''),left+innerW+8,tagY,right-14);
+   ctx.fillText(quote.stale.label+(quote.stale.age?' · '+quote.stale.age:''),left+innerW+gut+8,tagY,right-gut-14);
   }
  }
  if(tr&&tr.flash&&tr.previous!==tr.newest){
@@ -656,7 +704,7 @@ $('prev').addEventListener('click',()=>{stop();stepTo(current-1);});
 $('next').addEventListener('click',()=>{stop();stepTo(current+1);});
 $('scrubber').addEventListener('input',e=>{stop();stepTo(Number(e.target.value),{animate:true});});
 $('speed').addEventListener('change',e=>{speed=Number(e.target.value)||1;acc=0;lastFrame=0;if(playing)schedule();});
-const LAYER_BUTTONS=[['toggleInside','inside'],['toggleRaw','raw'],['toggleS','major_reversal'],['toggleC','mss_weak'],['toggleB','cisd']];
+const LAYER_BUTTONS=[['toggleInside','inside'],['toggleRaw','raw'],['toggleReversal','reversal']];
 function syncLayerButtons(){
  for(const [id,property] of LAYER_BUTTONS)$(id).setAttribute('aria-pressed',String(!!layers[property]));
  if(analysis)updateFeed(false);schedule();
@@ -760,7 +808,8 @@ $('chart').addEventListener('wheel',evt=>{
 // chart to a MANUAL price range that survives live ticks, closed bars, overlay re-renders and resizes. Auto Scale / R / double-click on
 // the axis restore the automatic scale ONLY; Go to Live / End restore the time window ONLY. No drag ever moves the replay cursor.
 const contextKey=()=>[datasetId,datasetDetails?.meta?.timeframe||'',datasetDetails?.meta?.symbol||'',datasetDetails?.meta?.provider||'',liveMode?'live':'replay'].join('|');
-const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW&&x<=r.width;};
+const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW+geo.gutter&&x<=r.width;};   // the price axis; the badge gutter before it is plot
+const inCandles=x=>!!geo&&x>=geo.left&&x<=geo.left+geo.innerW;
 const autoSpan=()=>{const a=rangeFor(current);return Math.max(1e-9,a.max-a.min);};
 function setYRange(lo,hi,auto){
  const mid=(lo+hi)/2,span=Math.max(auto/400,Math.min(auto*400,hi-lo));
@@ -850,7 +899,7 @@ $('chart').addEventListener('mousemove',evt=>{
  updateTop();schedule();
 });
 $('chart').addEventListener('mouseleave',()=>{if(!gesture)$('chart').style.cursor='';hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
-$('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
+$('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();if(!inCandles(evt.clientX-r.left))return;stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
 // The chart box changes size without a window resize (panel collapse, layout breakpoints).
 if(window.ResizeObserver)new ResizeObserver(schedule).observe($('chartBox'));
@@ -935,7 +984,10 @@ window.MSASStudio={
 if(diagnostics){
  window.MSASStudio.snapshot=()=>structuredClone({head:candles.length-1,current,analysis,headAnalysis,candles,trace,layers:{...layers}});
  window.MSASStudio.setLiveStatus=view=>P.setLiveStatus(view);   // test hook: display only
- window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
+ window.MSASStudio.annotation=()=>ann?structuredClone(ann):null;   // the active reversal as the LAST FRAME drew it (line y, x1/x2, badge rect, leader)
+ window.MSASStudio.badges=()=>lastBadges?structuredClone(lastBadges):null;
+ window.MSASStudio.projection=()=>structuredClone(reversalProjection());
+ window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,gutter:geo.gutter,w:geo.w,h:geo.h,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
   visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1,yManual:!!yManual}:null;
  window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};
  window.MSASStudio.record=(ev,ingest)=>{

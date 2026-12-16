@@ -62,11 +62,11 @@ class TestStructureRemoved(unittest.TestCase):
         page = self.open()
         self.assertEqual(page.locator('#toggleStructure').count(), 0, 'the Structure button must be gone')
         ids = page.evaluate("[...document.querySelectorAll('.layers button')].map(b=>b.id)")
-        self.assertEqual(ids, ['toggleInside', 'toggleS', 'toggleC', 'toggleB', 'toggleRaw'])
+        self.assertEqual(ids, ['toggleInside', 'toggleReversal', 'toggleRaw'])   # B1: S+/C/B collapsed into one reversal layer
         page.click('#openSettings')
         prefs = page.evaluate("[...document.querySelectorAll('#settingsDialog [data-pref]')].map(b=>b.dataset.pref)")
         self.assertNotIn('swings', prefs, 'the swings / Structure row must be gone from Settings')
-        for keep in ('mhml', 'internal', 'major_reversal', 'mss_weak', 'cisd', 'fvg', 'fvgZones', 'inside', 'volume', 'priceLabels'):
+        for keep in ('mhml', 'internal', 'reversal', 'fvg', 'fvgZones', 'inside', 'volume', 'priceLabels'):
             self.assertIn(keep, prefs, f'unrelated setting {keep} must stay')
         self.assertEqual(page.errs, [])
 
@@ -76,7 +76,7 @@ class TestStructureRemoved(unittest.TestCase):
         self.assertNotIn('swings', st['layers'], 'removed key must not survive into the live layers')
         self.assertEqual(st['status'], 'migrated')
         for k, want in FULL_V1.items():
-            if k != 'swings':
+            if k not in ('swings', 'major_reversal', 'mss_weak', 'cisd'):   # B1: the old reversal keys fold into `reversal`
                 self.assertEqual(st['layers'][k], want, f'choice {k} altered by the migration')
         recorded = ops(page)
         zig = [o for o in recorded if o[0] == 'stroke' and o[1] == '#265dd4']
@@ -97,7 +97,7 @@ class TestStructureRemoved(unittest.TestCase):
         page = self.open(storage=stored(FULL_V1, v=1))
         page.evaluate("MSASSettings.set('volume',true)")
         raw = json.loads(page.evaluate("localStorage.getItem('msas.prefs.v1')"))
-        self.assertEqual(raw['v'], 2)
+        self.assertEqual(raw['v'], 3)   # B1: schema 3
         self.assertNotIn('swings', raw['layers'])
         self.assertTrue(raw['layers']['internal'], 'migrated explicit choices must be kept')
 

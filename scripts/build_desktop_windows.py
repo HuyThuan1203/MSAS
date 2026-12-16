@@ -215,7 +215,7 @@ def write_build_info(stage, arch):
 def stage_payload(destination):
     destination.mkdir(parents=True)
     static=destination/"static";static.mkdir()
-    for name in ("chart-theme.js","i18n.js","live_controller.js","drawings.js","settings.js","help.js","help.css","help_catalog.js","studio.css","index.html","studio.js"):
+    for name in ("chart-theme.js","i18n.js","reversal_projection.js","chart_labels.js","live_controller.js","drawings.js","settings.js","help.js","help.css","help_catalog.js","studio.css","index.html","studio.js"):
         shutil.copy2(ROOT/"static"/name,static/name)
     html=(static/"index.html").read_text("utf-8")
     for name in ("engine.js","advanced_engine.js"):

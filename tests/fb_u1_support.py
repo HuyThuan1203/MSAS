@@ -106,7 +106,7 @@ def plot_center(page):
 def axis_x(page):
     """Client x inside the right price-axis margin."""
     b, v = box(page), vp(page)
-    return b['x'] + v['left'] + v['innerW'] + 45
+    return b['x'] + v['left'] + v['innerW'] + v.get('gutter', 0) + 45   # the price axis starts after the badge gutter (B1)
 
 
 def park(page):

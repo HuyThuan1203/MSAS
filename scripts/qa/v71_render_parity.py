@@ -13,8 +13,10 @@ constants, exactly what must be drawn:
   * MH/ML pivot markers at the pivot candle;
   * NO swing polyline and NO swing markers / HH-HL-LH-LL labels (the Structure feature was removed from the chart, UI-04;
     the engine still computes the swings: the cold analysis is compared in full);
-  * MSS S+ / MSS C / CISD B labels: one per event with at<=i in view, anchored at the
-    closed event candle, coincident labels never overlap, none from the future;
+  * the ONE active Major reversal (owner decision, feedback UI-05 / LOG-01): the oracle picks the newest S+ / B event with at<=i itself
+    (independently of static/reversal_projection.js) and requires exactly ONE annotation: a thin line at y == yAt(level) (data-to-pixel,
+    never offset) from the start candle (clamped to the left edge) to the end of the candle area, in the direction colour, plus ONE
+    badge text 'MSS ↓ 45,205.00' / 'CISD ↑ ...' in the right gutter; no C label, no previous reversal, nothing when none is active;
   * the studio's visible analysis object == cold analysis (no stale cache).
 
 Negative controls prove the comparison rejects a stale MH and a dropped label.
@@ -61,7 +63,7 @@ ORACLE = r"""i=>{
  b.events=[...b.events,...b.advanced.events].sort((x,y)=>x.at-y.at);
  const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
  const r=document.getElementById('chart').getBoundingClientRect(),w=r.width,h=r.height,L=S.layers;
- const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const gut=w>=760?104:0,left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=(w<480?74:92)+gut,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  const count=40,first=Math.max(0,i-count+1),step=innerW/count;   // the slot count is the zoom level (40 by default), never the history length
  const xAt=k=>left+(k-first+.5)*step;
  let lo=Infinity,hi=-Infinity;for(let k=Math.max(0,i-79);k<=i;k++){lo=Math.min(lo,rows[k].low);hi=Math.max(hi,rows[k].high);}
@@ -76,12 +78,25 @@ ORACLE = r"""i=>{
    .map(p=>({x:xAt(p.index),y:yAt(p.price),label:(p.type==='SH'?'MH':'ML')})):[];
  const poly=null;   // UI-04: the zig-zag is no longer drawn
  const markers=[];  // UI-04: no swing markers / pivot labels
- const K={major_reversal:'MSS S+',mss_weak:'MSS C',cisd:'CISD B'};
- const signals=b.advanced.events.filter(e=>K[e.kind]&&L[e.kind]&&e.at<=i&&e.at>=first&&e.at<first+count).map(e=>{
-   const f=e.data?.fvg,up=e.data?.direction==='up',c=rows[e.at];
-   return {at:e.at,kind:e.kind,x:xAt(e.at),anchorY:Math.max(top,Math.min(bottom,yAt(up?c.low:c.high))),
-     text:K[e.kind]+(up?' ↑':' ↓')+(f&&L.fvg?' · FVG'+(f.strength==='strong'?'+':'−'):'')};});
- return {visible:JSON.stringify(canon(S.analysis))===JSON.stringify(canon(b)),current:S.current,lines,majors,poly,markers,signals,
+ // ---- the single active reversal, selected here without static/reversal_projection.js (newest S+/B; same bar: S+ first, then engine seq)
+ const REV={major_reversal:['S+','MSS',2,'brokenLevel'],cisd:['B','CISD',1,'referenceOpen']},fmt=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});
+ let best=null;
+ b.advanced.events.forEach((e,pos)=>{
+  if(!REV[e.kind]||e.layer==='internal'||e.at>i)return;
+  const q=Number(String(e.id).split(':').pop()),key=[e.at,REV[e.kind][2],Number.isInteger(q)?q:pos];
+  if(!best||key[0]>best.key[0]||(key[0]===best.key[0]&&(key[1]>best.key[1]||(key[1]===best.key[1]&&key[2]>best.key[2]))))best={e,key};
+ });
+ let rev=null;
+ if(L.reversal&&best){
+  const e=best.e,r=REV[e.kind],d=e.data,level=d[r[3]],m=/^(SH|SL)-(\d+)$/.exec(String(d.majorPivotId||''));
+  const ls=e.kind==='major_reversal'?(m?Number(m[2]):e.at):(Number.isInteger(d.referenceStartIndex)?d.referenceStartIndex:e.at);
+  const y=yAt(level),on=y>=top&&y<=bottom,up=d.direction==='up',f=d.fvg;
+  rev={id:e.id,kind:e.kind,at:e.at,level,y,on,up,color:up?'#047760':'#b73c52',lw:e.kind==='major_reversal'?2:1.5,x1:Math.max(left,xAt(ls)),x2:left+innerW,
+    clamped:xAt(ls)<left,hiddenRight:ls>first+count-1,gutterX:left+innerW+6,
+    base:r[1]+' '+(up?'↑':'↓')+(L.priceLabels?' '+fmt(level):''),fvg:f&&L.fvg?'· FVG'+(f.strength==='strong'?'+':'−'):''};
+  rev.text=(on?'':y<top?'▲ ':'▼ ')+rev.base;
+ }
+ return {visible:JSON.stringify(canon(S.analysis))===JSON.stringify(canon(b)),current:S.current,lines,majors,poly,markers,rev,gut,ann:MSASStudio.annotation(),
    ops:window.__g2.ops,banner:document.getElementById('chartSignal').textContent,
    dom:['majorHighValue','majorLowValue','internalHighValue','internalLowValue'].map(id=>document.getElementById(id).textContent)};
 }"""
@@ -127,21 +142,36 @@ def check(o, i, where):
     pivots = [t[1] for t in texts if t[1] in ('SH', 'SL', 'HH', 'HL', 'LH', 'LL', 'SH?', 'SL?')]
     if pivots:
         bad.append(f'pivot labels drawn {pivots}')
-    sig_texts = [t for t in texts if t[1].startswith(('MSS S+', 'MSS C', 'CISD B'))]
-    want = sorted(s['text'] for s in o['signals'])
-    if sorted(t[1] for t in sig_texts) != want:
-        bad.append(f'signal labels {sorted(t[1] for t in sig_texts)} != {want}')
-    for s in o['signals']:
-        if not any(len(x[3]) == 2 and near(x[3][1][1], s['x']) and near(x[3][1][2], s['anchorY']) for x in strokes):
-            bad.append(f'{s["text"]}@{s["at"]} connector not anchored at its closed candle')
-    boxes = [(t[2], t[3]) for t in sig_texts]
-    for a in range(len(boxes)):
-        for c in range(a + 1, len(boxes)):
-            if abs(boxes[a][0] - boxes[c][0]) < 1 and abs(boxes[a][1] - boxes[c][1]) < 22:
-                bad.append('coincident signal labels overlap')
-    now = [s['text'] for s in o['signals'] if s['at'] == i]
-    if sorted(x for x in o['banner'].split('  /  ') if x) != sorted(now):
-        bad.append(f'banner {o["banner"]!r} != {now}')
+    rev = o['rev']
+    # exactly ONE reversal annotation: one badge text (never a C label, never a previous reversal), one line at the exact level
+    rev_texts = [t for t in texts if t[1].startswith(('MSS ', 'CISD '))]
+    if rev is None:
+        if rev_texts:
+            bad.append(f'reversal text drawn with no active reversal: {[t[1] for t in rev_texts]}')
+        if o['ann'] is not None:
+            bad.append('annotation state present with no active reversal')
+    else:
+        if [t[1] for t in rev_texts] != [rev['text']]:
+            bad.append(f'reversal badge text {[t[1] for t in rev_texts]} != {[rev["text"]]}')
+        for t in rev_texts:
+            if o['gut'] and t[2] < rev['gutterX']:
+                bad.append(f'reversal badge text at x={t[2]} is not in the gutter (>= {rev["gutterX"]})')
+        lines = [s for s in strokes if s[1] == rev['color'] and len(s[3]) == 2 and s[3][0][0] == 'M' and s[2] == rev['lw']
+                 and abs(s[3][0][2] - s[3][1][2]) < EPS]
+        if rev['on'] and not rev['hiddenRight']:
+            want = [s for s in lines if near(s[3][0][1], rev['x1']) and near(s[3][0][2], rev['y']) and near(s[3][1][1], rev['x2'])]
+            if len(want) != 1 or len(lines) != 1:
+                bad.append(f'reversal line: {len(want)} at (x1={rev["x1"]}, y={rev["y"]}, x2={rev["x2"]}), {len(lines)} candidate lines {[s[3] for s in lines]}')
+            ann = o['ann']
+            if not ann or ann['state'] != 'drawn' or not near(ann['y'], rev['y']) or ann['id'] != rev['id']:
+                bad.append(f'annotation hook {ann and (ann["state"], ann["y"], ann["id"])} != drawn y={rev["y"]} {rev["id"]}')
+        elif lines:
+            bad.append(f'reversal line drawn although its level is outside the plot / view: {[s[3] for s in lines]}')
+        if rev['fvg'] and sum(1 for t in texts if t[1] == rev['fvg']) < 1:
+            bad.append(f'FVG suffix {rev["fvg"]} missing')
+    want_banner = (rev['base'] + (' ' + rev['fvg'] if rev['fvg'] else '')) if rev and rev['at'] == i else ''
+    if o['banner'] != want_banner:
+        bad.append(f'banner {o["banner"]!r} != {want_banner!r}')
     return [f'{where} @{i}: {b}' for b in bad]
 
 
@@ -175,34 +205,41 @@ def sweep(page, n, where, stats):
         o = page.evaluate(ORACLE, i)
         fails += check(o, i, where)
         stats['frames'] += 1
-        for s in o['signals']:
-            seen_signals.add((s['kind'], s['at']))
+        if o['rev']:
+            seen_signals.add(o['rev']['id'])
         # Delayed-frame control: the previous prefix's drawing must NOT pass for this prefix
         # whenever the canonical structure (levels, swing path, markers, signals) changed.
         if prev is not None:
-            key = lambda x: json.dumps(rounded([x['lines'], x['poly'], x['markers'], x['signals'], x['majors']]))
+            key = lambda x: json.dumps(rounded([x['lines'], x['poly'], x['markers'], x['rev'], x['majors']]))
             if key(prev) != key(o):
                 if not check({**o, 'ops': prev['ops']}, i, 'neg'):
-                    diff = [k for k in ('lines', 'poly', 'markers', 'signals', 'majors') if json.dumps(prev[k]) != json.dumps(o[k])]
+                    diff = [k for k in ('lines', 'poly', 'markers', 'rev', 'majors') if json.dumps(prev[k]) != json.dumps(o[k])]
                     fails.append(f'{where} @{i}: a stale frame from the previous prefix passed the checker; changed {diff}: '
                                  f'{[(prev[k], o[k]) for k in diff]}')
                 stats['stale_frames_rejected'] += 1
         prev = o
         # Negative controls, once per sweep, on a frame that has an MH and a signal label.
-        if not stats.get('neg_' + where) and o['lines'] and o['signals']:
+        if not stats.get('neg_' + where) and o['lines'] and o['rev'] and o['rev']['on']:
             stale = json.loads(json.dumps(o))
             stale['lines'][0]['price'] += 1.0
             stale['lines'][0]['y'] += 3.0
             dropped = json.loads(json.dumps(o))
-            dropped['ops'] = [x for x in dropped['ops'] if not (x[0] == 'text' and x[1] == o['signals'][-1]['text'])]
-            assert check(stale, i, 'neg') and check(dropped, i, 'neg'), 'negative control escaped'
+            dropped['ops'] = [x for x in dropped['ops'] if not (x[0] == 'text' and x[1] == o['rev']['text'])]
+            shifted = json.loads(json.dumps(o))   # the annotation line drawn 3 px off its level (e.g. offset to dodge a label) must be rejected
+            shifted['rev']['y'] += 3.0
+            twice = json.loads(json.dumps(o))     # a second (previous) reversal badge must be rejected
+            twice['ops'] = twice['ops'] + [['text', 'MSS ↓ 1.00', twice['rev']['gutterX'], 50]]
+            assert all(check(x, i, 'neg') for x in (stale, dropped, shifted, twice)), 'negative control escaped'
             stats['neg_' + where] = True
-            stats['negatives'] += 2
+            stats['negatives'] += 4
     return fails, seen_signals
 
 
-CB = [(p - .5, p + 1, p - 1, p) for p in [105, 90, 120, 100, 160]] + \
-     [(115, 139, 114, 138), (138, 146, 137, 145), (142, 143, 117, 118), (118, 119, 98, 104)]
+# Synthetic up-down-up (tests/test_fb_fixtures.js upDownUp): S+ down @12, B up @14, S+ up @15, B down @17 -> the active reversal must
+# alternate through exactly these four, one at a time. (O, H, L, C); not market data.
+CB = [(100, 101, 99, 100), (100, 100.5, 95, 96), (96, 104, 96, 103), (103, 110, 102, 109), (109, 111, 105, 106), (106, 107, 100, 101),
+      (101, 102, 98, 99), (99, 106, 99, 105), (105, 116, 104, 115), (115, 118, 113, 114), (114, 115, 108, 109), (109, 110, 104, 105),
+      (105, 106, 96, 97), (97, 105, 96.5, 104), (104, 112, 103, 111), (111, 120, 110, 119), (119, 119.5, 112, 113), (113, 114, 108, 109)]
 
 
 def main():
@@ -222,7 +259,7 @@ def main():
             page.add_init_script(TRACE)
             # The compact first-install view hides most layers; the parity oracle checks EVERY layer, so seed the full view
             # as an explicit (stored) user choice, exactly what a user of the Full analysis preset has.
-            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:2,layers:{mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true}}))")
+            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,reversal:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true}}))")
             page.set_default_timeout(10000)
             page.goto(f'http://127.0.0.1:{http.server_port}/?diagnostics=1')
             page.wait_for_function("document.querySelector('#datasetSelect option') && window.MSASStudio?.snapshot")
@@ -244,23 +281,28 @@ def main():
             rows = [{'index': k, 'time': f'2026-12-01T00:{k:02d}:00Z', 'open': o, 'high': h, 'low': l, 'close': c, 'volume': None}
                     for k, (o, h, l, c) in enumerate(CB)]
             page.evaluate("rows=>MSASStudio.load({dataset:{id:'g2-cb',filename:'g2-cb.csv',builtin:true},meta:{timeframe:'M1',rows:rows.length},warnings:[],candles:rows})", rows)
-            fails, sig = sweep(page, len(rows), 'synthetic-C+B', stats)
+            fails, sig = sweep(page, len(rows), 'synthetic-up-down-up', stats)
+            if sig != {'major_reversal:12:1', 'cisd:14:2', 'major_reversal:15:4', 'cisd:17:5'}:
+                fails.append(f'synthetic-up-down-up: active reversals seen {sorted(sig)}')
             last = page.evaluate(ORACLE, len(rows) - 1)
-            kinds_at_end = sorted(s['kind'] for s in last['signals'] if s['at'] == len(rows) - 1)
-            if kinds_at_end != ['cisd', 'mss_weak']:
-                fails.append(f'synthetic-C+B: expected coincident C+B at last bar, oracle has {kinds_at_end}')
-            # EN/VI: signal labels are language-independent tokens; recheck in VI and with toggles.
+            if not last['rev'] or last['rev']['id'] != 'cisd:17:5' or last['rev']['up']:
+                fails.append(f'synthetic-up-down-up: final active reversal {last["rev"]}')
+            # EN/VI: the badge is a language-independent token; the layer toggle removes the annotation entirely and restores it.
             page.select_option('#languageSelect', 'vi')
-            for toggle in ['', 'B', 'C']:
-                if toggle:
-                    page.evaluate("id=>document.getElementById('toggle'+id).click()", toggle)
-                goto(page, len(rows) - 1)
-                fails += check(page.evaluate(ORACLE, len(rows) - 1), len(rows) - 1, f'synthetic-C+B vi toggle{toggle or "-none"}')
-                stats['frames'] += 1
-            for toggle in ['B', 'C']:
-                page.evaluate("id=>document.getElementById('toggle'+id).click()", toggle)
+            goto(page, len(rows) - 1)
+            fails += check(page.evaluate(ORACLE, len(rows) - 1), len(rows) - 1, 'synthetic vi')
+            page.evaluate("document.getElementById('toggleReversal').click()")
+            goto(page, len(rows) - 1)
+            o = page.evaluate(ORACLE, len(rows) - 1)
+            fails += check(o, len(rows) - 1, 'synthetic vi reversal-layer-off')
+            if o['rev'] is not None:
+                fails.append('reversal layer off but the oracle still expects an annotation')
+            page.evaluate("document.getElementById('toggleReversal').click()")
+            goto(page, len(rows) - 1)
+            fails += check(page.evaluate(ORACLE, len(rows) - 1), len(rows) - 1, 'synthetic vi reversal-layer-on')
+            stats['frames'] += 3
             page.select_option('#languageSelect', 'en')
-            results.append(('synthetic-C+B', len(rows), fails, sorted(sig)))
+            results.append(('synthetic-up-down-up', len(rows), fails, sorted(sig)))
             if errors:
                 results.append(('page-errors', 0, errors, []))
         finally:

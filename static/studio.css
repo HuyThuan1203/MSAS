@@ -149,9 +149,8 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
  color:#fff;font-size:11px;font-weight:750;line-height:1.4;text-align:center;
  border:1px solid rgba(208,226,237,.4);box-shadow:0 4px 16px rgba(0,0,0,.2);
  pointer-events:none;overflow-wrap:anywhere}
-.chart-signal[data-kind=major_reversal]{border-color:#ef8b94}
-.chart-signal[data-kind=mss_weak]{border-color:#e6bd74}
-.chart-signal[data-kind=cisd]{border-color:#91aeff}
+.chart-signal[data-direction=down]{border-color:#ef8b94}
+.chart-signal[data-direction=up]{border-color:#4ed7af}
 @media(max-width:550px){.chart-signal{font-size:10px;padding:5px 7px;top:7px}}
 
 .chart-signal.hidden{display:none}
