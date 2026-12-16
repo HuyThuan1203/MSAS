@@ -133,8 +133,7 @@ no separate interpreter exists: the plugin is refused. `snapshot()` output is no
 
 Everything is OFF by default (`plugins.enabled: []`, also in the desktop config). `example_webhook` additionally has
 no network transport: the server wiring passes no `fetch`, so even an enabled webhook plugin cannot send.
-External delivery (Telegram/APNs/webhook) stays frozen. The frozen desktop build does not bundle `plugins/`;
-enabling a plugin there fails closed at start-up.
+External delivery (Telegram/APNs/webhook) stays frozen. The desktop builds bundle ONLY the built-in plugins (`plugins/builtin`, staged without `__pycache__`); third-party plugins are never bundled, and an enabled plugin that is not present fails closed at start-up.
 
 ```json
 {"plugins": {"enabled": ["jsonl_export@1.0.0"], "data_dir": "data/plugins",

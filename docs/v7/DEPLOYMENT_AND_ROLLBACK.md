@@ -46,6 +46,10 @@ Keep at least one backup off the host; test a restore before relying on it.
 | Alerts off | set `notifications.enabled=false`, restart |
 | Full stop | `docker compose -f compose.private.yaml down` (volume kept) |
 
+**Database schema (migration 0002, derived-event ledger):** it is additive, but this release has no automatic downgrade. Take a copy of the
+SQLite file (or the Docker volume) BEFORE the first start of this version; going back to older code then means restoring that copy. Old code
+ignores the new tables but has not been tested against a 0002 database.
+
 `rollback_config.py` writes a `.bak` of the config first. Deleting the volume is a destructive, owner-only action.
 
 ## Not verified here
