@@ -131,7 +131,8 @@ def check(o, i, where):
     for m in o['majors']:
         if not any(near(a[1], m['x']) and near(a[2], m['y']) and near(a[3], 5.4) for a in arcs):
             bad.append(f'{m["label"]} pivot marker missing')
-    if sum(1 for t in texts if ' · ' in t[1] and t[1].split(' · ')[0] in ('MH', 'ML')) != len(o['majors']):
+    # G5 F1: the pivot keeps its ring; its text lives ONLY in the gutter badge (checked above), so no second 'MH · price' pill is drawn.
+    if sum(1 for t in texts if ' · ' in t[1] and t[1].split(' · ')[0] in ('MH', 'ML')) != 0:
         bad.append('MH/ML pivot marker label count')
     # UI-04: the Structure feature is gone: no zig-zag polyline, no swing node markers, no HH/HL/LH/LL/SH/SL labels.
     if any(s[1] == '#265dd4' for s in strokes):

@@ -1,5 +1,7 @@
 # V7 release status
 
+> This is the V7.0 record. The 7.1.0-rc.1 stabilization status is in `RELEASE_STATUS_7_1.md`; the feedback upgrade is in `FEEDBACK_UPGRADE_HANDOVER.md`.
+
 **Verdict: PARTIAL. Ready for owner review on a pull request; not released, not merged, not deployed.**
 
 - Branch `feat/v7-realtime-ecosystem`, based on `d85bc7e`. Final product code: `58dfc4d`. `3db5682` only fixes a timing race in a browser test; later commits change documents only.

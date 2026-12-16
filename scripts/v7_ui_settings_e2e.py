@@ -216,7 +216,7 @@ def section_layers(browser, base):
     cmds = goto(page, "xauusd-sample", 37)
     base_sig = analysis_blob(page)
     base_feed = feed_blob(page)
-    check("B.xau37-has-mhml", count(cmds, r"^(MH|ML)\b") >= 2, f"{count(cmds, r'^(MH|ML)')} labels")
+    check("B.xau37-has-mhml", count(cmds, r"^(MH|ML)\b") >= 1, f"{count(cmds, r'^(MH|ML)')} labels")
     check("B.full-signals-and-fvg", count(cmds, r"^(MSS|CISD) ") == 1 and count(cmds, r"^MSS ") == 1 and count(cmds, r"FVG[+−]") >= 1,
           str([t for t in texts(cmds) if 'MSS' in t or 'CISD' in t]))
     check("B.full-prices", count(cmds, r"^\d{1,3}(,\d{3})+$") >= 4)
@@ -239,7 +239,7 @@ def section_layers(browser, base):
         return mb, ma
 
     mb, ma = run_toggle("mhml", lambda c: count(c, r"^(MH|ML)\b"), "mhml")
-    check("B.mhml.off-removes-labels", ma == 0 and mb >= 2)
+    check("B.mhml.off-removes-labels", ma == 0 and mb >= 1)   # one gutter badge per visible level (no second pill label)
     for idx in range(20, 40):
         if count(goto(page, "xauusd-sample", idx), r"^iS[HL]\b"):
             break
@@ -249,7 +249,7 @@ def section_layers(browser, base):
     goto(page, "xauusd-sample", 37)
     # UI-04: the Structure feature is gone: no setting for it, no zig-zag node markers or HH/HL/LH/LL/SH?/SL? labels, MH/ML stay
     check("B.structure-removed.no-setting-row", page.evaluate("document.getElementById('pref_swings')")is None and "swings" not in page.evaluate("Object.keys(MSASSettings.layers)"))
-    check("B.structure-removed.no-pivot-labels", count(frame(page), r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and count(frame(page), r"^(MH|ML)\b") >= 2)
+    check("B.structure-removed.no-pivot-labels", count(frame(page), r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and count(frame(page), r"^(MH|ML)\b") >= 1)
     # UI-05 / LOG-01: ONE reversal layer, ONE annotation (the newest S+ / B); xauusd-sample @37 has S+ at 37, B earlier at 36 (superseded)
     mb, ma = run_toggle("reversal", lambda c: count(c, r"^(MSS|CISD) "), "reversal")
     check("B.reversal.single-label-hidden", mb == 1 and ma == 0, f"{mb}->{ma}")
@@ -588,7 +588,7 @@ def section_compact(browser, base):
     check("I.preset-compact-active", page.evaluate("MSASSettings.view()") == "compact" and page.evaluate("MSASSettings.status()") == "none")
     check("I.nothing-stored-on-first-run", page.evaluate(f"localStorage.getItem('{PREFS}')") is None and page.evaluate("localStorage.getItem('msas.prefs.seen')") == "3")
     cmds = goto(page, "xauusd-sample", 37)
-    check("I.chart-has-main-levels-and-one-reversal", count(cmds, r"^(MH|ML)\b") >= 2 and count(cmds, r"^(MSS|CISD) ") == 1, str([t for t in texts(cmds) if re.match(r"(MH|ML|MSS|CISD)", str(t))]))
+    check("I.chart-has-main-levels-and-one-reversal", count(cmds, r"^(MH|ML)\b") >= 1 and count(cmds, r"^(MSS|CISD) ") == 1, str([t for t in texts(cmds) if re.match(r"(MH|ML|MSS|CISD)", str(t))]))
     check("I.chart-has-no-advanced-layers", count(cmds, r"^(iSH|iSL)\b") == 0
           and count(cmds, r"^IB ") == 0 and count(cmds, r"FVG") == 0 and not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds),
           str([t for t in texts(cmds) if re.match(r"(iS|CISD|MSS C|IB|.*FVG)", str(t))]))
@@ -725,7 +725,7 @@ def section_migration(browser, base):
     raw = json.dumps({"v": 1, "layers": {**LEGACY_FULL, "swings": True}})
     ctx, page = case("v1-full-with-removed-swings", raw, expect=LEGACY_FULL, status="migrated", hidden=[False, False])
     cmds = goto(page, "xauusd-sample", 37)
-    check("J.v1-full-with-removed-swings.no-structure-drawn", count(cmds, r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and sum(1 for c in cmds if c[0] == "arc") <= 2 and count(cmds, r"^(MH|ML)\b") >= 2,
+    check("J.v1-full-with-removed-swings.no-structure-drawn", count(cmds, r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and sum(1 for c in cmds if c[0] == "arc") <= 2 and count(cmds, r"^(MH|ML)\b") >= 1,
           str([t for t in texts(cmds) if re.match(r"(SH|SL|HH|HL|LH|LL|MH|ML)", str(t))]))
     set_pref(page, "raw", True)
     check("J.v1-full-with-removed-swings.key-dropped-on-next-change", stored(page) == {"v": 3, "layers": {**LEGACY_FULL, "raw": True}}, str(stored(page)))

@@ -3659,7 +3659,7 @@ function measure(){
 }
 // The quote behind the last-price line. LIVE at the head: the forming candle's latest price (display only, never analysed and never
 // part of `candles`), falling back to the last closed Close; REPLAY (or a live series viewed behind its head): the Close of the
-// cursor candle, never a later one. A feed that is not provably live is flagged STALE with its state and age; an error shows no line.
+// cursor candle, never a later one. A feed that is delayed, stale, gapped or offline is flagged STALE with its state and age; 'unverified' (age unknown) keeps the normal line and says AGE UNKNOWN in the badge; an error shows no line.
 function lastQuote(){
  if(!candles.length)return null;
  const c=candles[current];
@@ -3669,7 +3669,7 @@ function lastQuote(){
   const info=P.liveInfo?.();
   if(info){
    if(info.state==='error')return null;
-   if(!['live','uncertain'].includes(info.state))stale={label:info.label,age:info.age};
+   if(!['live','uncertain','unverified'].includes(info.state))stale={label:info.label,age:info.age};
   }
  }
  return {price,positive,stale};
