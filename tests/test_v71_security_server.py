@@ -106,6 +106,43 @@ class HostAndOrigin(Base):
         self.assertNotEqual(self.req('POST', '/api/import?filename=a.csv', None, b'not,a,table\n')[0], 403)   # curl: no Origin
 
 
+class NonLoopbackHostPolicy(Base):
+    """The same handler as seen from a non-loopback bind (patched here: no real wildcard socket is opened)."""
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(server, '_loopback_bind', lambda h: False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_tokenless_docker_style_bind_still_rejects_foreign_hosts(self):
+        self.assertEqual(self.req('GET', '/api/health', host=f'127.0.0.1:{self.port}')[0], 200)      # healthcheck, published port
+        self.assertEqual(self.req('GET', '/api/health', host=f'localhost:{self.port + 1000}')[0], 200)
+        self.assertEqual(self.req('GET', '/api/health', host='192.168.1.5:8080')[0], 403)
+        self.assertEqual(self.req('GET', '/api/health', host='attacker.example')[0], 403)
+
+    def test_allowed_hosts_extends_the_list(self):
+        with mock.patch.dict(os.environ, {'MSAS_ALLOWED_HOSTS': 'msas.lan, Other.lan'}):
+            self.assertEqual(self.req('GET', '/api/health', host='msas.lan:8080')[0], 200)
+            self.assertEqual(self.req('GET', '/api/health', host='other.lan')[0], 200)
+            self.assertEqual(self.req('GET', '/api/health', host='evil.example')[0], 403)
+
+
+class NonLoopbackWithToken(NonLoopbackHostPolicy):
+    token = TOKEN
+
+    def test_tokenless_docker_style_bind_still_rejects_foreign_hosts(self):
+        # token configured: reverse-proxy host names are fine (auth protects the API), the token is still required
+        self.assertEqual(self.req('GET', '/api/health', host='proxy.example')[0], 200)
+        self.assertEqual(self.req('GET', '/api/datasets', host='proxy.example')[0], 401)
+        self.assertEqual(self.req('GET', '/api/datasets', {'Authorization': 'Bearer ' + TOKEN}, host='proxy.example')[0], 200)
+
+    def test_allowed_hosts_extends_the_list(self):
+        with mock.patch.dict(os.environ, {'MSAS_ALLOWED_HOSTS': 'msas.lan'}):
+            self.assertEqual(self.req('GET', '/api/health', host='msas.lan')[0], 200)
+            self.assertEqual(self.req('GET', '/api/health', host='evil.example')[0], 403)
+
+
 class TokenFailClosed(Base):
     token = TOKEN
 

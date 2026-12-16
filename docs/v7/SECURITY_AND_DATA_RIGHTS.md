@@ -38,6 +38,21 @@
 * Not done here: TLS termination, token rotation UI, per-device tokens (owner decisions, below). Recommended
   access: private VPN; no public binding without owner authorization.
 
+## IP protection limits and public source (I32)
+
+* The repository is **public**. Everything in it, including `static/engine.js` and `static/advanced_engine.js`,
+  is readable by anyone; the web and Docker builds serve those files by design. There is **no secrecy** to
+  protect there and none is promised. Visibility and licence are not changed by this software.
+* The Windows/macOS desktop artifact withholds the raw core JS: the staged static folder does not contain
+  it, the page loads without it, and every route of the desktop handler answers 404 for it (including
+  case, `%2e`, `%5c`, backslash, double-encoding, `::$DATA`, `/static/../`). The core runs as ONE QuickJS-NG
+  **bytecode** module in a native session. Bytecode is **reversible** (it is a compiled form, not encryption);
+  the build only guarantees that the raw source text is neither served over HTTP nor embedded verbatim. It
+  raises the effort to copy the engine from an installed copy; it is not a licence-enforcement or DRM mechanism.
+* Regression tests: `tests/test_v71_security_ip.py` (route table + staged tree), the desktop self-test
+  (`core_js_routes_404`) and the build-time check that the exact source bytes are absent from the engine.
+* Shipped components and their licences: `docs/v7/LICENSES.md`.
+
 ## Repository secret scan
 
 `python scripts/v71_secret_scan.py [--history] [--json]` scans tracked files (and, with `--history`, every
