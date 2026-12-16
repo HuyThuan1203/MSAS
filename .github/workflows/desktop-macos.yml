@@ -39,7 +39,15 @@ jobs:
             echo "/Library/Frameworks/Python.framework/Versions/3.12/bin" >> "$GITHUB_PATH"
           fi
       - name: Baseline regression
-        run: python scripts/qa_gate.py --require-node
+        run: |
+          set +e
+          python scripts/qa_gate.py --require-node 2>&1 | tee qa-gate.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != 0 ]; then
+            msg=$( (grep -n -E '^\[FAIL\]|^(FAIL|ERROR):|Traceback|Error:|timed out|TIMEOUT' qa-gate.log | head -25; echo '--- tail ---'; tail -25 qa-gate.log) | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')
+            echo "::error title=qa_gate failed on macOS::$msg"
+          fi
+          exit $rc
       - name: Set up desktop packaging dependencies
         run: |
           python -m pip install pyinstaller==6.16.0 pywebview==6.1 certifi==2025.11.12 \
