@@ -256,6 +256,31 @@ function measure(){
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);return {ctx,w,h,dpr};
 }
+// The quote behind the last-price line. LIVE at the head: the forming candle's latest price (display only, never analysed and never
+// part of `candles`), falling back to the last closed Close; REPLAY (or a live series viewed behind its head): the Close of the
+// cursor candle, never a later one. A feed that is not provably live is flagged STALE with its state and age; an error shows no line.
+function lastQuote(){
+ if(!candles.length)return null;
+ const c=candles[current];
+ let price=c.close,positive=c.close>=c.open,stale=null;
+ if(liveMode&&current===candles.length-1){
+  if(livePartial&&livePartial.time>c.time&&Number.isFinite(livePartial.close)){price=livePartial.close;positive=livePartial.close>=livePartial.open;}
+  const info=P.liveInfo?.();
+  if(info){
+   if(info.state==='error')return null;
+   if(!['live','uncertain','unverified'].includes(info.state))stale={label:info.label,age:info.age};
+  }
+ }
+ return {price,positive,stale};
+}
+const decimalsOf=v=>{const n=String(Number(Number(v).toPrecision(12)));if(/e/i.test(n))return 6;const i=n.indexOf('.');return i<0?0:Math.min(6,n.length-i-1);};
+// Label precision follows the data (at least 2 decimals, at most 6): 107.36 is never shown as 107.4.
+function priceLabel(price){
+ let d=decimalsOf(price);
+ for(let i=Math.max(0,current-49);i<=current;i++)d=Math.max(d,decimalsOf(candles[i].close));
+ d=Math.max(2,d);
+ return price.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+}
 // Candle geometry in DEVICE pixels: integer body width (same parity as the wick), a gap of at least one device pixel
 // once a slot is wide enough, and a wick that is the same on every candle at one zoom level (stable width and spacing).
 function candleGrid(step,dpr){
@@ -453,10 +478,26 @@ function draw(now=performance.now()){
   ctx.globalAlpha=.85;ctx.fillStyle='#24465e';ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';
   ctx.fillText(t('forming'),Math.min(gx,left+innerW-22),Math.max(top+9,yAt(g.high)-6));ctx.restore();
  }
- const last=candles[current],x=xAt(current),valueY=yAt(last.close),positive=last.close>=last.open,col=positive?'#285c85':'#2c7b3f';
- if(layers.priceLabels){ctx.strokeStyle=col;ctx.lineWidth=.9;ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(x+barWidth/2+3,valueY);ctx.lineTo(left+innerW,valueY);ctx.stroke();ctx.setLineDash([]);
- const pillY=Math.max(top+10,Math.min(bottom-11,valueY));ctx.fillStyle=positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+3,pillY-12,right-8,24,5);ctx.fill();
- ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='bold 10px ui-monospace,monospace';ctx.fillText(last.close.toLocaleString('en-US',{maximumFractionDigits:1}),left+innerW+8,pillY+4);}
+ const last=candles[current],quote=lastQuote();
+ if(layers.priceLabels&&quote){
+  // ONE dashed line across the whole plot to the right axis + a price pill on the axis (UI-02). The price is display only.
+  const valueY=yAt(quote.price),on=valueY>=top&&valueY<=bottom,col=quote.stale?'#9a6d2a':quote.positive?'#285c85':'#2c7b3f';
+  if(on){
+   const ys=(Math.round(valueY*dpr-.5)+.5)/dpr;
+   ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1/dpr;ctx.setLineDash(quote.stale?[2,4]:[4,5]);
+   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(left+innerW,ys);ctx.stroke();ctx.restore();
+  }
+  const pillY=Math.max(top+10,Math.min(bottom-11,valueY));
+  ctx.fillStyle=quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+3,pillY-12,right-8,24,5);ctx.fill();
+  ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='bold 10px ui-monospace,monospace';
+  ctx.fillText((on?'':valueY<top?'▲ ':'▼ ')+priceLabel(quote.price),left+innerW+8,pillY+4,right-14);
+  if(quote.stale){   // not colour alone: the state and the age of the quote are written next to the price
+   const tagY=pillY>bottom-44?pillY-17:pillY+25;
+   ctx.fillStyle='#7b5a21';ctx.beginPath();ctx.roundRect(left+innerW+3,tagY-11,right-8,15,4);ctx.fill();
+   ctx.fillStyle='#ffffff';ctx.font='bold 9px ui-monospace,monospace';
+   ctx.fillText(quote.stale.label+(quote.stale.age?' · '+quote.stale.age:''),left+innerW+8,tagY,right-14);
+  }
+ }
  if(tr&&tr.flash&&tr.previous!==tr.newest){
   const xnow=xAt(current),glow=1-k;
   ctx.strokeStyle='rgba(26,111,87,'+(glow*.55)+')';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(xnow,yAt(last.close),7+(1-glow)*17,0,Math.PI*2);ctx.stroke();

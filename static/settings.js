@@ -302,12 +302,16 @@ function contText(view){
  if(view.continuity!=='uncertain')return '';
  return view.gaps>0?t('contGaps',{count:view.gaps}):t('contUncertain');
 }
+// The chart's last-price line shows the feed state (UI-02): repaint it when that state, or the age of a not-live feed, changes.
+let paintedState=null;
+function repaintChart(sig){if(sig!==paintedState){paintedState=sig;window.MSASStudio?.redraw?.();}}
 function renderBadge(){
  const badge=$('feedState');if(!badge)return;
  const view=currentView();
- badge.hidden=!view;if(!view)return;
+ badge.hidden=!view;if(!view){repaintChart('');return;}
  const s=classify(view);
  const label=stateLabel(s),age=ageText(view.freshness_ms),tr=view.transport==='ws'?'WS':view.transport==='rest'?'REST':'',cont=contText(view);
+ repaintChart(['live','uncertain','unverified'].includes(s)?s:s+'|'+age);
  badge.dataset.status=s;
  badge.dataset.continuity=view.continuity==='uncertain'?'uncertain':'continuous';
  badge.dataset.cached=view.cached?'1':'0';
@@ -324,6 +328,8 @@ function renderBadge(){
 }
 function liveState(){const v=currentView();return v?classify(v):null;}
 function liveLabel(){const s=liveState();return s?stateLabel(s):null;}
+// State, localized label and formatted age of the feed behind the chart (null for a replay): read by the last-price line (UI-02).
+function liveInfo(){const v=currentView();if(!v)return null;const s=classify(v);return {state:s,label:stateLabel(s),age:ageText(v.freshness_ms)};}
 function transportText(v){return v==='ws'?t('transportWs'):v==='rest'?t('transportRest'):t('srcNone');}
 function refreshSource(){
  if(!dialog)return;
@@ -361,6 +367,6 @@ build();applyDom();
 window.MSASSettings={
  version:Core.SCHEMA,key:KEY,defaults:DEFAULTS,legacyDefaults:LEGACY_DEFAULTS,layers,get:k=>layers[k],set,reset,preset,open,close,relabel,
  explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,
- onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,delayedMs:DELAYED_MS,staleMs:STALE_MS
+ onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,liveInfo,delayedMs:DELAYED_MS,staleMs:STALE_MS
 };
 })();
