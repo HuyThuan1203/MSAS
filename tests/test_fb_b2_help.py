@@ -11,10 +11,11 @@
        labels do not overlap candles, the numbers equal the catalog values; DPR 1 and 2
   T36  EN vs VI structural parity, no empty text, the FVG experimental notice, no unimplemented feature advertised
   plus: the drawer has no scrim (chart pixels outside the drawer are identical, the chart stays clickable).
-Screenshots go to .msas-feedback/receipts/b2/ (untracked).
+Screenshots go to $MSAS_B2_RECEIPTS, default qa-artifacts/fb-b2/ (git-ignored).
 Run: python -m unittest tests.test_fb_b2_help   (skips when Playwright/Chromium are missing)
 """
 import json
+import os
 import re
 import sys
 import unittest
@@ -26,7 +27,7 @@ import fb_u1_support as U  # noqa: E402
 import test_v71_ui_live as L  # noqa: E402
 
 H = U.H
-SHOTS = ROOT / '.msas-feedback' / 'receipts' / 'b2'
+SHOTS = Path(os.environ['MSAS_B2_RECEIPTS']) if os.environ.get('MSAS_B2_RECEIPTS') else ROOT / 'qa-artifacts' / 'fb-b2'   # git-ignored
 PW = BROWSER = SERVER = None
 TOPICS = ['H%02d' % i for i in range(1, 14)]
 CATALOG_TOPICS = TOPICS[3:]

@@ -3197,7 +3197,7 @@ const ARTICLES=[
   steps:[{title:'Candidate',text:'Accepted swings form a trend pair.'},{title:'Condition',text:'The pair sets MH/ML; later swings inside the range form Internal structure.'},{title:'Confirmation',text:'Roles change only at the candle that confirms the swing; a new pair is first tested by the NEXT candle.'}],
   output:'State Main/Internal trend, MH/ML/iSH/iSL with pivot id and price; events major_established, major_updated, internal_established, internal_reversal, internal_confirmed. Before initialization: UNKNOWN.',
   timing:'Role time = confirming candle; the pivot keeps its own earlier index.',
-  examples:{'h08-internal-only':'Accepted: Major UP 118/98 at 10, Internal UP at 18. Rejected as a Major reversal: Close 102.5 breaks the internal low 103 at 19 but stays above ML 98, Main stays UP and no MSS/CISD slot is used.'}},
+  examples:{'h08-internal-only':'Accepted: Major UP 118/98 at 10, Internal UP at 18. Rejected as a Major reversal: Close 102.5 breaks the internal low 103 at 19 but stays above ML 98, Main stays UP and no MSS S+ occurs (a CISD B on that candle is a separate event, see the events article).'}},
  vi:{title:'Cấu trúc Major và Internal',subtitle:'Hai cấp độ và hai xu hướng độc lập',
   confirms:'Cặp Major High / Major Low (MH/ML) với xu hướng Main, và các swing, xu hướng, mức bảo vệ Internal nằm trong biên Major.',
   notConfirms:'Phá Internal không bao giờ làm đổi xu hướng Main.',
@@ -3206,7 +3206,7 @@ const ARTICLES=[
   steps:[{title:'Ứng viên',text:'Các swing đã chấp nhận tạo thành cặp xu hướng.'},{title:'Điều kiện',text:'Cặp này xác lập MH/ML; các swing sau trong biên tạo cấu trúc Internal.'},{title:'Xác nhận',text:'Vai trò chỉ đổi tại nến xác nhận swing; cặp mới được kiểm tra lần đầu bởi nến KẾ TIẾP.'}],
   output:'Trạng thái xu hướng Main/Internal, MH/ML/iSH/iSL với mã pivot và giá; sự kiện major_established, major_updated, internal_established, internal_reversal, internal_confirmed. Trước khi khởi tạo: UNKNOWN.',
   timing:'Thời điểm vai trò = nến xác nhận; pivot giữ chỉ số riêng sớm hơn của nó.',
-  examples:{'h08-internal-only':'Chấp nhận: Major TĂNG 118/98 tại 10, Internal TĂNG tại 18. Không phải đảo chiều Major: Close 102.5 phá đáy Internal 103 tại 19 nhưng vẫn trên ML 98, Main vẫn TĂNG và không chiếm vị trí MSS/CISD.'}}}},
+  examples:{'h08-internal-only':'Chấp nhận: Major TĂNG 118/98 tại 10, Internal TĂNG tại 18. Không phải đảo chiều Major: Close 102.5 phá đáy Internal 103 tại 19 nhưng vẫn trên ML 98, Main vẫn TĂNG và không có MSS S+ (CISD B trên nến đó là sự kiện riêng, xem bài về sự kiện).'}}}},
 {id:'H09',icon:'reversal',rule:{ids:['ADV:S3','ADV:S14','REV:S3','REV:S8'],docs:[D.rev,D.major,D.fb],status:'source'},
  examples:[ex('h09-break-down','accepted'),ex('h09-break-up','accepted'),ex('h09-wick-only','rejected'),ex('h09-close-equal','rejected')],
  text:{
@@ -3302,7 +3302,7 @@ const ARTICLES=[
   steps:[{title:'Candidate',text:'A new S+ or B event closes on the current candle.'},{title:'Condition',text:'It is newer than the active one in the same context.'},{title:'Confirmation',text:'It becomes the only annotation, anchored at its level; the previous one stays in the audit as superseded.'}],
   output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[]}; the primary notification fires once per new active event.',
   timing:'Event at = the closing candle where it became knowable; pivot index of the level is shown separately.',
-  examples:{'h10-cisd-up':'S+ at 12 is replaced by B at 14, then S+ at 15 and B at 17: only B at 17 is active, all four remain in the audit.','h08-internal-only':'An Internal break never takes the slot: nothing is active.'}},
+  examples:{'h10-cisd-up':'S+ at 12 is replaced by B at 14, then S+ at 15 and B at 17: only B at 17 is active, all four remain in the audit.','h08-internal-only':'An Internal break by itself never takes the slot: nothing is active. If the same candle also closes across the reference Open of the last old-direction group, the engine emits a CISD B and that B takes the slot (open decision P-2).'}},
  vi:{title:'Sự kiện, trạng thái và nhật ký',subtitle:'Một đảo chiều đang hoạt động trên biểu đồ, mọi sự kiện trong nhật ký',
   confirms:'Chú thích đảo chiều nào đang hoạt động, và toàn bộ lịch sử sự kiện được giữ lại.',
   notConfirms:'Chú thích đang hoạt động là một góc nhìn; bỏ chú thích cũ khỏi biểu đồ không bao giờ xóa nó khỏi nhật ký.',
@@ -3311,7 +3311,7 @@ const ARTICLES=[
   steps:[{title:'Ứng viên',text:'Một sự kiện S+ hoặc B mới đóng tại nến hiện tại.'},{title:'Điều kiện',text:'Nó mới hơn sự kiện đang hoạt động trong cùng ngữ cảnh.'},{title:'Xác nhận',text:'Nó trở thành chú thích duy nhất, neo tại mức của nó; chú thích trước vẫn ở trong nhật ký với trạng thái bị thay thế.'}],
   output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[]}; thông báo chính phát một lần cho mỗi sự kiện hoạt động mới.',
   timing:'Thời điểm sự kiện = nến đóng cửa khi nó có thể biết được; chỉ số pivot của mức được hiển thị riêng.',
-  examples:{'h10-cisd-up':'S+ tại 12 bị thay bởi B tại 14, rồi S+ tại 15 và B tại 17: chỉ B tại 17 đang hoạt động, cả bốn vẫn trong nhật ký.','h08-internal-only':'Phá Internal không bao giờ chiếm vị trí: không có gì đang hoạt động.'}}}},
+  examples:{'h10-cisd-up':'S+ tại 12 bị thay bởi B tại 14, rồi S+ tại 15 và B tại 17: chỉ B tại 17 đang hoạt động, cả bốn vẫn trong nhật ký.','h08-internal-only':'Riêng việc phá Internal không bao giờ chiếm vị trí: không có gì đang hoạt động. Nếu cùng nến đó còn đóng cửa vượt Open tham chiếu của nhóm nến cũ cuối cùng, engine phát CISD B và B đó chiếm vị trí (quyết định mở P-2).'}}}},
 ];
 function topics(locale='en'){
   return ARTICLES.map(a=>({id:a.id,icon:a.icon,title:a.text[locale].title,subtitle:a.text[locale].subtitle}));
@@ -3669,7 +3669,7 @@ function lastQuote(){
   const info=P.liveInfo?.();
   if(info){
    if(info.state==='error')return null;
-   if(!['live','uncertain','unverified'].includes(info.state))stale={label:info.label,age:info.age};
+   if(!['live','uncertain'].includes(info.state))stale={label:info.label,age:info.age};
   }
  }
  return {price,positive,stale};
@@ -3881,6 +3881,7 @@ function draw(now=performance.now()){
    ctx.save();ctx.lineWidth=2.25;ctx.strokeStyle=item.color;ctx.fillStyle='#fff';
    ctx.beginPath();ctx.arc(xx,yy,5.4,0,Math.PI*2);ctx.fill();ctx.stroke();
    ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';
+   if(gut>0){ctx.restore();continue;}   // the gutter badge already names this level: ring only, no second label (G5 F1)
    const label=layers.priceLabels?item.label+' · '+pivotPrice(item.p.price):item.label,width=ctx.measureText(label).width+15;
    const bx=Math.max(left+width/2,Math.min(left+innerW-width/2,xx));
    const by=Math.max(top+3,Math.min(bottom-25,yy+(item.above?-36:14)));

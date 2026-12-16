@@ -52,6 +52,7 @@ function generate(index){
 }
 let assertions=0;
 function check(cond,label){assert(cond,label);assertions++;}
+let cWickCases=0;
 function equal(a,b,label){assert.deepStrictEqual(a,b,label);assertions++;}
 function refCheckEvent(e,b){
  const d=e.data||{};
@@ -105,7 +106,7 @@ function checkCase(x){
  // Prior-close-outside events are recorded as regression coverage (not PASS
  // by themselves), because old code could miss exactly these reversals.
  const grouped=new Map();for(const p of base.confirmed){if(!grouped.has(p.structConfirmedAt))grouped.set(p.structConfirmedAt,[]);grouped.get(p.structConfirmedAt).push(p);}
- const stream=A.makeState();
+ const stream=A.makeState();let prevWeakKey=null;
  for(let t=0;t<n;t++){
   const before=stream.external;
   const outside=(before.trend==='down'&&before.majorHigh&&bars[t].close>before.majorHigh.price) ||
@@ -115,11 +116,22 @@ function checkCase(x){
   const crossed=outside&&(previous===null|| (before.trend==='down'?previous<=threshold:previous>=threshold));
   if(outside&&!crossed){policyGaps.alreadyOutsideAfterRoleAssignment++;if(policyGaps.examples.length<12)policyGaps.examples.push({caseId:x.id,at:t,trend:before.trend,previousClose:previous,close:bars[t].close,majorThreshold:threshold});}
   const expectedDirection=before.trend==='down'?'up':'down';
+  // C oracle inputs are read BEFORE advance(): `before` aliases live state
+  const cLvl=before.trend==='down'?before.majorHigh?.price:before.majorLow?.price,cId=before.trend==='down'?before.majorHigh?.id:before.majorLow?.id,cTrend=before.trend;
   const oldEventCount=stream.events.length;
   A.advance(stream,t,bars[t],grouped.get(t)||[]);
   const newStrong=stream.events.slice(oldEventCount).filter(e=>e.kind==='major_reversal');
   check(Boolean(outside)===Boolean(newStrong.length),`REV S3/S8 missed/false S+ ${x.id} at ${t}: expectedCloseOutside=${!!outside} actual=${newStrong.length}, prior=${before.trend} close=${bars[t].close}`);
   if(outside){equal(newStrong[0].data.direction,expectedDirection,'S+ flip direction');check(stream.external.trend===expectedDirection,'S+ changes main');}
+  // Independent completeness oracle for C (G10 finding 3): a wick beyond the ACTIVE opposing Major with Open and Close back inside, on a candle
+  // that is not an S+, must emit exactly one C; the per-event contract above can only prove the C that WAS emitted.
+  {const lvl=cLvl,b=bars[t];
+   const wick=lvl==null||outside?false:cTrend==='down'?(b.high>lvl&&b.open<=lvl&&b.close<lvl):(b.low<lvl&&b.open>=lvl&&b.close>lvl);
+   const newWeak=stream.events.slice(oldEventCount).filter(e=>e.kind==='mss_weak');
+   const key=wick?cTrend+':'+cId:null,expected=wick&&key!==prevWeakKey?1:0;   // one C per wick streak on the same level
+   prevWeakKey=key;cWickCases+=expected;
+   check(newWeak.length===expected,`REV S4/S8 C completeness ${x.id} at ${t}: wick=${wick} beyond ${lvl}, expected ${expected} emitted ${newWeak.length}`);
+   check(wick||!newWeak.length||newWeak.every(e=>e.data.direction===(cTrend==='down'?'up':'down')),`REV C direction ${x.id} at ${t}`);}
  }
  const indices=new Set([0,1,2,3,Math.floor(n/4),Math.floor(n/2),Math.floor(n*3/4),n-2,n-1]);
  const rand=rng(x.seed^0x9e3779b9);for(let j=0;j<cfg.prefixes;j++)indices.add(choose(rand,n));
@@ -205,6 +217,10 @@ try{
   report.cases.push(result);
  }
  check(report.coverage.modes&&Object.keys(report.coverage.modes).length===12,'coverage 12 regimes');
+ check(cWickCases>0,'C completeness oracle actually exercised');
+ // Pinned label totals for the DEFAULT configuration (G10 finding 3): a silently missing C or B changes these numbers. A deliberate rule
+ // change must update them in the same commit as its fixture and its source/decision reference.
+ if(cfg.cases===240&&cfg.bars===96&&cfg.seed===20261118&&cfg.prefixes===9)equal(report.coverage.labels,{'S+':335,C:684,B:1689},'pinned S+/C/B totals for the default stress configuration');
  check(report.coverage.labels['S+']>=target.labels['S+']&&report.coverage.labels.C>=target.labels.C&&report.coverage.labels.B>=target.labels.B,'source label coverage');
  if(cfg.emitFixtures){
   const dir=path.resolve(ROOT,cfg.emitFixtures);fs.mkdirSync(dir,{recursive:true});const manifest=[];

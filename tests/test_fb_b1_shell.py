@@ -6,7 +6,7 @@ T37  every item of the parity inventory (95 kept; only the Structure toggle and 
      control, reachable and not dead; the removed ones are gone; S+/C/B toggles are the ONE Major reversal layer (documented deviation).
 T38  four viewports x DPR 1 and 2 (1280x720, 1440x900, 1920x1080, 768x600): no horizontal scroll, one-row top bar and overlay strip, canvas
      >= 360 px, no overlapping controls (bounding boxes), the rail is a column or a bottom sheet, plot share measured and bounded. Screenshots
-     go to $MSAS_B1_RECEIPTS (default: the private .msas-feedback/receipts/b1 folder when it exists; nothing is tracked).
+     go to $MSAS_B1_RECEIPTS (default: qa-artifacts/fb-b1, which is git-ignored; nothing is tracked).
 T39  exact chart tokens (solid #c6d2df, no grid, up white, down #66bb6a at 90%), visible focus ring on every control, status = icon + text.
 Run: python -m unittest tests.test_fb_b1_shell
 """
@@ -34,10 +34,9 @@ def setUpModule():
     PW, BROWSER = H.require_browser()
     SERVER = H.Server().__enter__()
     env = os.environ.get('MSAS_B1_RECEIPTS')
-    cand = Path(env) if env else ROOT.parent / 'feat-feedback-help-chart' / '.msas-feedback' / 'receipts' / 'b1'
-    if env or cand.parent.exists():
-        cand.mkdir(parents=True, exist_ok=True)
-        RECEIPTS = cand
+    cand = Path(env) if env else ROOT / 'qa-artifacts' / 'fb-b1'   # qa-artifacts/ is git-ignored
+    cand.mkdir(parents=True, exist_ok=True)
+    RECEIPTS = cand
 
 
 def tearDownModule():

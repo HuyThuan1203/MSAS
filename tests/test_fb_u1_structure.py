@@ -101,6 +101,12 @@ class TestStructureRemoved(unittest.TestCase):
         self.assertNotIn('swings', raw['layers'])
         self.assertTrue(raw['layers']['internal'], 'migrated explicit choices must be kept')
 
+    def test_g5_f1_each_major_level_has_exactly_one_label_when_the_gutter_is_shown(self):
+        page = self.open()
+        texts = [o[1] for o in ops(page) if o[0] == 'text' and o[1].startswith(('MH', 'ML'))]
+        self.assertEqual(sorted(t[:2] for t in texts), ['MH', 'ML'], texts)
+        self.assertFalse([t for t in texts if ' \u00b7 ' in t], 'no second pill label beside the pivot ring: ' + repr(texts))
+
     def test_t27_mhml_has_its_own_toggle_and_no_other_one_moves_it(self):
         page = self.open()
         has = lambda: any(o[0] == 'text' and o[1].startswith(('MH ', 'ML ')) for o in ops(page))

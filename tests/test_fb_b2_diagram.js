@@ -31,6 +31,16 @@ for(const id of Object.keys(C.FIXTURES)){
    const d=m.dots.find(q=>q.index===x.index&&q.price===x.price);assert.ok(d,`${id} swing dot ${x.id}`);
    assert.ok(m.knowns.some(k=>k.index===x.knownAt),`${id} known-at line for ${x.id}`);
   }
+  // line positions are pinned (G5 F3): an event is known at its closing candle, and its level ends there; a CISD line starts at its reference candle
+  for(const x of f.expected.filter(e=>e.check==='event'&&['cisd','major_reversal','mss_weak'].includes(e.kind))){
+   if(x.kind==='major_reversal'&&x.data.brokenLevel==null)continue;
+   assert.ok(m.knowns.some(k=>k.index===x.at),`${id} ${x.kind}@${x.at} known-at line sits on the closing candle`);
+   assert.ok(!m.knowns.some(k=>k.index===x.at+1&&!f.expected.some(q=>q.at===x.at+1)),`${id} no known-at line one candle late for ${x.kind}@${x.at}`);
+   const price=x.kind==='cisd'?x.data.referenceOpen:x.data.brokenLevel;
+   const ls=m.levels.filter(l=>l.price===price&&l.index2===x.at);
+   assert.ok(ls.length===1,`${id} ${x.kind}@${x.at}: exactly one level at ${price} ending on the closing candle`);
+   if(x.kind==='cisd')assert.equal(ls[0].index,x.data.referenceStartIndex,`${id} CISD reference line starts at its reference candle`);
+  }
   // label geometry: inside the canvas, not on any candle, not on each other
   const cand=m.candles.map(c=>({x:c.x-g.bodyW/2,y:c.yHigh,w:g.bodyW,h:c.yLow-c.yHigh}));
   m.labels.forEach((a,i)=>{

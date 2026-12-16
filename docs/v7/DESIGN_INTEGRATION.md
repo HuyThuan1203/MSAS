@@ -9,11 +9,11 @@ stored in the repository.
 
 | Design component | Implementation | Notes |
 |---|---|---|
-| Top bar: logo, symbol chip, mode control, Import, status pill, EN/VI, rail toggle, settings, Help | `#topbar` in `static/index.html`: `.brand-mark`, `#datasetSelect` (chip), `#modeSwitch`, `#uploadData`, `#exportAudit`, `#removeData`, `#modeBadge` + `#feedState`, `#languageSelect`, `#railToggle`, `#openSettings`, `#helpData` | 48 px, one row from 768 px up; labels collapse to icons below 1280 px, Help keeps its text label |
+| Top bar: logo, symbol chip, mode control, Import, status pill, EN/VI, rail toggle, settings, Help | `#topbar` in `static/index.html`: `.brand-mark`, `#datasetSelect` (chip), `#modeSwitch`, `#uploadData`, `#exportAudit`, `#removeData`, `#modeBadge` + `#feedState`, `#languageSelect`, `#railToggle`, `#openSettings`, `#helpData` | 48 px, one row from 1280 px up in EN and VI (at 768 px EN is one row; VI wraps to two rows and the canvas falls to about 61.7 % of the height, below the 64 % floor that is asserted in EN only); labels collapse to icons below 1280 px, Help keeps its text label |
 | Overlay strip: OVERLAYS, layer toggles, no Structure | `#overlaybar` > `#layersPanel` (`#toggleInside`, `#toggleReversal`, `#toggleRaw`) | S+ / C / B toggles are ONE "Major reversal" layer (see deviation D2); at <= 840 px the layers are a popover (`#layersMenu`) |
 | Tools: crosshair, pan, zoom in / out, Auto Scale, Go to Live | `.chart-tools`: `#toolCrosshair` (C), `#toolPan`, `#zoomIn`, `#zoomOut`, `#autoScale` (R), `#goLive` (End) | Auto Scale restores the price range only; Go to Live restores the time window only (UI-03), never the replay cursor |
 | Live source controls | `#liveSlot` in the overlay strip (`live_controller.js` appends `#liveBar` there) | provider / symbol / timeframe / Open live / status / back to live: unchanged behaviour, new home; fixes the 3-row wrap at 1280x720 |
-| Info strip: OHLC, last price, MAJOR / INTERNAL chips | `.infobar`: `#dataDetails`, OHLC ids, `#lastClose`, `#lastDelta`, `#majorStrip`, `#internalStrip` | chips = trend icon + word + (>= 1600 px) MH / ML values; INTERNAL stays behind the existing advanced-panels preference |
+| Info strip: OHLC, last price, MAJOR / INTERNAL chips | `.infobar`: `#dataDetails`, OHLC ids, `#lastClose`, `#lastDelta`, `#majorStrip`, `#internalStrip` | chips = trend icon + word + (>= 1400 px, `.structure-pivots` in `static/studio.css`) MH / ML values; INTERNAL stays behind the existing advanced-panels preference |
 | Chart: price line, gutter badges, ONE active annotation | `static/studio.js` `draw()`, `static/chart_labels.js` | 104 px badge gutter right of the candles (see D5) |
 | Event Rail | `#feedPanel`: pinned alerts, active card, stream, snapshot, `#auditSection` | 304 / 280 / 256 px at 1920 / 1440 / 1280; 36 px tab collapsed; bottom sheet at <= 840 px |
 | Replay dock (appears only in Replay) | `#replayDock` | hidden while following the live head |
@@ -63,7 +63,7 @@ T37 asserts presence, reachability and absence of dead controls (every button in
 * Status is never colour alone: icon + word (`#feedState`), word + fill on the mode control and trend chips, ALERT label on pinned alerts.
 * Live regions: `#railLive` (polite, written by `primaryNotification` only), `#chartSignal` is `aria-live="off"` (the banner would announce the same
   event a second time), `#events` is off. Announcements fire once per newer active reversal per scope (R3 tests).
-* EN default, VI selectable; +25 % text and VI keep the top bar and overlay strip on one row (T38).
+* EN default, VI selectable; +25 % text and VI keep the top bar and overlay strip on one row at 1280 px and wider (T38); the 768 px VI case wraps (see the top-bar row above).
 * Help must not dim the chart: the chart box keeps `filter: none; opacity: 1` while a dialog is open (checked).
 * Chart tokens untouched: solid `#c6d2df`, no grid, up body white, down `#66bb6a` at 90 %, black borders 60 %, wicks black 100 % (T39).
 

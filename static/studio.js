@@ -340,7 +340,7 @@ function lastQuote(){
   const info=P.liveInfo?.();
   if(info){
    if(info.state==='error')return null;
-   if(!['live','uncertain','unverified'].includes(info.state))stale={label:info.label,age:info.age};
+   if(!['live','uncertain'].includes(info.state))stale={label:info.label,age:info.age};
   }
  }
  return {price,positive,stale};
@@ -552,6 +552,7 @@ function draw(now=performance.now()){
    ctx.save();ctx.lineWidth=2.25;ctx.strokeStyle=item.color;ctx.fillStyle='#fff';
    ctx.beginPath();ctx.arc(xx,yy,5.4,0,Math.PI*2);ctx.fill();ctx.stroke();
    ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';
+   if(gut>0){ctx.restore();continue;}   // the gutter badge already names this level: ring only, no second label (G5 F1)
    const label=layers.priceLabels?item.label+' · '+pivotPrice(item.p.price):item.label,width=ctx.measureText(label).width+15;
    const bx=Math.max(left+width/2,Math.min(left+innerW-width/2,xx));
    const by=Math.max(top+3,Math.min(bottom-25,yy+(item.above?-36:14)));

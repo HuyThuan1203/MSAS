@@ -105,6 +105,17 @@ class TestRailContent(Base):
             self.assertEqual(audit, min(total, 400), f'@{t}: audit rows == events up to the cursor')
             self.assertEqual(int(page.inner_text('#auditCount')), total, f'@{t}')
 
+    def test_r1a_audit_keeps_the_weak_c_events_that_the_chart_and_stream_do_not_show(self):
+        page = self.page
+        fx = json.loads(subprocess.check_output(['node', '-e', "console.log(JSON.stringify(require('./tests/test_fb_fixtures.js').wickOnly))"], cwd=ROOT, text=True))
+        load(page, 'b1-wick', fx, 0)
+        page.click('#auditSection > summary')
+        U.goto_index(page, len(fx) - 1)
+        weak = page.evaluate("MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.kind==='mss_weak').length")
+        self.assertGreater(weak, 0, 'the fixture really contains a weak C')
+        self.assertEqual(page.evaluate("document.querySelectorAll('#auditList .audit-row[data-kind=\"mss_weak\"]').length"), weak, 'every C is in the audit')
+        self.assertEqual(page.evaluate("document.querySelectorAll('#events .signal-row[data-kind=\"mss_weak\"]').length"), 0, 'and none in the stream')
+
     def test_r1b_internal_only_has_no_active_card(self):
         page = self.page
         load(page, 'b1-int', FIX['internalOnly'], len(FIX['internalOnly']) - 1)
@@ -205,6 +216,16 @@ class TestCollapse(Base):
         page.click('#railToggle')
         page.wait_for_timeout(350)
         self.assertAlmostEqual(page.locator('#feedPanel').bounding_box()['width'], 280, delta=1)
+
+    def test_r5a_shortcuts_do_not_act_while_a_form_control_has_focus(self):
+        page = self.page
+        before = (page.get_attribute('#feedToggle', 'aria-expanded'), page.evaluate('MSASStudio.viewport()'))
+        for sel in ('#scrubber', '#datasetSelect'):
+            page.locator(sel).focus()
+            for key in ('e', 'c', 'r', '+', '-'):
+                page.keyboard.press(key)
+            page.wait_for_timeout(150)
+        self.assertEqual((page.get_attribute('#feedToggle', 'aria-expanded'), page.evaluate('MSASStudio.viewport()')), before, 'typing into a control never triggers a chart shortcut')
 
     def test_r5b_collapsed_rail_counts_unread_events(self):
         page = self.page
