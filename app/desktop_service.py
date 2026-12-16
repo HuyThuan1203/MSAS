@@ -491,9 +491,8 @@ def _alive(pid: int) -> bool:
 
 def port_free(port: int) -> bool:
     import socket
+    # No listener = free. A bind() probe also fails on TIME_WAIT leftovers of the connections we just served
+    # (macOS/BSD), which is not a running server; connect() is refused exactly when nothing listens.
     with socket.socket() as s:
-        try:
-            s.bind(('127.0.0.1', port))
-            return True
-        except OSError:
-            return False
+        s.settimeout(1.0)
+        return s.connect_ex(('127.0.0.1', port)) != 0

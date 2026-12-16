@@ -106,5 +106,22 @@ class WebServerTest(unittest.TestCase):
             http.server_close()
 
 
+class PortProbeTest(unittest.TestCase):
+    def test_port_free_sees_a_listener_but_not_time_wait(self):
+        import socket
+        srv = socket.socket()
+        srv.bind(('127.0.0.1', 0))
+        srv.listen(8)
+        port = srv.getsockname()[1]
+        self.assertFalse(D.port_free(port), 'a live listener must count as bound')
+        cli = socket.create_connection(('127.0.0.1', port))
+        conn, _ = srv.accept()
+        conn.close()                                    # server closes first: TIME_WAIT stays on the server side
+        cli.close()
+        srv.close()
+        self.assertTrue(D.port_free(port), 'TIME_WAIT leftovers are not a running server')
+
+
+
 if __name__ == '__main__':
     unittest.main()
