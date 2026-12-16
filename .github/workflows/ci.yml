@@ -15,16 +15,22 @@ on:
     - cron: '21 3 * * 0'  # Weekly Sunday at 03:21 UTC, no company device required
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test-python:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python-version: ['3.10', '3.12']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Unit, importer, API and schema tests
@@ -33,11 +39,14 @@ jobs:
         run: python -m compileall -q app scripts tests
   test-windows-csv-checkout:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Reproduce Windows Git automatic line endings
         run: git config --global core.autocrlf true
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.10'
       - name: Ensure provider CSV bytes remain unchanged
@@ -48,9 +57,12 @@ jobs:
           python -m unittest discover -s tests -p test_contracts.py -v
   test-structure:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
       - name: JavaScript syntax and source tests
@@ -67,11 +79,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Deterministic randomized OHLC + independent MSS/CISD oracles
@@ -85,7 +99,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_generated_fixture_manifest.py' -v
       - name: Archive reproducible evidence, failures included
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MSAS-Deterministic-Stress-QA
           path: |
@@ -99,12 +113,15 @@ jobs:
           retention-days: 21
   browser-e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '20'
       - name: Install isolated QA browser (not a runtime dependency)
@@ -120,14 +137,14 @@ jobs:
       - name: 'Chromium offline single-file UI: EN/VI, S+ C B, import, no-network'
         run: python scripts/offline_smoke.py
       - name: Upload shareable HTML demo
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MSAS-Standalone-Offline
           path: dist/MSAS_Standalone_Offline.html
           retention-days: 14
       - name: Upload browser screenshots and test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: msas-browser-qa
           path: qa-artifacts/
@@ -135,8 +152,11 @@ jobs:
           retention-days: 14
   docker-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Build container
         run: docker build --pull -t msas:ci .
       - name: Verify HTTP health
@@ -159,12 +179,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Download stress reports from the same revision
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: MSAS-Deterministic-Stress-QA
           path: qa-artifacts/
@@ -181,7 +203,7 @@ jobs:
           python scripts/qa/render_evidence_video.py --report qa-artifacts/stress-report.json --output qa-artifacts/MSAS_QA_Evidence_7min.mp4
       - name: Archive optional 5–10 minute QA walkthrough and checksum manifest
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MSAS-7min-QA-Evidence-Video
           path: |
