@@ -4,7 +4,7 @@
  * visible). They are never read by the engines, never change an analysis object,
  * the notification feed content or any alert subscription.
  *
- * Preferences persist in localStorage `msas.prefs.v1` as {v:2,layers:{...}} and are
+ * Preferences persist in localStorage `msas.prefs.v1` as {v:3,layers:{...}} and are
  * read synchronously at load (before studio.js draws). A tiny inline script in
  * index.html mirrors the two CSS-driven switches onto <html> before first paint.
  *
@@ -16,7 +16,11 @@
  *  - No prefs and no "seen" stamp but older MSAS traces (feed / language / drawings keys): an upgrade of an install that
  *    never opened Settings. It keeps the view it had (LEGACY_DEFAULTS is stored once). Only a clean browser profile starts compact.
  *  - Corrupt / unreadable data falls back to DEFAULTS; the raw text is kept under `msas.prefs.v1.corrupt` (never lost silently).
- *  - A newer schema (v > 2) is read best-effort (known boolean keys) and replaced by v2 on the next change.
+ *  - Schema 3 (feedback UI-05 / LOG-01): the three reversal layers S+ (`major_reversal`), C (`mss_weak`) and B (`cisd`) are ONE layer,
+ *    `reversal` ("Major reversal (MSS/CISD)", default ON). Stored old keys still load and are dropped on the next write: the new layer is
+ *    OFF only if the user had hidden BOTH S+ and B (C never owned the on-chart slot); anything else keeps it ON. v2 is read as explicit
+ *    choices only (no legacy defaults are merged); v1 keeps the legacy-defaults merge above.
+ *  - A newer schema (v > 3) is read best-effort (known boolean keys) and replaced by v3 on the next change.
  * The pure part (MSASPrefsCore) is loadable in Node: tests/test_v71_ui_settings.js.
  */
 (function(root,factory){
@@ -25,33 +29,42 @@
  root.MSASPrefsCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=2;
-// First-install (compact) view: one chart, Main trend + MH/ML, and the MSS/CISD signals (S+, C, B) on the closed-bar chart.
-// Repo rule: MSS and CISD must be visible on the actual chart (coincident C+B never dropped); advanced layers stay opt-in.
+const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=3;
+// First-install (compact) view: one chart, Main trend + MH/ML, and the ONE active Major reversal (MSS S+ / CISD B) on the closed-bar chart.
+// Owner decision (feedback slide 2): one active reversal annotation; C stays in the audit list only. Advanced layers stay opt-in.
 const DEFAULTS=Object.freeze({
  mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,
- major_reversal:true,mss_weak:true,cisd:true,
+ reversal:true,
  volume:false,priceLabels:true,drawTools:false,advancedPanels:false
 });
 // What V7 (schema 1) showed by default; also the "Full analysis" preset.
 const LEGACY_DEFAULTS=Object.freeze({
  mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,
- major_reversal:true,mss_weak:true,cisd:true,
+ reversal:true,
  volume:false,priceLabels:true,drawTools:true,advancedPanels:true
 });
 const KEYS=Object.keys(DEFAULTS);
 // A stored key outside KEYS (e.g. the removed Structure key `swings`) is ignored here, so it never reaches the live layers and
 // is dropped from storage on the next write; every other choice is read as before.
 const bools=src=>{const out={};if(src&&typeof src==='object'&&!Array.isArray(src))for(const k of KEYS)if(typeof src[k]==='boolean')out[k]=src[k];return out;};
-/** raw localStorage text -> {explicit, status:'none'|'ok'|'migrated'|'corrupt'|'newer', version} */
+// Schema 1-2 stored S+/C/B separately: fold them into the single `reversal` layer (see the header).
+function foldReversal(src,out){
+ if(!src||typeof src!=='object'||Array.isArray(src)||typeof src.reversal==='boolean')return out;
+ const s=src.major_reversal,b=src.cisd;
+ if(typeof s==='boolean'||typeof b==='boolean')out.reversal=s!==false||b!==false;
+ return out;
+}
+/** raw localStorage text -> {explicit, status:'none'|'ok'|'migrated'|'corrupt'|'newer', version}  ('migrated' = read from schema 1 or 2) */
 function parse(raw){
  if(raw===null||raw===undefined||raw==='')return {explicit:{},status:'none',version:0};
  let obj;try{obj=JSON.parse(raw);}catch(_){return {explicit:{},status:'corrupt',version:0};}
  if(!obj||typeof obj!=='object'||Array.isArray(obj)||!obj.layers||typeof obj.layers!=='object'||Array.isArray(obj.layers))
   return {explicit:{},status:'corrupt',version:0};
  const version=Number.isInteger(obj.v)&&obj.v>=1?obj.v:1;
- if(version<SCHEMA)return {explicit:{...LEGACY_DEFAULTS,...bools(obj.layers)},status:'migrated',version};
- return {explicit:bools(obj.layers),status:version===SCHEMA?'ok':'newer',version};
+ const mine=foldReversal(obj.layers,bools(obj.layers));
+ if(version<2)return {explicit:{...LEGACY_DEFAULTS,...mine},status:'migrated',version};
+ if(version<SCHEMA)return {explicit:mine,status:'migrated',version};
+ return {explicit:mine,status:version===SCHEMA?'ok':'newer',version};
 }
 const serialize=explicit=>JSON.stringify({v:SCHEMA,layers:bools(explicit)});
 const effective=explicit=>({...DEFAULTS,...bools(explicit)});
@@ -148,7 +161,7 @@ const presetOf=()=>Object.keys(PRESETS).find(n=>Object.keys(DEFAULTS).every(k=>l
 const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
  {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
- {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['major_reversal','lyS'],['mss_weak','lyC'],['cisd','lyB'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
+ {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['reversal','lyReversal'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
  {id:'advanced',title:'gAdvanced',open:false,rows:[['raw','lyCandidates'],['advancedPanels','lyAdvPanels']],build:buildAdvanced}
