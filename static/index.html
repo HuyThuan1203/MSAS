@@ -13,54 +13,117 @@
 </head>
 <body>
 <input accept=".csv,.tsv,.txt,.json,.jsonl,.xlsx" aria-label="Import price dataset" data-i18n-aria="uploadTitle" hidden="" id="csvFile" type="file"/>
-<main class="app viewport">
+<!-- MSAS icon sprite: 24x24 line icons, stroke currentColor 1.75, Lucide-compatible grid (ISC licence note and manifest: docs/v7/ICONS.md). Inline only, no CDN. -->
+<svg aria-hidden="true" focusable="false" height="0" style="position:absolute" width="0" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>
+<symbol id="i-candles" viewBox="0 0 24 24"><path d="M9 3v3M9 14v4M17 2v3M17 15v5"/><rect height="8" rx="1" width="4" x="7" y="6"/><rect height="10" rx="1" width="4" x="15" y="5"/></symbol>
+<symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></symbol>
+<symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M8 11h6"/></symbol>
+<symbol id="i-move" viewBox="0 0 24 24"><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="M2 12h20"/><path d="M12 2v20"/></symbol>
+<symbol id="i-crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M22 12h-4"/><path d="M6 12H2"/><path d="M12 6V2"/><path d="M12 22v-4"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-to-live" viewBox="0 0 24 24"><path d="M17 12H3"/><path d="m13 8 4 4-4 4"/><path d="M21 5v14"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect height="16" rx="1" width="4" x="14" y="4"/><rect height="16" rx="1" width="4" x="6" y="4"/></symbol>
+<symbol id="i-skip-back" viewBox="0 0 24 24"><path d="M19 20 9 12l10-8z"/><path d="M5 19V5"/></symbol>
+<symbol id="i-skip-forward" viewBox="0 0 24 24"><path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></symbol>
+<symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M5 12.55a11 11 0 0 1 5.17-2.39"/><path d="M19 12.55a11 11 0 0 0-2.24-1.6"/><path d="M12 20h.01"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+<symbol id="i-trend-up" viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></symbol>
+<symbol id="i-trend-down" viewBox="0 0 24 24"><path d="m22 17-8.5-8.5-5 5L2 7"/><path d="M16 17h6v-6"/></symbol>
+<symbol id="i-minus-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-panel-right" viewBox="0 0 24 24"><rect height="18" rx="2" width="18" x="3" y="3"/><path d="M15 3v18"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/></symbol>
+</defs></svg>
+<main class="app shell">
+<header aria-label="MSAS toolbar" class="topbar" data-i18n-aria="topbarAria" id="topbar">
+<div class="brand" translate="no"><span class="brand-mark">MSAS</span></div>
+<div class="chip chip-source" role="group" aria-label="Data and instrument" data-i18n-aria="chartSource"><svg aria-hidden="true" class="ico"><use href="#i-candles"/></svg><select aria-label="Select dataset" data-i18n-aria="chooseDataset" id="datasetSelect"><option>Connecting…</option></select></div>
+<div aria-label="Data mode" class="segmented" data-i18n-aria="modeAria" id="modeSwitch" role="group"><button aria-pressed="false" data-i18n="modeLive" data-i18n-title="modeLiveTitle" id="modeLive" title="Follow the live series (Go to Live). Needs a configured live feed." type="button">LIVE</button><button aria-pressed="true" data-i18n="modeReplay" data-i18n-title="modeReplayTitle" id="modeReplay" title="Replay: step back from the newest candle. Offline datasets are always replays." type="button">REPLAY</button></div>
+<div class="topbar-group source-tools">
+<button class="tb-btn" data-i18n-title="uploadTitle" id="uploadData" title="Import CSV, TSV, TXT, JSON or XLSX" type="button"><svg aria-hidden="true" class="ico"><use href="#i-upload"/></svg><span class="lbl" data-i18n="upload">Import</span></button>
+<button class="tb-btn" data-i18n-title="exportTitle" id="exportAudit" title="Export current analysis JSON" type="button"><svg aria-hidden="true" class="ico"><use href="#i-download"/></svg><span class="lbl" data-i18n="exportSnapshot">JSON</span></button>
+<button aria-label="Remove imported dataset" class="tb-btn tb-danger" data-i18n-aria="removeTitle" data-i18n-title="removeTitle" hidden="" id="removeData" title="Remove imported dataset" type="button"><svg aria-hidden="true" class="ico"><use href="#i-trash"/></svg></button>
+</div>
+<div class="topbar-spacer"></div>
+<div class="status-group">
+<span class="mode mono" id="modeBadge">OFFLINE REPLAY</span>
+<span aria-live="polite" class="feed-state mono" data-status="offline" hidden id="feedState" role="status"><svg aria-hidden="true" class="ico st-live"><use href="#i-wifi"/></svg><svg aria-hidden="true" class="ico st-off"><use href="#i-wifi-off"/></svg><svg aria-hidden="true" class="ico st-err"><use href="#i-alert"/></svg><svg aria-hidden="true" class="ico st-wait"><use href="#i-reset"/></svg><svg aria-hidden="true" class="ico st-none"><use href="#i-minus-circle"/></svg><b></b><em></em><u></u></span>
+</div>
+<div class="chip chip-lang"><svg aria-hidden="true" class="ico"><use href="#i-globe"/></svg><label class="lang-control" for="languageSelect"><span class="sr-only">Language / Ngôn ngữ</span><select aria-label="Language / Ngôn ngữ" id="languageSelect"><option value="en" selected>EN</option><option value="vi">VI</option></select></label></div>
+<button aria-controls="feedPanel" aria-expanded="true" aria-keyshortcuts="E" class="tb-icon" data-i18n-aria="railShortcut" data-i18n-title="railShortcut" id="railToggle" title="Event stream (E)" type="button"><svg aria-hidden="true" class="ico"><use href="#i-panel-right"/></svg></button>
+<button aria-haspopup="dialog" class="tb-icon" data-i18n-title="settings" id="openSettings" title="Settings" type="button"><svg aria-hidden="true" class="ico"><use href="#i-settings"/></svg><span class="sr-only" data-i18n="settings">Settings</span></button>
+<button aria-keyshortcuts="?" class="tb-btn tb-help" data-i18n-title="helpOpenTitle" id="helpData" title="Help and data format" type="button"><svg aria-hidden="true" class="ico"><use href="#i-help"/></svg><span class="lbl lbl-keep" data-i18n="helpButton">Help</span></button>
+</header>
+<div class="overlaybar" id="overlaybar">
+<button aria-controls="layersPanel" aria-expanded="false" class="layers-menu" data-i18n-title="layersMenuTitle" id="layersMenu" title="Chart layers" type="button"><svg aria-hidden="true" class="ico"><use href="#i-layers"/></svg><span data-i18n="layersMenu">Layers</span><svg aria-hidden="true" class="ico ico-s"><use href="#i-chevron-down"/></svg></button>
+<div class="layers" id="layersPanel"><span class="layers-kicker"><svg aria-hidden="true" class="ico"><use href="#i-layers"/></svg><span data-i18n="overlays">OVERLAYS</span></span><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleReversal" type="button"><i></i><span data-i18n="toggleReversal">Major reversal</span></button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div>
+<div class="live-slot" id="liveSlot"></div>
+<div class="topbar-spacer"></div>
+<div aria-label="Chart tools" class="chart-tools" data-i18n-aria="chartTools" role="group">
+<button aria-keyshortcuts="C" aria-pressed="true" class="tool" data-i18n-aria="toolCrosshairTitle" data-i18n-title="toolCrosshairTitle" id="toolCrosshair" title="Show or hide the crosshair and OHLC tooltip (C)" type="button"><svg aria-hidden="true" class="ico"><use href="#i-crosshair"/></svg></button>
+<button aria-pressed="true" class="tool" data-i18n-aria="toolPanTitle" data-i18n-title="toolPanTitle" id="toolPan" title="Pan / select: leave any drawing tool. Drag the plot to pan in time and price." type="button"><svg aria-hidden="true" class="ico"><use href="#i-move"/></svg></button>
+<button aria-keyshortcuts="+" class="tool" data-i18n-aria="zoomInTitle" data-i18n-title="zoomInTitle" id="zoomIn" title="Zoom in (+)" type="button"><svg aria-hidden="true" class="ico"><use href="#i-zoom-in"/></svg></button>
+<button aria-keyshortcuts="-" class="tool" data-i18n-aria="zoomOutTitle" data-i18n-title="zoomOutTitle" id="zoomOut" title="Zoom out (-)" type="button"><svg aria-hidden="true" class="ico"><use href="#i-zoom-out"/></svg></button>
+<button aria-keyshortcuts="R" aria-pressed="true" class="tool tool-text" data-i18n-aria="autoScaleTitle" data-i18n-title="autoScaleTitle" id="autoScale" title="Reset the price axis to automatic scaling (R, or double-click the price axis)." type="button"><svg aria-hidden="true" class="ico"><use href="#i-reset"/></svg><span class="lbl" data-i18n="autoScale">Auto Scale</span></button>
+<button aria-keyshortcuts="End" class="tool tool-text" data-i18n-aria="goLiveTitle" data-i18n-title="goLiveTitle" id="goLive" title="Return the time window to the newest candle and follow it (End)." type="button"><svg aria-hidden="true" class="ico"><use href="#i-to-live"/></svg><span class="lbl" data-i18n="goLive">Go to Live</span></button>
+</div>
+</div>
 <div class="workspace">
 <section aria-label="Candlestick chart and market-structure overlays" class="chart-panel" data-i18n-aria="chartAria">
-<div class="chart-heading">
-<div class="chart-source">
-<div class="source-tools"><span class="source-prefix" data-i18n="data">DATA</span>
-<select aria-label="Select dataset" data-i18n-aria="chooseDataset" id="datasetSelect"><option>Connecting…</option></select>
-<button class="upload-btn" data-i18n="upload" data-i18n-title="uploadTitle" id="uploadData" title="Import CSV, TSV, TXT, JSON or XLSX" type="button">+ Import</button>
-<button class="upload-btn" data-i18n="exportSnapshot" data-i18n-title="exportTitle" id="exportAudit" title="Export current analysis JSON" type="button">↓ JSON</button>
-<button aria-label="Help" class="delete-btn" data-i18n-title="helpTitle" id="helpData" style="display:inline-flex!important" title="Data format and privacy" type="button">?</button>
-<button aria-label="Remove imported dataset" class="delete-btn" data-i18n-aria="removeTitle" data-i18n-title="removeTitle" hidden="" id="removeData" title="Remove imported dataset" type="button">×</button>
-<button aria-haspopup="dialog" class="upload-btn" data-i18n="settings" id="openSettings" type="button">Settings</button>
-<label class="lang-control" for="languageSelect"><span class="sr-only">Language / Ngôn ngữ</span><select aria-label="Language / Ngôn ngữ" id="languageSelect"><option value="en" selected>EN</option><option value="vi">VI</option></select></label>
-</div>
-<h2 data-i18n="chartTitle">Market structure</h2><div class="data-details" data-i18n="loading" id="dataDetails">Loading data…</div>
-</div>
-<div class="quote"><span aria-live="polite" class="feed-state mono" data-status="offline" hidden id="feedState" role="status"><i></i><b></b><em></em><u></u></span><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
-</div>
-<div class="overlaybar"><div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div><div class="layers"><span data-i18n="indicators">INDICATORS</span><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleReversal" type="button"><i></i><span data-i18n="toggleReversal">Major reversal</span></button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div><div class="chart-actions"><button aria-keyshortcuts="R" aria-pressed="true" class="layer" data-i18n="autoScale" data-i18n-aria="autoScaleTitle" data-i18n-title="autoScaleTitle" id="autoScale" title="Reset the price axis to automatic scaling (R, or double-click the price axis)." type="button">Auto Scale</button><button aria-keyshortcuts="End" class="layer" data-i18n="goLive" data-i18n-aria="goLiveTitle" data-i18n-title="goLiveTitle" id="goLive" title="Return the time window to the newest candle and follow it (End)." type="button">Go to Live</button></div></div>
+<div class="chart-heading"><h2 class="sr-only" data-i18n="chartTitle">Market structure</h2></div>
+<div class="infobar">
+<div class="data-details mono" data-i18n="loading" id="dataDetails">Loading data…</div>
+<div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div>
+<div class="quote"><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
+<div class="infobar-spacer"></div>
 <div aria-label="Structure at the current closed candle" aria-live="polite" class="structure-statusbar" id="chartStructureSummary">
-<div class="structure-strip major-strip" data-trend="unknown" id="majorStrip">
-<span class="structure-kicker" data-i18n="majorLabel">MAIN / MAJOR</span>
-<strong class="structure-direction" id="majorDirection">UNKNOWN</strong>
+<div class="structure-strip major-strip" data-trend="unknown" id="majorStrip" title="">
+<span class="structure-kicker" data-i18n="chipMajor">MAJOR</span>
+<strong class="trend-pill"><svg aria-hidden="true" class="ico t-up"><use href="#i-trend-up"/></svg><svg aria-hidden="true" class="ico t-down"><use href="#i-trend-down"/></svg><svg aria-hidden="true" class="ico t-unknown"><use href="#i-minus-circle"/></svg><span class="structure-direction" id="majorDirection">UNKNOWN</span></strong>
 <div class="structure-pivots"><span><b>MH</b> <em class="mono" id="majorHighValue">—</em></span><span><b>ML</b> <em class="mono" id="majorLowValue">—</em></span></div>
 </div>
-<div class="structure-strip internal-strip" data-trend="unknown" id="internalStrip">
-<span class="structure-kicker" data-i18n="internalLabel">INTERNAL</span>
-<strong class="structure-direction" id="internalDirection">UNKNOWN</strong>
+<div class="structure-strip internal-strip" data-trend="unknown" id="internalStrip" title="">
+<span class="structure-kicker" data-i18n="chipInternal">INTERNAL</span>
+<strong class="trend-pill"><svg aria-hidden="true" class="ico t-up"><use href="#i-trend-up"/></svg><svg aria-hidden="true" class="ico t-down"><use href="#i-trend-down"/></svg><svg aria-hidden="true" class="ico t-unknown"><use href="#i-minus-circle"/></svg><span class="structure-direction" id="internalDirection">UNKNOWN</span></strong>
 <div class="structure-pivots"><span><b>iSH</b> <em class="mono" id="internalHighValue">—</em></span><span><b>iSL</b> <em class="mono" id="internalLowValue">—</em></span></div>
 </div>
 </div>
+</div>
 <div class="error" id="errorbox" role="alert"></div><div aria-live="polite" class="import-toast" id="importToast" role="status"></div>
-<div class="graph" id="chartBox"><canvas aria-keyshortcuts="+ - ArrowLeft ArrowRight End" aria-label="Candlestick chart and market-structure overlays" data-i18n-aria="chartAria" id="chart" role="img" tabindex="0"></canvas><div id="liveNotice" class="live-notice" role="status" hidden></div><div id="chartSignal" class="chart-signal hidden" role="status" aria-live="polite"></div><div class="axis-legend mono" id="canvasTimeframe">M15 / CLOSED CANDLES</div><button class="follow-live mono" hidden id="followLive" type="button">LIVE ▸</button><div class="tooltip hidden" id="tooltip"></div></div>
-<div class="controls">
-<div class="transportline"><div class="transport">
-<button aria-label="First candle" class="ibtn" data-i18n-aria="firstCandle" data-i18n-title="firstCandle" id="restart" title="First candle"><svg viewbox="0 0 24 24"><path d="M5 4v16M20 12H8m0 0 6-6m-6 6 6 6"></path></svg></button>
-<button aria-label="Previous candle" class="ibtn" data-i18n-aria="previousCandle" data-i18n-title="previousCandle" id="prev" title="Previous candle"><svg viewbox="0 0 24 24"><path d="m15 6-6 6 6 6"></path></svg></button>
-<button aria-label="Play" class="mainbtn" id="play"><svg id="playIcon" viewbox="0 0 24 24"><path d="m8 5 11 7-11 7z"></path></svg><span id="playText">Play</span></button>
-<button aria-label="Next candle" class="ibtn" data-i18n-aria="nextCandle" data-i18n-title="nextCandle" id="next" title="Next candle"><svg viewbox="0 0 24 24"><path d="m9 6 6 6-6 6"></path></svg></button>
+<div class="graph" id="chartBox"><canvas aria-keyshortcuts="+ - ArrowLeft ArrowRight End" aria-label="Candlestick chart and market-structure overlays" data-i18n-aria="chartAria" id="chart" role="img" tabindex="0"></canvas><div id="liveNotice" class="live-notice" role="status" hidden></div><div id="chartSignal" class="chart-signal hidden" role="status" aria-live="off"></div><div class="axis-legend mono" id="canvasTimeframe">M15 / CLOSED CANDLES</div><button class="follow-live mono" hidden id="followLive" type="button">LIVE ▸</button><div class="tooltip hidden" id="tooltip"></div></div>
+<div class="controls dock" id="replayDock">
+<div class="dock-row"><span class="dock-kicker mono" data-i18n="modeReplay">REPLAY</span><div class="transport">
+<button aria-label="First candle" class="ibtn" data-i18n-aria="firstCandle" data-i18n-title="firstCandle" id="restart" title="First candle"><svg aria-hidden="true" class="ico"><use href="#i-reset"/></svg></button>
+<button aria-label="Previous candle" class="ibtn" data-i18n-aria="previousCandle" data-i18n-title="previousCandle" id="prev" title="Previous candle"><svg aria-hidden="true" class="ico"><use href="#i-skip-back"/></svg></button>
+<button aria-label="Play" class="mainbtn" id="play"><svg aria-hidden="true" id="playIcon" viewbox="0 0 24 24"><path d="m8 5 11 7-11 7z"></path></svg><span id="playText">Play</span></button>
+<button aria-label="Next candle" class="ibtn" data-i18n-aria="nextCandle" data-i18n-title="nextCandle" id="next" title="Next candle"><svg aria-hidden="true" class="ico"><use href="#i-skip-forward"/></svg></button>
 <div class="speedbox"><label data-i18n="replaySpeed" for="speed">SPEED</label><select aria-label="Replay speed" id="speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option selected="" value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></div>
-</div><div class="readout mono"><span class="index" id="progressCount">-- / --</span><strong id="timeLabel">--:--</strong></div></div>
+</div>
 <div class="timeline"><span class="mono" id="firstTime">--:--</span><input aria-label="Replay timeline" class="scrubber" data-i18n-aria="timeline" id="scrubber" max="39" min="0" step="1" type="range" value="39"/><span class="mono" id="lastTime">--:--</span></div>
+<div class="readout mono"><span class="index" id="progressCount">-- / --</span><strong id="timeLabel">--:--</strong></div></div>
 </div>
 </section>
-<aside aria-label="Replay event notifications" class="stream" data-i18n-aria="feedAria" id="feedPanel">
-<button aria-controls="feedPanel" aria-expanded="true" class="feed-toggle" id="feedToggle" type="button"><svg viewbox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg><span class="feed-badge mono" hidden id="feedBadge"></span></button>
-<div class="stream-top"><div><div class="stream-heading"><i class="beacon" id="livePulse"></i><h2 data-i18n="notifications">Notifications</h2></div><p data-i18n="updatedOnClose">Updated after each candle closes</p></div><span class="mode" id="modeBadge">OFFLINE REPLAY</span></div>
+<aside aria-label="Major event stream" class="stream" data-i18n-aria="railAria" id="feedPanel">
+<button aria-controls="feedPanel" aria-expanded="true" class="feed-toggle" id="feedToggle" type="button"><svg aria-hidden="true" class="ico"><use href="#i-chevron-right"/></svg><span class="feed-badge mono" hidden id="feedBadge"></span></button>
+<div class="stream-top"><div class="stream-heading"><i class="beacon" id="livePulse"></i><h2 data-i18n="streamTitle">Major event stream</h2></div><span class="stream-count mono" id="eventCount">0 events</span></div>
+<div class="rail-body">
+<div class="rail-pinned" hidden id="railPinned"></div>
 <div class="asof"><span data-i18n="candleClose">LAST CLOSED CANDLE</span><b class="mono" id="feedTime">--</b></div>
+<div class="live-hero" id="hero"><div class="signal-type" id="heroCategory">AWAITING DATA</div><h3 id="heroTitle">--</h3><p id="heroDetail">--</p><div class="hero-time"><span id="heroMeta">--</span></div></div>
+<div class="signal-list" aria-live="off" id="events"></div>
 <div aria-live="polite" class="structure-snapshot" id="structureSnapshot">
 <div class="snapshot-title" data-i18n="currentStatus">STRUCTURE AT THIS CANDLE CLOSE</div>
 <div class="snapshot-row"><b data-i18n="majorLabel">MAIN / MAJOR</b><strong data-trend="unknown" id="feedMajorTrend">UNKNOWN</strong></div>
@@ -68,9 +131,9 @@
 <div class="snapshot-row snapshot-internal"><b data-i18n="internalLabel">INTERNAL</b><strong data-trend="unknown" id="feedInternalTrend">UNKNOWN</strong></div>
 <div class="snapshot-pivots"><div><span>iSH</span><b class="mono" id="feedInternalHigh">Not confirmed</b></div><div><span>iSL</span><b class="mono" id="feedInternalLow">Not confirmed</b></div></div>
 </div>
-<div class="live-hero" id="hero"><div class="signal-type" id="heroCategory">AWAITING DATA</div><h3 id="heroTitle">--</h3><p id="heroDetail">--</p><div class="hero-time"><span id="heroMeta">--</span></div></div>
-<div class="history-header"><b data-i18n="latestEvents">RECENT EVENTS</b><span id="eventCount">0 events</span></div>
-<div aria-live="off" class="signal-list" id="events"></div>
+<details class="audit" id="auditSection"><summary><svg aria-hidden="true" class="ico ico-s"><use href="#i-chevron-right"/></svg><span data-i18n="historicalAudit">Historical audit</span><em class="mono" id="auditCount">0</em></summary><div class="audit-list" id="auditList"></div></details>
+</div>
+<div class="sr-only" id="railLive" role="status" aria-live="polite"></div>
 </aside>
 </div>
 </main>

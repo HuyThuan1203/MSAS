@@ -213,6 +213,7 @@ function updateTop(){
  $('dataDetails').textContent=sourceLine;
  updateStructureSnapshot();
  $('progressCount').textContent=(current+1)+' / '+candles.length;
+ syncShell();
  $('timeLabel').textContent=time(c.time);$('feedTime').textContent=c.time.slice(0,16);
 }
 // ---- the ONE active Major reversal (MSS S+ / CISD B), derived by MsasReversalProjection from the visible closed events -------------------
@@ -236,40 +237,91 @@ function reversalText(a,{withPrice=true,fvg=true}={}){
  return revWord(a.label)+' '+revArrow(a.direction)+(withPrice&&layers.priceLabels&&a.level!==null?' '+pivotPrice(a.level):'')+(f?' · FVG'+(f.strength==='strong'?'+':'−'):'');
 }
 function currentFvg(a){const ev=analysis.advanced.events.find(e=>e.at===a.at&&(e.kind==='major_reversal'||e.kind==='cisd')&&e.data?.label===a.label);return ev?.data?.fvg||null;}
+// ---- Event Rail: the Major event stream -------------------------------------------------------------------------------------------------
+// One pinned card (the ACTIVE reversal, the same event the chart draws), the earlier slot occupants tagged "superseded on chart", the
+// Major continuation / established steps, then a collapsed append-only audit with EVERY event (weak C and internal ones included).
+// Every row is derived from the closed-candle event list at the cursor, so a rewind or a reconnect rebuilds the identical view.
+const AUDIT_CAP=400;
+let notifyState={},notifyLast=null,notifyCount=0,auditKey='';
+function railEvents(proj){
+ const evs=analysis.advanced.events,sup=new Set(proj?proj.superseded:[]),act=proj?.active?.id;
+ return evs.filter(ev=>ev.at<=current&&ev.id!==act&&(sup.has(ev.id)||ev.kind==='major_continuation'||ev.kind==='major_established'))
+   .sort((a,b)=>b.at-a.at||(PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)||(b.id<a.id?-1:1));
+}
+function announce(ev){
+ const d=ev.data.direction,txt=t('announceReversal',{word:revWord(ev.data.label||(ev.kind==='cisd'?'B':'S+')),dir:revArrow(d)+' '+t(d==='up'?'metaUp':'metaDown'),time:time(candles[ev.at].time)});
+ $('railLive').textContent=txt;notifyCount++;
+ return txt;
+}
+function notifyReversal(proj){
+ const scope=proj?.scopeKey??'',stepped=notifyLast!==null&&notifyLast.scope===scope&&current===notifyLast.cur+1;
+ const res=PROJ.primaryNotification(proj,notifyState);notifyState=res.state;
+ if(res.notify&&stepped&&layers.reversal)announce(res.event);
+ notifyLast={scope,cur:current};
+}
+function pinnedAlerts(){
+ const out=[],err=$('errorbox');
+ if(err.classList.contains('show')&&err.textContent.trim())out.push({kind:'error',text:err.textContent.trim()});
+ const fs=$('feedState');
+ if(fs&&!fs.hidden&&['error','gap','reconnecting','stale','offline','delayed','cached','uncertain','unverified'].includes(fs.dataset.status)&&(liveMode||fs.dataset.status!=='offline'))
+  out.push({kind:fs.dataset.status,text:(fs.querySelector('b')?.textContent||'')+(fs.querySelector('em')?.textContent?' · '+fs.querySelector('em').textContent:'')});
+ return out;
+}
+function syncPinned(){
+ const box=$('railPinned'),list=pinnedAlerts(),sig=list.map(a=>a.kind+a.text).join('|');
+ if(box.dataset.sig===sig)return;box.dataset.sig=sig;
+ box.hidden=!list.length;
+ box.innerHTML=list.map(a=>'<div class="pin" data-kind="'+escaped(a.kind)+'"><svg aria-hidden="true" class="ico"><use href="#i-alert"/></svg><span><b>'+escaped(t('alertLabel'))+'</b> '+escaped(a.text)+'</span></div>').join('');
+}
+function renderAudit(evs){
+ const sec=$('auditSection'),list=evs.filter(ev=>ev.at<=current);
+ $('auditCount').textContent=String(list.length);
+ sec.dataset.count=String(list.length);
+ if(!sec.open)return;
+ const key=list.length+'|'+current+'|'+lang+'|'+(list.at(-1)?.id||'');
+ if(key===auditKey)return;auditKey=key;
+ const shown=list.slice().sort((a,b)=>b.at-a.at||(b.id<a.id?-1:1)).slice(0,AUDIT_CAP);
+ $('auditList').innerHTML=(list.length>shown.length?'<p class="audit-cap">'+escaped(t('auditCap',{shown:shown.length,count:list.length}))+'</p>':'')+
+  (shown.length?shown.map(ev=>{const loc=eventText(ev);
+   return '<button type="button" class="audit-row" data-candle="'+ev.at+'" data-kind="'+escaped(ev.kind)+'" data-layer="'+escaped(ev.layer||'')+'" style="--accent:'+severity(ev)+'" title="'+escaped(t('jumpTo',{time:time(candles[ev.at].time)}))+'"><time class="mono">'+escaped(time(candles[ev.at].time))+'</time><span class="ak">'+escaped(eventLabel(ev.kind))+'</span><span class="at">'+escaped(loc.title)+'</span></button>';}).join(''):'<p class="audit-cap">'+escaped(t('auditEmpty'))+'</p>');
+}
 function updateFeed(animate){
- const atNow=currentEventList(),lead=atNow[0]||null;
- // Important signals are also announced INSIDE the chart, even if the
- // notification history is filtered. Only closed-bar events are eligible.
- const proj=reversalProjection(),act=proj?.anchor&&proj.active.at===current&&layers.reversal?proj.anchor:null;
+ const proj=reversalProjection(),active=proj?.active||null;
+ // The banner (UI: the signal is also stated INSIDE the chart) appears only on the closed candle that produced the active reversal.
+ const act=proj?.anchor&&proj.active.at===current&&layers.reversal?proj.anchor:null;
  const banner=$('chartSignal');
  if(act){
   banner.classList.remove('hidden');banner.dataset.kind=proj.active.kind;banner.dataset.direction=act.direction;
   banner.textContent=reversalText(act);
  }else{banner.classList.add('hidden');banner.textContent='';banner.dataset.kind='none';delete banner.dataset.direction;}
- const her=$('hero');
- const key=(lead?lead.kind+'|'+lead.title:'none')+'|'+current;
+ notifyReversal(proj);
+ const her=$('hero'),key=(active?active.id:'none')+'|'+(active&&active.at===current?'now':'old');
  if(key!==feedSignature){
   feedSignature=key;her.classList.remove('event-in');void her.offsetWidth;if(animate)her.classList.add('event-in');
  }
- const mainColor=lead?severity(lead):'#8fa7b5';her.style.setProperty('--accent',mainColor);
- $('heroCategory').innerHTML=lead?(escaped(eventLabel(lead.kind))+' <b>'+escaped(t('atCandle',{count:atNow.length}))+'</b>'):escaped(t('noneCategory'))+' <b>'+escaped(t('noneCount'))+'</b>';
- const leadTranslated=lead?eventText(lead):null;
- $('heroTitle').textContent=leadTranslated?.title||t('noSignal');
- $('heroDetail').textContent=leadTranslated?.detail||t('noSignalDetail');
- $('heroMeta').textContent=t('closeMeta',{time:time(candles[lead?lead.at:current].time)});
- const important=materialEvents();
- const history=important.filter(ev=>ev!==lead).sort((a,b)=>b.at-a.at || (PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)).slice(0,4);
- $('eventCount').textContent=t('eventCount',{count:important.length});
- feedBadge(important.length);
- const root=$('events');
- if(!history.length){root.innerHTML='<div class="empty">'+escaped(t('emptyEvents'))+'</div>';return;}
- root.innerHTML=history.map(ev=>{
-  const color=severity(ev);
-  const localized=eventText(ev);
-  return '<button type="button" class="signal-row" data-candle="'+ev.at+'" style="--accent:'+color+'" title="'+escaped(t('jumpTo',{time:time(candles[ev.at].time)}))+'">'+
-   '<span class="mark"></span><span class="rowbody"><span class="minor"><span>'+escaped(eventLabel(ev.kind))+'</span><time class="mono">'+escaped(time(candles[ev.at].time))+'</time></span>'+
-   '<h4>'+escaped(localized.title)+'</h4><p>'+escaped(localized.detail)+'</p></span></button>';
- }).join('');
+ her.style.setProperty('--accent',active?severity(active):'#8fa7b5');her.dataset.state=active?'active':'none';
+ if(active){
+  const loc=eventText(active);
+  $('heroCategory').innerHTML=escaped(eventLabel(active.kind))+' <b>'+escaped(t('activeBadge'))+'</b>'+(active.at===current?' <b class="now">'+escaped(t('thisCandle'))+'</b>':'');
+  $('heroTitle').textContent=loc.title;$('heroDetail').textContent=loc.detail;
+  $('heroMeta').textContent=t('closeMeta',{time:time(candles[active.at].time)});
+ }else{
+  $('heroCategory').innerHTML=escaped(t('noneCategory'));
+  $('heroTitle').textContent=t('noActiveTitle');$('heroDetail').textContent=t('noActiveDetail');
+  $('heroMeta').textContent=t('closeMeta',{time:time(candles[current].time)});
+ }
+ const rows=railEvents(proj),count=rows.length+(active?1:0);
+ $('eventCount').textContent=t('eventCount',{count});
+ feedBadge(count);
+ const root=$('events'),sup=new Set(proj?proj.superseded:[]);
+ root.innerHTML=rows.length?rows.slice(0,6).map(ev=>{
+  const loc=eventText(ev);
+  return '<button type="button" class="signal-row" data-candle="'+ev.at+'" data-kind="'+escaped(ev.kind)+'" style="--accent:'+severity(ev)+'" title="'+escaped(t('jumpTo',{time:time(candles[ev.at].time)}))+'">'+
+   '<span class="mark"></span><span class="rowbody"><span class="minor"><span>'+escaped(eventLabel(ev.kind))+(sup.has(ev.id)?' <em class="sup">'+escaped(t('supersededBadge'))+'</em>':'')+'</span><time class="mono">'+escaped(time(candles[ev.at].time))+'</time></span>'+
+   '<h4>'+escaped(loc.title)+'</h4><p>'+escaped(loc.detail)+'</p></span></button>';
+ }).join(''):'<div class="empty">'+escaped(t('emptyEvents'))+'</div>';
+ renderAudit(analysis.advanced.events);
+ syncPinned();
 }
 function measure(){
  const canvas=$('chart'),r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=Math.max(0,r.width),h=Math.max(0,r.height);
@@ -888,12 +940,12 @@ function syncFollow(){
  const label=t(liveMode?'followLive':'followLatest');
  if(away!==followShown||$('followLive').textContent!==label){followShown=away;$('followLive').hidden=!away;$('followLive').textContent=label;$('followLive').title=t('followTitle');}
  const key=liveMode?'goLive':'goLatest',b=$('goLive');
- if(b.dataset.i18n!==key){b.dataset.i18n=key;b.textContent=t(key);}
+ const lb=b.querySelector('.lbl')||b;if(lb.dataset.i18n!==key){lb.dataset.i18n=key;lb.textContent=t(key);}
  b.setAttribute('aria-pressed',String(!away));
 }
 $('chart').addEventListener('mousemove',evt=>{
  noteInput(evt);setCursor(evt);
- if(gesture||!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
+ if(gesture||!geo||!crosshairOn)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
  hover=idx<geo.first||idx>current||idx>=geo.first+geo.count?null:idx;
  if(hover===null)$('tooltip').classList.add('hidden');else updateTooltip(evt);
  updateTop();schedule();
@@ -914,13 +966,55 @@ function setFeedCollapsed(collapsed){
  document.body.classList.toggle('feed-collapsed',collapsed);
  const b=$('feedToggle'),label=t(collapsed?'feedShow':'feedHide');
  b.setAttribute('aria-expanded',String(!collapsed));b.title=label;b.setAttribute('aria-label',label);
+ const rt=$('railToggle');rt.setAttribute('aria-expanded',String(!collapsed));rt.setAttribute('aria-pressed',String(!collapsed));
  if(!collapsed)$('feedBadge').hidden=true;
  try{localStorage.setItem('msas.feedCollapsed',collapsed?'1':'0');}catch(_){}
  schedule();
 }
 $('feedToggle').addEventListener('click',()=>setFeedCollapsed(!document.body.classList.contains('feed-collapsed')));
 $('languageSelect').addEventListener('change',()=>queueMicrotask(()=>setFeedCollapsed(document.body.classList.contains('feed-collapsed'))));
-try{setFeedCollapsed(localStorage.getItem('msas.feedCollapsed')==='1');}catch(_){setFeedCollapsed(false);}
+try{const stored=localStorage.getItem('msas.feedCollapsed');setFeedCollapsed(stored===null?innerWidth<=840:stored==='1');}catch(_){setFeedCollapsed(false);}
+// ---- Slate Atelier shell: mode control, chart tools, layers popover, rail / sheet, replay dock ---------------------------------------------
+// Presentation over EXISTING behaviour only (no Historical mode): LIVE = follow the live series (returnLive / open the first live source),
+// REPLAY = step back from the live head (offline datasets are always replays). Nothing here analyses or mutates candles.
+let crosshairOn=true;
+const liveAvailable=()=>!!$('liveProvider')||!!document.querySelector('#datasetSelect option[value^="live:"]');
+function syncShell(){
+ const atHead=current===candles.length-1,live=liveMode&&atHead,sw=$('modeSwitch');
+ const L=$('modeLive'),R=$('modeReplay');
+ if(L.getAttribute('aria-pressed')!==String(live)){L.setAttribute('aria-pressed',String(live));R.setAttribute('aria-pressed',String(!live));}
+ sw.dataset.mode=live?'live':'replay';
+ const canLive=liveMode||liveAvailable();if(L.disabled===canLive)L.disabled=!canLive;
+ const dock=$('replayDock'),showDock=!live;if(dock.hidden===showDock)dock.hidden=!showDock;
+ document.body.dataset.mode=live?'live':'replay';
+ const ds=$('datasetSelect');if(ds.selectedOptions[0]&&ds.title!==ds.selectedOptions[0].textContent)ds.title=ds.selectedOptions[0].textContent;
+}
+$('modeLive').addEventListener('click',()=>{
+ if(liveMode){returnLive();return;}
+ const opt=document.querySelector('#datasetSelect option[value^="live:"]');
+ if(opt){$('datasetSelect').value=opt.value;$('datasetSelect').dispatchEvent(new Event('change'));}
+ else $('liveOpen')?.click();
+});
+$('modeReplay').addEventListener('click',()=>{if(liveMode&&current===candles.length-1&&current>0){stop();stepTo(current-1,{animate:false});}});
+$('toolCrosshair').addEventListener('click',()=>setCrosshair(!crosshairOn));
+function setCrosshair(on){
+ crosshairOn=on;$('toolCrosshair').setAttribute('aria-pressed',String(on));
+ if(!on){hover=null;$('tooltip').classList.add('hidden');updateTop();}schedule();
+}
+$('toolPan').addEventListener('click',()=>window.MSASDraw?.setTool?.('cursor'));
+new MutationObserver(()=>$('toolPan').setAttribute('aria-pressed',String(!document.body.classList.contains('drawing-active')))).observe(document.body,{attributes:true,attributeFilter:['class']});
+$('zoomIn').addEventListener('click',()=>setZoom(zoomF/1.25,null));
+$('zoomOut').addEventListener('click',()=>setZoom(zoomF*1.25,null));
+// Layers: inline on a wide screen, a popover below 840 px (the button is hidden by CSS above that).
+function setLayersMenu(open){const b=$('layersMenu');b.setAttribute('aria-expanded',String(open));$('overlaybar').classList.toggle('layers-open',open);}
+$('layersMenu').addEventListener('click',e=>{e.stopPropagation();setLayersMenu($('layersMenu').getAttribute('aria-expanded')!=='true');});
+document.addEventListener('click',e=>{if($('layersMenu').getAttribute('aria-expanded')==='true'&&!e.target.closest('#layersPanel'))setLayersMenu(false);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('layersMenu').getAttribute('aria-expanded')==='true'){setLayersMenu(false);$('layersMenu').focus();}});
+// Event stream rail: right column on a wide screen, bottom sheet at <=840 px. Expanded state is remembered; a narrow screen starts collapsed.
+$('railToggle').addEventListener('click',()=>$('feedToggle').click());
+$('auditSection').addEventListener('toggle',()=>{auditKey='';if(analysis)renderAudit(analysis.advanced.events);});
+$('auditList').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
+for(const id of ['errorbox','feedState'])new MutationObserver(syncPinned).observe($(id),{attributes:true,childList:true,characterData:true,subtree:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
 document.addEventListener('keydown',evt=>{
  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
@@ -928,7 +1022,7 @@ document.addEventListener('keydown',evt=>{
  else if(evt.key==='+'||evt.key==='='){evt.preventDefault();setZoom(zoomF/1.25,null);}
  else if(evt.key==='-'||evt.key==='_'){evt.preventDefault();setZoom(zoomF*1.25,null);}
  else if(evt.key==='End'){evt.preventDefault();returnLive();}
- else if(evt.key==='r'||evt.key==='R'){evt.preventDefault();resetY();}
+ else if(evt.key==='r'||evt.key==='R'){evt.preventDefault();resetY();}else if(evt.key==='e'||evt.key==='E'){evt.preventDefault();$('feedToggle').click();}else if(evt.key==='c'||evt.key==='C'){evt.preventDefault();setCrosshair(!crosshairOn);}
  else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
 });
 $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));

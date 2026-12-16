@@ -266,7 +266,7 @@ function buildBar(){
  const back=document.createElement('button');back.type='button';back.id='returnLive';back.className='upload-btn';
  back.hidden=true;back.addEventListener('click',()=>S().returnLive());
  bar.append(prov,sym,list,tf,go,pill,back);
- anchor.insertAdjacentElement('afterend',bar);
+ const slot=$('liveSlot');if(slot)slot.appendChild(bar);else anchor.insertAdjacentElement('afterend',bar);   // the overlay strip owns the live source controls
  relabel();
  $('languageSelect')?.addEventListener('change',relabel);
 }
