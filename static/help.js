@@ -377,6 +377,7 @@ function paintDiagram(canvas,model,dpr){
  const g=model.geo,W=model.W,H=model.H,ctx=canvas.getContext('2d');
  canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);canvas.style.width=W+'px';canvas.style.height=H+'px';
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=THEME.background;ctx.fillRect(0,0,canvas.width,canvas.height);   // solid, no grid
+ ctx.setTransform(dpr,0,0,dpr,0,0);
  const px=1/dpr,TONE={swing:'#1f4f8f',event:'#1b3a5c',level:'#1b3a5c',rej:'#9a1b2b',rev:'#a3202f',weak:'#7a5200',cisd:'#5b32a0',fvg:'#7a5200',zone:'#1b3a5c',known:'#33475b'};
  const fillRow=(x,y,w,h,color,alpha)=>{ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.restore();};
  const rowOf=y=>Math.round(y*dpr)/dpr;
@@ -569,8 +570,7 @@ function open(topicId){
   const a=document.activeElement;st.opener=a&&a!==document.body&&a!==document.documentElement?a:document.getElementById('helpData');
   st.open=true;drawer.hidden=false;setExpanded(true);
   if(topicId&&showArticle(topicId))return true;
-  if(st.view==='article'&&st.topic){render();const h=body.querySelector('#mhArtTitle');if(h)h.focus({preventScroll:true});}
-  else showDirectory();
+  showDirectory();   // opening Help always starts at the directory
   return true;
  }
  if(topicId)return showArticle(topicId);
