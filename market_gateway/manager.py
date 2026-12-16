@@ -24,6 +24,7 @@ import bisect
 import collections
 import contextlib
 import itertools
+import json
 import math
 import queue
 import random
@@ -50,11 +51,14 @@ STRUCTURE_POLICY = ('transport freshness (status) and structural continuity (str
 # After a restart the last few stored candles are analysed again as new: the process may have died after the
 # commit and before the alert was enqueued. Signal ids are deterministic, so consumers drop the repeats.
 REPLAY_CANDLES = 3
-REPLAY_EVENTS = 5000       # replay ring per series
 PENDING_FINALS_MAX = 512   # stream finals held for a REST gap repair (REST down while the stream is up)
 QUARANTINE_MAX = 1000      # distinct rejected candle opens remembered per lineage (counter only)
 MAX_LISTENERS = 20         # SSE clients per series
 QUEUE_SIZE = 2000
+# Replay ring per series. A resume replays at most one listener queue of events (older cursors get `resync`),
+# so a longer ring only held memory (G5 I18: 5000 -> QUEUE_SIZE, stored as compact JSON, see Ring).
+REPLAY_EVENTS = QUEUE_SIZE
+INBOX_MAX = 2048           # stream finals queued per series for its stream thread (G5 I18: explicit capacity)
 BOOT_ID = __import__('uuid').uuid4().hex[:12]   # changes on every server process start
 LINEAGE_SEQ = itertools.count(1)   # unique even when the clock does not advance
 
@@ -73,6 +77,39 @@ def valid_ohlc(b) -> bool:
 def rec_of(b: Bar) -> dict:
     return {'open_ms': b.open_ms, 'open': b.open, 'high': b.high, 'low': b.low, 'close': b.close,
             'volume': b.volume, 'revision': 1}
+
+
+class Ring:
+    """Replay ring (G5 I18): the newest `maxlen` events, kept as compact JSON text (about 2.3x less memory than the
+    event dicts). Iterating or indexing yields decoded copies; live listeners still get the original dicts."""
+    __slots__ = ('_q',)
+
+    def __init__(self, maxlen: int):
+        self._q: collections.deque = collections.deque(maxlen=maxlen)
+
+    def append(self, ev: dict) -> None:
+        self._q.append((ev['id'], json.dumps(ev, ensure_ascii=False, separators=(',', ':'))))
+
+    def clear(self) -> None:
+        self._q.clear()
+
+    def __len__(self) -> int:
+        return len(self._q)
+
+    def __iter__(self):
+        return (json.loads(text) for _, text in list(self._q))
+
+    def __getitem__(self, i: int) -> dict:
+        return json.loads(self._q[i][1])
+
+    def first_id(self):
+        return self._q[0][0] if self._q else None
+
+    def after(self, after: int) -> list[dict]:
+        return [json.loads(text) for i, text in list(self._q) if i > after]
+
+    def nbytes(self) -> int:
+        return sum(len(text) for _, text in list(self._q))
 
 
 class Listener:
@@ -103,7 +140,7 @@ class Series:
         self.autostart = autostart
         self.lock = threading.RLock()
         self.listeners: set[Listener] = set()
-        self.ring: collections.deque = collections.deque(maxlen=REPLAY_EVENTS)
+        self.ring = Ring(REPLAY_EVENTS)
         self.cooldowns = {}
         self.seq = 0
         self.failures = 0
@@ -121,6 +158,8 @@ class Series:
         self.ws_up = False
         self.stream_errors = 0
         self.last_stream_ms = None
+        self.inbox_shed = 0            # finals not queued because the inbox was full: REST repairs them
+        self.inbox_peak = 0
         with self.lock:
             self._use_provider(provider_id, reason=None)
 
@@ -382,13 +421,12 @@ class Series:
             if after is not None and after > self.seq:
                 lst.overflow = True           # cursor from an earlier server process -> reset
             elif after is not None and after < self.seq:
-                oldest = self.ring[0]['id'] if self.ring else self.seq + 1
+                oldest = self.ring.first_id() if self.ring else self.seq + 1
                 if after + 1 < oldest or self.seq - after > lst.queue.maxsize:
                     lst.overflow = True       # history no longer replayable -> reset
                 else:
-                    for ev in self.ring:
-                        if ev['id'] > after:
-                            lst.queue.put_nowait(ev)
+                    for ev in self.ring.after(after):
+                        lst.queue.put_nowait(ev)
             self.listeners.add(lst)
             return lst
 
@@ -809,7 +847,15 @@ class Series:
                 if lineage is not None and lineage != self.lineage_id:
                     return
                 if bar.closed:
+                    if len(self._inbox) >= INBOX_MAX:
+                        # Bounded: the stream thread is far behind. The final is NOT lost: it is committed by the
+                        # venue's REST history, which the series thread polls now (same path as a missed close).
+                        self.inbox_shed += 1
+                        self.next_due = time.monotonic()
+                        self._wake.set()
+                        return
                     self._inbox.append(('final', bar, src, receive_ms, self.lineage_id))
+                    self.inbox_peak = max(self.inbox_peak, len(self._inbox))
                     self._wake.set()
                     return
                 f = self._form
@@ -1071,6 +1117,10 @@ class Series:
                     'listeners': len(self.listeners), 'autostart': self.autostart,
                     'transport': 'ws' if (self.ws_up and self.transport == 'ws') else 'rest',
                     'stream_errors': self.stream_errors,
+                    'queues': {'inbox': len(self._inbox), 'inbox_peak': self.inbox_peak, 'inbox_capacity': INBOX_MAX,
+                               'inbox_shed': self.inbox_shed,
+                               'listener_max': max([l.queue.qsize() for l in self.listeners] or [0]),
+                               'listener_capacity': QUEUE_SIZE},
                     'freshness_ms': (None if self.received_ms is None and self.last_stream_ms is None else
                                      time.time_ns() // 1_000_000 - max(self.received_ms or 0, self.last_stream_ms or 0)),
                     'storage': str(self.store.dir.relative_to(self.mgr.root)).replace('\\', '/')}

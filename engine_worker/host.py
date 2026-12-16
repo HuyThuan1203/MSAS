@@ -5,6 +5,13 @@ never blocks ingestion and never drops a final). One dispatcher thread writes
 requests in order and reads each reply; replies with ``records`` go to
 ``on_records(key, records, reply)``.
 
+Bounded memory (G5, I18): at most ``capacity`` requests are held in memory. Beyond that every new
+request goes, in arrival order, to a disk-backed spool (an anonymous temporary file) and is read back
+into the queue as it drains, so nothing is dropped, coalesced or reordered, and the in-memory backlog
+and the queue age stay bounded by the capacity. Crash durability is not the spool's job: finals are
+committed to the store before they are submitted, and the revision ledger (G4) replays whatever the
+engine had not acknowledged after a restart. Acknowledged candles are kept as compact tuples.
+
 Crash recovery: the host keeps exactly the candles the worker has ACKNOWLEDGED
 (revisions included). A restarted worker is re-opened from those, never from the
 gateway history, which may already hold a correction or a gap fill the old worker
@@ -14,9 +21,11 @@ signals, updates and retractions are emitted once.
 from __future__ import annotations
 
 import collections
+import itertools
 import json
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -29,7 +38,10 @@ def find_node() -> str | None:
 
 
 class EngineHost:
-    def __init__(self, node: str | None = None, on_records=None, history=None, timeout: float = 30.0, on_ack=None):
+    CAPACITY = 4096    # requests held in memory; the rest waits in the spool (never dropped)
+
+    def __init__(self, node: str | None = None, on_records=None, history=None, timeout: float = 30.0, on_ack=None,
+                 capacity: int | None = None):
         self.node = node or find_node()
         self.on_records = on_records or (lambda key, records, reply: None)
         self.on_ack = on_ack              # (key, msg, reply) after EVERY answered request: durable offsets (G4)
@@ -43,7 +55,15 @@ class EngineHost:
         self.proc: subprocess.Popen | None = None
         self.meta: dict[str, dict] = {}   # key -> open message without candles
         self.acked: dict[str, int] = {}   # key -> number of candles the worker has
-        self.known: dict[str, list[dict]] = {}   # key -> the acknowledged candles themselves
+        self.known: dict[str, list[tuple]] = {}  # key -> the acknowledged candles (compact tuples, see _pack)
+        self.capacity = max(1, int(capacity or self.CAPACITY))
+        self._spool = None                 # temporary file of JSON lines, oldest first
+        self._spool_read = 0               # read offset
+        self.spooled = 0                   # requests currently in the spool
+        self.spooled_total = 0
+        self.spool_peak = 0
+        self.answered = 0                  # requests answered by the worker (counter, never reset)
+        self.appended = 0                  # append requests acknowledged
         self.restarts = 0
         self.errors = 0
         self.last_error = ''
@@ -96,7 +116,7 @@ class EngineHost:
         """Test helper: wait until every queued request has been answered."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            if not self.queue and self.idle.is_set():
+            if not self.queue and not self.spooled and self.idle.is_set():
                 return True
             time.sleep(0.005)
         return False
@@ -106,19 +126,63 @@ class EngineHost:
         eng = sorted(x[0] for x in self.latency)
         pick = (lambda v, q: round(v[min(len(v) - 1, int(q * (len(v) - 1)))], 3) if v else None)
         return {'running': bool(self.proc and self.proc.poll() is None), 'series': len(self.meta),
-                'queued': len(self.queue), 'restarts': self.restarts, 'errors': self.errors,
+                'queued': len(self.queue), 'spooled': self.spooled, 'spooled_total': self.spooled_total,
+                'spool_peak': self.spool_peak, 'capacity': self.capacity, 'answered': self.answered,
+                'appended': self.appended, 'oldest_ms': self.metrics()['oldest_ms'],
+                'restarts': self.restarts, 'errors': self.errors,
                 'last_error': self.last_error, 'appends': len(lat),
                 'engine_ms_p50': pick(eng, .5), 'engine_ms_p95': pick(eng, .95),
                 'roundtrip_ms_p50': pick(lat, .5), 'roundtrip_ms_p95': pick(lat, .95),
                 'roundtrip_ms_max': lat[-1] if lat else None}
+
+    def metrics(self) -> dict:
+        """Backlog depth (memory + spool) and age of the oldest unanswered request, in ms."""
+        with self.qlock:
+            head = self.queue[0] if self.queue else None
+            depth = len(self.queue)
+            spooled = self.spooled
+        age = (time.perf_counter() - head['_enq']) * 1000 if head is not None else 0.0
+        return {'queued': depth + spooled, 'memory': depth, 'spooled': spooled, 'oldest_ms': round(age, 3)}
 
     # ---- internals -------------------------------------------------------------
     def _put(self, msg: dict) -> None:
         msg['_enq'] = time.perf_counter()      # queue wait is part of the measured latency
         with self.qlock:
             self.idle.clear()
-            self.queue.append(msg)
+            if self.spooled or len(self.queue) >= self.capacity:
+                self._spool_write(msg)          # FIFO: once spooling, everything newer waits behind it
+            else:
+                self.queue.append(msg)
         self.wake.set()
+
+    def _spool_write(self, msg: dict) -> None:     # qlock held
+        if self._spool is None:
+            self._spool = tempfile.TemporaryFile(prefix='msas-engine-spool-')
+            self._spool_read = 0
+        self._spool.seek(0, 2)
+        self._spool.write(json.dumps(msg, separators=(',', ':'), allow_nan=False).encode('utf-8') + b'\n')
+        self.spooled += 1
+        self.spooled_total += 1
+        self.spool_peak = max(self.spool_peak, self.spooled)
+
+    def _refill(self) -> None:
+        """Move spooled requests back into memory, oldest first, while the queue is below half capacity."""
+        with self.qlock:
+            if not self.spooled or len(self.queue) > self.capacity // 2:
+                return
+            f = self._spool
+            f.flush()
+            f.seek(self._spool_read)
+            while self.spooled and len(self.queue) < self.capacity:
+                line = f.readline()
+                if not line:
+                    break
+                self.queue.append(json.loads(line))
+                self.spooled -= 1
+            self._spool_read = f.tell()
+            if not self.spooled:                 # drained: start the next spool empty
+                f.close()
+                self._spool = None
 
     def _spawn(self) -> None:
         self.proc = subprocess.Popen([self.node, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -147,7 +211,7 @@ class EngineHost:
             pass
         self._spawn()
         for key, meta in list(self.meta.items()):
-            reply = self._call({'op': 'open', 'key': key, **meta, 'candles': self.known.get(key, [])})
+            reply = self._call({'op': 'open', 'key': key, **meta, 'candles': [_unpack(c) for c in self.known.get(key, [])]})
             if reply.get('op') != 'opened':
                 raise RuntimeError(f"reopen failed: {reply.get('code')}")
 
@@ -155,6 +219,7 @@ class EngineHost:
 
     def _run(self) -> None:
         while not self.stopped.is_set():
+            self._refill()
             if not self.queue:
                 self.idle.set()
                 self.wake.wait(1.0)
@@ -163,7 +228,7 @@ class EngineHost:
             # Pipeline: write a batch, then read one reply per sent request, in order.
             # Items leave the queue only after their reply, so a crash re-sends them.
             with self.qlock:
-                batch = list(self.queue)[:self.BATCH]
+                batch = list(itertools.islice(self.queue, self.BATCH))   # not a copy of the whole backlog
             projected, plan = dict(self.last_open), []
             for msg in batch:
                 dup = msg['op'] == 'append' and msg['candle']['open_ms'] <= projected.get(msg['key'], -1)
@@ -201,6 +266,7 @@ class EngineHost:
                     with self.qlock:
                         self.queue.popleft()
                     if reply is not None:
+                        self.answered += 1
                         self._handle(msg, reply, t0, reopen)
                     elif self.on_ack is not None and msg.get('_seq') is not None:
                         try:                       # duplicate of a candle the worker already holds: nothing to learn
@@ -239,15 +305,16 @@ class EngineHost:
         if op in ('open', 'rebase'):
             self.meta[key] = {k: v for k, v in msg.items() if k not in ('op', 'key', 'candles') and not k.startswith('_')}
             self.acked[key] = reply.get('count', 0)
-            self.known[key] = list(msg['candles'])
+            self.known[key] = [_pack(c) for c in msg['candles']]
             self.last_open[key] = msg['candles'][-1]['open_ms'] if msg['candles'] else -1
         elif op == 'append':
             self.acked[key] = reply.get('index', -1) + 1
             self.last_open[key] = msg['candle']['open_ms']
-            self.known[key].append(msg['candle'])
+            self.known[key].append(_pack(msg['candle']))
+            self.appended += 1
             self.latency.append((reply.get('engine_ms') or 0.0, rt))
         elif op == 'correct' and not reply.get('stale'):
-            self.known[key][reply['index']] = msg['candle']
+            self.known[key][reply['index']] = _pack(msg['candle'])
         elif op == 'close':
             self.meta.pop(key, None)
             self.known.pop(key, None)
@@ -263,6 +330,17 @@ class EngineHost:
                 self.on_ack(key, msg, reply)
             except Exception as exc:                 # the revision stays pending and is replayed after a restart
                 self.last_error = f'on_ack: {type(exc).__name__}'
+
+
+_FIELDS = ('open_ms', 'open', 'high', 'low', 'close', 'volume', 'revision')
+
+
+def _pack(c: dict) -> tuple:
+    return tuple(c.get(k) for k in _FIELDS)
+
+
+def _unpack(t: tuple) -> dict:
+    return dict(zip(_FIELDS, t))
 
 
 def _slim(c: dict) -> dict:
