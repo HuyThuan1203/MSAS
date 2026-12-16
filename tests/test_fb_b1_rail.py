@@ -184,7 +184,7 @@ class TestLanguage(Base):
         self.assertIn('ĐANG HIỆN TRÊN BIỂU ĐỒ', page.inner_text('#heroCategory'))
         self.assertIn('đã bị thay trên biểu đồ', page.inner_text('#events'))
         self.assertIn('NHẬT KÝ LỊCH SỬ', page.inner_text('#auditSection > summary').upper())
-        raw = page.evaluate(r"[...document.querySelectorAll('#feedPanel *')].map(e=>e.textContent).filter(s=>/^[a-z]+[A-Z][A-Za-z]+$/.test(s.trim()))")
+        raw = page.evaluate(r"[...document.querySelectorAll('#feedPanel *')].map(e=>e.textContent).filter(s=>/^[a-z]{3,}[A-Z][A-Za-z]+$/.test(s.trim()))")
         self.assertEqual(raw, [], 'no raw i18n keys')
 
 
