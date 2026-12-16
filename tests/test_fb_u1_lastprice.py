@@ -44,16 +44,7 @@ def tearDownModule():
 
 
 def open_live(base, w=1440, h=900):
-    ctx = BROWSER.new_context(viewport={'width': w, 'height': h}, reduced_motion='reduce', locale='en-US')
-    page = ctx.new_page()
-    page.errs = []
-    page.on('pageerror', lambda e: page.errs.append('pageerror: ' + str(e)))
-    page.on('console', lambda m: page.errs.append('console: ' + m.text) if m.type == 'error' and 'favicon' not in m.text else None)
-    page.add_init_script(U.TRACE)
-    page.goto(base + '/?diagnostics=1')
-    page.wait_for_function('window.MSASStudio&&MSASStudio.viewport&&MSASStudio.isLive()')
-    page.wait_for_timeout(400)
-    return ctx, page
+    return U.open_live(BROWSER, base, w, h, init=[U.TRACE])
 
 
 def price_lines(page):

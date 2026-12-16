@@ -100,13 +100,34 @@ Implemented in `static/studio.js` (`viewSpan`, `setZoom`, `panTo`, pointer handl
 * **Pan.** Pointer Events (mouse, pen, touch; the canvas has `touch-action:none`). Replay pans the window; a live series moves its
   replay cursor, so a pan never shows candles that are not closed yet. Pinch -> one finger continues as pan without a jump.
 * **No jump.** Closing candles, resyncs of the same series and `Next` never move a viewport the user panned; `Latest ▸` / `LIVE ▸`
-  (button, double-click, key `End`) returns and follows.
+  (button, double-click, key `End`) returns and follows (time only; a manual price range is kept).
 * **Price scale** covers the visible candles and at least the 80 candles before the right edge (before: only the 80 candles before
   the replay cursor, so panning back left candles outside the plot).
 * **Forming candle.** `setPartial` only stores the candle and schedules one frame: 300 updates in one task draw once.
-* **Keyboard.** The canvas is focusable (`tabindex=0`): `+ -` zoom, Left/Right step, `End` follow.
+* **Keyboard.** The canvas is focusable (`tabindex=0`): `+ -` zoom, Left/Right step, `End` Go to Live (time only), `R` Auto Scale (price only).
+* **Price viewport (feedback UI-03).** Default = the automatic scale above (unchanged). A drag in the plot pans X **and** Y (diagonal
+  allowed; the Y part starts after 4 px, like the click threshold); a drag on the right price axis (cursor `ns-resize`) scales the
+  range around its centre (down = taller candles); the wheel over the axis scales around the price under the pointer. Either switches
+  to a **manual** range `{min,max}` (`yManual`) that live ticks, closed bars, overlay re-renders and resizes never touch. It is kept
+  only inside one data context (dataset, timeframe, symbol, provider, live-or-replay; decision D09) and dropped when that changes.
+  While manual, a `Y: Manual · Reset Auto` pill is shown. Controls are independent: **Auto Scale** button / `R` / double-click on the
+  price axis reset Y only; **Go to Live** (`Go to Latest` for an offline replay) / `End` / double-click in the plot restore the time
+  window only. No drag ever fires the click-to-seek (a click without movement still seeks; a click on the axis never does). A lost
+  button-up (released outside the window), `pointercancel`, `lostpointercapture` or window blur end the gesture. Candles, wicks and
+  zones are clipped to the plot when the manual range puts them outside. Touch: the canvas owns every gesture (`touch-action:none`),
+  one finger pans X/Y, two fingers zoom time.
+* **Candles (feedback UI-01).** Drawn on the device-pixel grid: opaque black wick segments only outside the body (no wick through the
+  90 % down body), body, one-device-pixel border; a doji keeps a one-device-pixel body line; body width is an integer number of device
+  pixels, constant at one zoom, with at least one device pixel between neighbours once a slot is 4 device pixels wide. Theme tokens
+  unchanged. The notification PNG renderer (`scripts/notify/render_snapshot.py`) draws the same way.
+* **Last price (feedback UI-02).** ONE dashed line across the whole plot plus a price pill on the right axis. Live at the head: the
+  forming candle's latest price (display only: it is not in `candles`, never analysed); replay, or a live series viewed behind its
+  head: the Close of the cursor candle. A feed that is not provably live (`stale`, `delayed`, `offline`, `reconnecting`, `gap`,
+  `cached` ...) draws the line muted amber with a `STATE . age` tag under the pill (not colour alone); `error` draws nothing.
+  Label precision follows the data (2-6 decimals).
 * **Diagnostics** (`?diagnostics=1`): `MSASStudio.viewport()`, `MSASStudio.perf(reset)` (per-frame draw ms, input-to-frame-end latency).
-* Tests: `tests/test_v71_ui_interaction.py` (real wheel / mouse / CDP touch, 500 and 5,000 candles, desktop and 390 px, frame and
+* Tests: `tests/test_fb_u1_candles.py`, `test_fb_u1_lastprice.py`, `test_fb_u1_viewport.py`, `test_fb_u1_structure.py`, `test_fb_u1_log02.py`
+  (device-pixel sampling, quote / price-pill mapping, real-mouse price drags), `tests/test_v71_ui_interaction.py` (real wheel / mouse / CDP touch, 500 and 5,000 candles, desktop and 390 px, frame and
   latency bounds), `tests/test_v71_ui_live.py` (live no-jump, coalescing), `scripts/qa/v71_render_parity.py` (oracle updated: slot
   count is the zoom level, not the history length).
 

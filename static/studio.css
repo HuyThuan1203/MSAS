@@ -26,7 +26,7 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .layer i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#59788b;margin-right:6px;vertical-align:1px}.layer[aria-pressed=true] i{background:#8daeff}.layer[data-color=gold][aria-pressed=true] i{background:var(--gold)}
 .error{display:none;margin:12px 24px 0;border-radius:8px;padding:9px 12px;border:1px solid #88505b;color:#ffc1c6;background:#38272f}.error.show{display:block}
 .graph{height:auto;flex:1;min-height:450px;position:relative;min-width:0;background:#c6d2df;overflow:hidden;user-select:none}
-.graph canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
+.graph canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}   /* the chart owns every gesture: drag pans X and Y, pinch zooms (UI-03) */
 .axis-legend{position:absolute;left:25px;bottom:12px;font:10px ui-monospace,monospace;letter-spacing:.035em;color:#647f90;pointer-events:none}
 .tooltip{position:absolute;min-width:180px;z-index:6;pointer-events:none;border:1px solid #41677a;border-radius:10px;padding:11px 12px;background:#152735f2;box-shadow:0 12px 28px #000b;color:#a6bfcb;font-size:11px}
 .tooltip.hidden{display:none}.tooltip header{font-weight:760;color:#ecf7ff;margin-bottom:8px}.tip-rows{display:grid;grid-template-columns:50px 1fr;gap:2px 12px}.tip-rows b{color:#edf6fa}
@@ -234,6 +234,8 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 .feed-state[data-status="market_closed"]{background:#3a4b57;color:#cfe0ea}
 .follow-live{position:absolute;z-index:5;right:104px;top:10px;height:26px;padding:0 10px;border:1px solid #0f6b55;border-radius:13px;background:#0f6b55;color:#fff;font-size:11px;font-weight:800;box-shadow:0 2px 10px #0006}
 .follow-live[hidden]{display:none}
+.y-manual{top:42px;background:#7b5a21;border-color:#a67c2e}.y-manual:hover{background:#8f6a28}
+.chart-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
 .follow-live:hover{background:#13866b}
 .settings-drawer{margin:0 0 0 auto;padding:0;height:100dvh;max-height:100dvh;width:min(420px,100vw);max-width:100vw;border:0;border-left:1px solid #446373;border-radius:0;background:#101d27;color:#e6f5fa;box-shadow:-18px 0 60px #000a;flex-direction:column}
 .settings-drawer[open]{display:flex}

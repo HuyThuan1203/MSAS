@@ -144,3 +144,19 @@ def zoom(page, notches):
 
 def domain(v):
     return (v['min'], v['max'])
+
+
+def open_live(browser, base, w=1440, h=900, init=(), touch=False):
+    """Page on the in-process live gateway of tests/test_v71_ui_live.py (``Live``): waits for the live series."""
+    ctx = browser.new_context(viewport={'width': w, 'height': h}, reduced_motion='reduce', locale='en-US', has_touch=touch)
+    page = ctx.new_page()
+    page.errs = []
+    page.on('pageerror', lambda e: page.errs.append('pageerror: ' + str(e)))
+    page.on('console', lambda m: page.errs.append('console: ' + m.text)
+            if m.type == 'error' and 'favicon' not in m.text else None)
+    for script in init:
+        page.add_init_script(script)
+    page.goto(base + '/?diagnostics=1')
+    page.wait_for_function('window.MSASStudio&&MSASStudio.viewport&&MSASStudio.isLive()')
+    page.wait_for_timeout(400)
+    return ctx, page

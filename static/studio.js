@@ -62,6 +62,8 @@ const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,fvg:true,fvg
 const layers=P.layers;
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
 let zoomF=40,visibleBars=40,viewRight=null,gesture=null,dragMoved=false;
+// Price viewport (UI-03): null = automatic scale (rangeFor); {min,max} = manual price range, kept inside one data context.
+let yManual=null,yContext='';
 const pointers=new Map();
 let feedSignature='',sourceMetaLine='';
 // Live mode: `candles` holds CLOSED candles only (engine input). The forming
@@ -134,7 +136,7 @@ function rangeFor(index){
  if(sp.ghost){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}
  const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};
 }
-function scaleAt(now){if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
+function scaleAt(now){if(yManual)return yManual;if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
 function schedule(){if(request===null)request=requestAnimationFrame(tick);}
 function setPlaying(value){playing=!!value;lastFrame=0;acc=0;$('play').classList.toggle('running',playing);$('playText').textContent=t(playing?'pause':'play');$('playIcon').innerHTML=playing?PAUSE_ICON:PLAY_ICON;$('play').setAttribute('aria-label',t(playing?'pause':'play'));$('livePulse').classList.toggle('running',playing);if(playing)schedule();}
 function stop(){setPlaying(false);}
@@ -538,6 +540,8 @@ function loadDataset(payload, initialIndex=0){
  for(const c of data){for(const k of ['open','high','low','close']){if(!Number.isFinite(c[k]))throw Error(t('invalidOHLC'));}}
  stop();candles=data;datasetDetails=payload;datasetId=payload.dataset.id;source=payload.dataset.filename;
  liveMode=!!payload.dataset.live;livePartial=liveMode?(payload.live?.partial||null):null;
+ // D09: a manual price range lives only inside one data context (dataset, timeframe, symbol, provider, live or replay).
+ {const key=contextKey();if(key!==yContext){yContext=key;yManual=null;}}
  viewRight=null;rebuildHead();
  if(liveMode){initialIndex=data.length-1;}
  else window.MSASLive?.close();
@@ -547,7 +551,7 @@ function loadDataset(payload, initialIndex=0){
  sourceMetaLine='';
  $('dataDetails').title=(payload.warnings||[]).join('\n');
  $('removeData').hidden=!!payload.dataset.builtin;
- setError('');
+ setError('');syncYUi();
  stepTo(Math.min(initialIndex,candles.length-1),{animate:false});
 }
 async function apiJSON(path,options){
@@ -733,8 +737,14 @@ function panTo(right){
 }
 $('chart').addEventListener('wheel',evt=>{
  noteInput(evt);if(!candles.length||!geo)return;
+
  evt.preventDefault();
  const unit=evt.deltaMode===1?16:evt.deltaMode===2?400:1;
+ if(inAxis(evt)){   // over the price axis the wheel scales the price range around the price under the pointer
+  const py=evt.clientY-$('chart').getBoundingClientRect().top,R=geo.max-geo.min,price=geo.max-(py-geo.top)/geo.innerH*R,frac=(price-geo.min)/R;
+  const R2=R*Math.exp(Math.max(-400,Math.min(400,evt.deltaY*unit))*(evt.ctrlKey?.01:.002));
+  setYRange(price-frac*R2,price-frac*R2+R2,autoSpan());return;
+ }
  if(Math.abs(evt.deltaX)>Math.abs(evt.deltaY)&&!evt.ctrlKey){   // horizontal scroll pans
   panTo((viewRight===null?current:viewRight)+Math.round(evt.deltaX*unit/geo.step));return;
  }
@@ -742,56 +752,101 @@ $('chart').addEventListener('wheel',evt=>{
  // Proportional zoom: one mouse notch (100 px) is about 20 %, a trackpad pinch (ctrl+wheel) is finer-grained.
  setZoom(zoomF*Math.exp(dy*(evt.ctrlKey?.01:.002)),localX(evt.clientX));
 },{passive:false});
-function panFrom(g,clientX){
- if(!geo)return;
- const shift=Math.round((g.x-clientX)/geo.step);
- if(Math.abs(clientX-g.x)>4)dragMoved=true;
- if(dragMoved)panTo(g.right+shift);
+// ---- price viewport: vertical pan, price-axis scaling, reset (UI-03) ---------------------------------------------------------------
+// A drag in the plot pans X and Y together, a drag on the price axis (or the wheel over it) scales the price range. Both switch the
+// chart to a MANUAL price range that survives live ticks, closed bars, overlay re-renders and resizes. Auto Scale / R / double-click on
+// the axis restore the automatic scale ONLY; Go to Live / End restore the time window ONLY. No drag ever moves the replay cursor.
+const contextKey=()=>[datasetId,datasetDetails?.meta?.timeframe||'',datasetDetails?.meta?.symbol||'',datasetDetails?.meta?.provider||'',liveMode?'live':'replay'].join('|');
+const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW&&x<=r.width;};
+const autoSpan=()=>{const a=rangeFor(current);return Math.max(1e-9,a.max-a.min);};
+function setYRange(lo,hi,auto){
+ const mid=(lo+hi)/2,span=Math.max(auto/400,Math.min(auto*400,hi-lo));
+ yManual={min:mid-span/2,max:mid+span/2};syncYUi();schedule();
 }
+function resetY(){yManual=null;transition=null;syncYUi();schedule();}
+const yBadge=document.createElement('button');
+yBadge.type='button';yBadge.id='yManual';yBadge.className='follow-live y-manual mono';yBadge.hidden=true;
+yBadge.dataset.i18n='yManual';yBadge.dataset.i18nTitle='yManualTitle';yBadge.dataset.i18nAria='yManualTitle';
+$('chartBox').appendChild(yBadge);yBadge.addEventListener('click',resetY);
+function syncYUi(){
+ const on=!!yManual;
+ if(yBadge.hidden===on)yBadge.hidden=!on;
+ $('autoScale').setAttribute('aria-pressed',String(!on));
+}
+const panGesture=(x,y)=>({mode:'pan',x,y,right:viewRight===null?current:viewRight,min:geo.min,max:geo.max,auto:autoSpan(),shift:0,yOn:false});
+function panFrom(g,clientX,clientY){
+ if(!geo)return;
+ if(Math.abs(clientX-g.x)>4||Math.abs(clientY-g.y)>4)dragMoved=true;
+ if(!dragMoved)return;
+ const shift=Math.round((g.x-clientX)/geo.step);
+ if(shift!==g.shift){g.shift=shift;panTo(g.right+shift);}          // time only; a pure vertical drag never reaches panTo / stepTo
+ if(Math.abs(clientY-g.y)>4)g.yOn=true;                              // latched: the price follows the pointer from the start point
+ if(g.yOn){const d=(clientY-g.y)/geo.innerH*(g.max-g.min);setYRange(g.min+d,g.max+d,g.auto);}
+}
+// Dragging the price axis down stretches the scale (taller candles), up compresses it; the centre price stays put.
+function scaleFrom(g,clientY){
+ const dy=clientY-g.y;if(!g.engaged&&Math.abs(dy)<1)return;
+ g.engaged=true;
+ const mid=(g.min+g.max)/2,half=(g.max-g.min)/2*Math.exp(-dy*.006);
+ setYRange(mid-half,mid+half,g.auto);
+}
+function setCursor(evt){$('chart').style.cursor=(gesture?gesture.mode==='yscale':inAxis(evt))?'ns-resize':'';}
 const pinchPair=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,mid:(a.x+b.x)/2};};
 $('chart').addEventListener('pointerdown',evt=>{
  noteInput(evt);
  if(!geo||(evt.pointerType==='mouse'&&evt.button!==0))return;
  dragMoved=false;pointers.set(evt.pointerId,{x:evt.clientX,y:evt.clientY});
  try{$('chart').setPointerCapture(evt.pointerId);}catch(_){}
- if(pointers.size===1)gesture={mode:'pan',x:evt.clientX,right:viewRight===null?current:viewRight};
+ if(pointers.size===1){
+  if(inAxis(evt)){dragMoved=true;gesture={mode:'yscale',y:evt.clientY,min:geo.min,max:geo.max,auto:autoSpan(),engaged:false};}   // never a click-to-seek
+  else gesture=panGesture(evt.clientX,evt.clientY);
+ }
  else if(pointers.size===2){gesture={mode:'pinch',dist:pinchPair().d,zoom:zoomF};dragMoved=true;hover=null;$('tooltip').classList.add('hidden');}
+ setCursor(evt);
 });
 $('chart').addEventListener('pointermove',evt=>{
  const p=pointers.get(evt.pointerId);if(!p||!gesture)return;
+ if(evt.pointerType==='mouse'&&!evt.buttons){endPointer(evt);return;}   // a lost button-up (released outside the window) must not leave the chart captured
  noteInput(evt);p.x=evt.clientX;p.y=evt.clientY;
  if(gesture.mode==='pinch'&&pointers.size>=2){const q=pinchPair();setZoom(gesture.zoom*gesture.dist/q.d,localX(q.mid));}
- else if(gesture.mode==='pan'&&pointers.size===1)panFrom(gesture,evt.clientX);
+ else if(gesture.mode==='pan'&&pointers.size===1)panFrom(gesture,evt.clientX,evt.clientY);
+ else if(gesture.mode==='yscale'&&pointers.size===1)scaleFrom(gesture,evt.clientY);
 });
 function endPointer(evt){
  if(!pointers.delete(evt.pointerId))return;
- if(pointers.size===1){const [p]=[...pointers.values()];gesture={mode:'pan',x:p.x,right:viewRight===null?current:viewRight};}   // pinch -> pan without a jump
- else if(!pointers.size)gesture=null;
+ if(pointers.size===1){const [p]=[...pointers.values()];gesture=panGesture(p.x,p.y);}   // pinch -> pan without a jump
+ else if(!pointers.size){gesture=null;$('chart').style.cursor='';}
 }
 $('chart').addEventListener('pointerup',endPointer);
 $('chart').addEventListener('pointercancel',endPointer);
 $('chart').addEventListener('lostpointercapture',endPointer);
+window.addEventListener('blur',()=>{pointers.clear();gesture=null;$('chart').style.cursor='';});
 function returnLive(){
  viewRight=null;
  if(liveMode){stop();stepTo(candles.length-1,{animate:false});}
  else schedule();
 }
-$('chart').addEventListener('dblclick',returnLive);
+$('chart').addEventListener('dblclick',evt=>{if(inAxis(evt))resetY();else returnLive();});   // axis: Auto Scale; plot: Go to Live
 $('followLive').addEventListener('click',returnLive);
+$('autoScale').addEventListener('click',resetY);
+$('goLive').addEventListener('click',returnLive);
 let followShown=null;
 function syncFollow(){
  const away=liveMode?current<candles.length-1:viewRight!==null&&viewRight<current;
  const label=t(liveMode?'followLive':'followLatest');
  if(away!==followShown||$('followLive').textContent!==label){followShown=away;$('followLive').hidden=!away;$('followLive').textContent=label;$('followLive').title=t('followTitle');}
+ const key=liveMode?'goLive':'goLatest',b=$('goLive');
+ if(b.dataset.i18n!==key){b.dataset.i18n=key;b.textContent=t(key);}
+ b.setAttribute('aria-pressed',String(!away));
 }
 $('chart').addEventListener('mousemove',evt=>{
- noteInput(evt);
+ noteInput(evt);setCursor(evt);
  if(gesture||!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
  hover=idx<geo.first||idx>current||idx>=geo.first+geo.count?null:idx;
  if(hover===null)$('tooltip').classList.add('hidden');else updateTooltip(evt);
  updateTop();schedule();
 });
-$('chart').addEventListener('mouseleave',()=>{hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
+$('chart').addEventListener('mouseleave',()=>{if(!gesture)$('chart').style.cursor='';hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
 $('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
 // The chart box changes size without a window resize (panel collapse, layout breakpoints).
@@ -821,6 +876,7 @@ document.addEventListener('keydown',evt=>{
  else if(evt.key==='+'||evt.key==='='){evt.preventDefault();setZoom(zoomF/1.25,null);}
  else if(evt.key==='-'||evt.key==='_'){evt.preventDefault();setZoom(zoomF*1.25,null);}
  else if(evt.key==='End'){evt.preventDefault();returnLive();}
+ else if(evt.key==='r'||evt.key==='R'){evt.preventDefault();resetY();}
  else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
 });
 $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
@@ -828,7 +884,7 @@ $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // appendClosed (one CLOSED candle at a time, exact next index). Cached analyses
 // of earlier prefixes are kept untouched: a new candle never changes the past.
 window.MSASStudio={
- returnLive,
+ returnLive,resetAutoScale:resetY,
  redraw(){schedule();},
  load(payload){
   const oldTime=liveMode&&current<candles.length-1&&(datasetDetails.meta.series_key||datasetDetails.meta.lineage_id)===(payload.meta.series_key||payload.meta.lineage_id)?
@@ -877,7 +933,7 @@ if(diagnostics){
  window.MSASStudio.snapshot=()=>structuredClone({head:candles.length-1,current,analysis,headAnalysis,candles,trace,layers:{...layers}});
  window.MSASStudio.setLiveStatus=view=>P.setLiveStatus(view);   // test hook: display only
  window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
-  visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1}:null;
+  visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1,yManual:!!yManual}:null;
  window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};
  window.MSASStudio.record=(ev,ingest)=>{
   const entry={...ev,ingest,analysed:performance.now(),current,head:candles.length-1,
