@@ -78,7 +78,17 @@ plugin bundling and DB downgrade documentation.
 
 ### Results on the final candidate
 
-@@RESULTS@@
+Commit `557e777` (later commits change documents only):
+
+* `python scripts/qa_gate.py --browser --require-node`: PASS 47 / FAIL 0 / SKIP 0 (672 unit tests in about 630 s, one deliberate skip; 224 + 298 browser checks).
+* `python scripts/qa_gate.py --stress --require-node`: PASS 44 / FAIL 0 / SKIP 0 (stress oracle now includes the C completeness check and pinned S+/C/B totals).
+* A first run of the same gates on the previous commit failed 4 checks (render parity, settings E2E, one last-price test) because two older gates counted the
+  duplicate MH/ML pill label and one test pinned the unknown-age line colour; they were aligned and the full gates re-run (the numbers above).
+* Soak (NOT the 3 h / 24 h requirement): 30 minutes on commit `75d0af7` (no later change touches live or server code) over the real gateway path,
+  six series (Binance spot, Binance USD-M, OKX and Kraken at M1; Binance and OKX at M5) against an independent REST reference:
+  28/28/28/28/5/5 finals compared equal, 0 mismatches, 0 corrections, 0 holes. The 23 h rotation marker was not reached. Coinbase and Bybit were not in this run
+  (Bybit WebSocket was unreachable from this host in the reachability probe).
+* Measured: wick delta 20.86 px to 0 (DPR 1, 1.5, 2); vertical drag moved the price domain by 26.654 and returned exactly; at most 1 reversal annotation per frame (6 before).
 
 ### Not verified (do not read these as passed)
 
