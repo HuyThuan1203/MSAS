@@ -162,7 +162,9 @@ function stepTo(index,{animate=true,flash=false}={}){
 }
 function structureDirection(trend,phase){
  let label=t(trend==='up'?'metaUp':trend==='down'?'metaDown':'metaUnknown');
- if(phase==='pending_confirmation'||phase?.startsWith('awaiting_major_'))label+=' · '+t('metaPending');
+ // `awaiting_major_*` only means the NEW MH/ML are not known yet; the direction itself was confirmed by the Close that broke the
+ // old level (LOG-02), so it is never labelled pending. Only an unconfirmed Internal direction keeps the wording.
+ if(phase==='pending_confirmation')label+=' · '+t('metaPending');
  return label;
 }
 function pivotValue(p){return p?pivotPrice(p.price):t('notConfirmed');}
