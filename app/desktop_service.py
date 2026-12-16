@@ -141,6 +141,10 @@ class DesktopService:
             server.STATIC, server.SAMPLES = self.bundle / 'static', samples
             server.LEGACY_DATA = self.home / 'legacy_data'
             server.APP_VERSION = self.version
+            try:
+                server.BUILD_INFO = json.loads((self.bundle / 'BUILD_INFO.json').read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                server.BUILD_INFO = {}
             cfg = desktop_config(self.home, self.mode, self.port, self.defaults)
             server.configure(cfg)
             self.engine = NativeEngine(self.engine_cmd).start()

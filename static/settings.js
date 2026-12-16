@@ -26,10 +26,11 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=2;
-// First-install (compact) view: one chart, Main trend + MH/ML, essential Main-change (S+) alerts.
+// First-install (compact) view: one chart, Main trend + MH/ML, and the MSS/CISD signals (S+, C, B) on the closed-bar chart.
+// Repo rule: MSS and CISD must be visible on the actual chart (coincident C+B never dropped); advanced layers stay opt-in.
 const DEFAULTS=Object.freeze({
  mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,
- major_reversal:true,mss_weak:false,cisd:false,
+ major_reversal:true,mss_weak:true,cisd:true,
  volume:false,priceLabels:true,drawTools:false,advancedPanels:false
 });
 // What V7 (schema 1) showed by default; also the "Full analysis" preset.

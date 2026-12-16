@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from build_desktop_windows import BASELINE, CORE, ROOT, native_source, parity, run, stage_payload
+from build_desktop_windows import BASELINE, CORE, ROOT, native_source, parity, run, stage_payload, write_build_info
 
 QUICKJS_COMMIT = "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -66,7 +66,7 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
         "--add-data", f"{ROOT / 'plugins' / 'manifest.schema.json'}:plugins",
         "--hidden-import", "desktop_service",
         "--add-data", f"{ROOT / 'market_gateway' / 'db' / 'migrations'}:market_gateway/db/migrations",
-        "--add-data", f"{ROOT / 'VERSION'}:.",
+        "--add-data", f"{ROOT / 'VERSION'}:.", "--add-data", f"{stage / 'BUILD_INFO.json'}:.",
         "--add-data", f"{stage / 'static'}:static", "--add-data", f"{stage / 'samples'}:samples",
         "--add-binary", f"{engine}:.", "--add-data", f"{stage / 'QUICKJS-LICENSE.txt'}:.",
         ROOT / "scripts" / "desktop_macos_entry.py",
@@ -156,6 +156,7 @@ def main() -> None:
         work = Path(directory)
         stage = work / "stage"
         stage_payload(stage)
+        write_build_info(stage, arch)
         engine = compile_native(work, stage, arch)
         parity(engine, work, stage, release)
         app = bundle_app(work, stage, engine, arch)

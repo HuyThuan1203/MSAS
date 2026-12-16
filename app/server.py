@@ -13,6 +13,7 @@ import mimetypes
 import os
 import queue
 import re
+import socket
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -65,6 +66,7 @@ try:
     APP_VERSION = (BASE / 'VERSION').read_text(encoding='utf-8').strip()  # packaged desktops set this from the bundled copy
 except OSError:
     APP_VERSION = 'unknown'
+BUILD_INFO: dict = {}  # {commit, dirty, arch, built_utc}; written by the desktop builders, absent in a plain checkout
 
 
 class Server(ThreadingHTTPServer):
@@ -184,6 +186,23 @@ def token_ok(value: str) -> bool:
 class Handler(BaseHTTPRequestHandler):
     server_version='MarketStructureStudio/5.0'
     timeout=60   # socket timeout: a stalled or slow-loris client cannot hold a thread forever
+
+    def finish(self):
+        """Lingering close. Every reply is HTTP/1.0 and closes the connection; an early 401/403/413 leaves request-body bytes
+        unread, and closing a socket with unread data sends RST (Windows: WinError 10053) so the client loses the reply.
+        Stop writing, drain a bounded amount, then close."""
+        try:
+            self.wfile.flush()
+            self.connection.shutdown(socket.SHUT_WR)
+            self.connection.settimeout(0.25)
+            left=1<<20
+            while left>0:
+                chunk=self.connection.recv(65536)
+                if not chunk: break
+                left-=len(chunk)
+        except (OSError,ValueError):
+            pass
+        super().finish()
 
     def request_allowed(self, parsed) -> bool:
         """DNS-rebinding and CSRF guard. Host must be a loopback name (or listed in MSAS_ALLOWED_HOSTS) whenever the
@@ -347,7 +366,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.live_get(path,parse_qs(parsed.query))
             if path=='/api/health':
                 return self.reply_json(200,{'ok':True,'service':'market-structure','version':APP_VERSION,'schema_version':'1.0.0','datasets':len(datasets()),
-                                            'realtime':bool(LIVE),'live_series':len(LIVE.series) if LIVE else 0})
+                                            'realtime':bool(LIVE),'live_series':len(LIVE.series) if LIVE else 0,
+                                            **({'build':BUILD_INFO} if BUILD_INFO else {})})
             if path=='/api/datasets':
                 return self.reply_json(200,{'datasets':datasets()})
             if path.startswith('/api/datasets/'):

@@ -574,7 +574,7 @@ LEGACY_FULL = {"mhml": True, "internal": True, "swings": True, "fvg": True, "fvg
                "major_reversal": True, "mss_weak": True, "cisd": True, "volume": False, "priceLabels": True, "drawTools": True,
                "advancedPanels": True}
 COMPACT = {"mhml": True, "internal": False, "swings": False, "fvg": False, "fvgZones": False, "inside": False, "raw": False,
-           "major_reversal": True, "mss_weak": False, "cisd": False, "volume": False, "priceLabels": True, "drawTools": False,
+           "major_reversal": True, "mss_weak": True, "cisd": True, "volume": False, "priceLabels": True, "drawTools": False,
            "advancedPanels": False}
 
 
@@ -590,7 +590,7 @@ def section_compact(browser, base):
     check("I.nothing-stored-on-first-run", page.evaluate(f"localStorage.getItem('{PREFS}')") is None and page.evaluate("localStorage.getItem('msas.prefs.seen')") == "2")
     cmds = goto(page, "xauusd-sample", 37)
     check("I.chart-has-main-levels-and-s-plus", count(cmds, r"^(MH|ML)\b") >= 2 and count(cmds, r"^MSS S\+") == 1, str([t for t in texts(cmds) if re.match(r"(MH|ML|MSS)", str(t))]))
-    check("I.chart-has-no-advanced-layers", count(cmds, r"^(iSH|iSL)\b") == 0 and count(cmds, r"^CISD B") == 0 and count(cmds, r"^MSS C") == 0
+    check("I.chart-has-no-advanced-layers", count(cmds, r"^(iSH|iSL)\b") == 0
           and count(cmds, r"^IB ") == 0 and count(cmds, r"FVG") == 0 and not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds),
           str([t for t in texts(cmds) if re.match(r"(iS|CISD|MSS C|IB|.*FVG)", str(t))]))
     arcs = sum(1 for c in cmds if c[0] == "arc")
@@ -612,7 +612,7 @@ def section_compact(browser, base):
     page.evaluate("MSASStudio.setError('')")
     # every advanced layer is opt-in and appears when switched on
     cases = [("internal", lambda c: count(c, r"^iS[HL]\b")), ("swings", lambda c: sum(1 for x in c if x[0] == "arc")),
-             ("inside", lambda c: count(c, r"^IB ")), ("cisd", lambda c: count(c, r"^CISD B")), ("mss_weak", lambda c: count(c, r"^MSS C")),
+             ("inside", lambda c: count(c, r"^IB ")),
              ("fvg", lambda c: count(c, r"· FVG")), ("fvgZones", lambda c: count(c, r"^FVG[+−]$"))]
     set_pref(page, "internal", True)
     for idx in range(20, 40):
@@ -660,7 +660,10 @@ def section_compact(browser, base):
     page.evaluate("p=>{MSASStudio.load(p);const s=document.getElementById('scrubber');s.value='8';s.dispatchEvent(new Event('input',{bubbles:true}));}", payload)
     page.wait_for_function("MSASStudio.snapshot().current===8")
     labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("I.compact-c-and-b-hidden-until-enabled", labels == [] or all(l.startswith("MSS S+") for l in labels), str(labels))
+    check("I.compact-shows-c-and-b-on-chart", any(l.startswith("MSS C") for l in labels) and any(l.startswith("CISD B") for l in labels), str(labels))
+    page.evaluate("MSASSettings.set('mss_weak',false);MSASSettings.set('cisd',false)")
+    off = [t for t in texts(frame(page)) if t.startswith(("MSS C", "CISD B"))]
+    check("I.c-and-b-hidden-when-user-turns-them-off", off == [], str(off))
     page.evaluate("MSASSettings.set('mss_weak',true);MSASSettings.set('cisd',true)")
     cmds = frame(page)
     labels = [t for t in texts(cmds) if t.startswith(("MSS C", "CISD B"))]

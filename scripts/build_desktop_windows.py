@@ -203,6 +203,15 @@ def run(args, **kw):
     print("+",str(args[0])," ".join(map(str,args[1:4])),flush=True)
     return subprocess.run(list(map(str,args)),check=True,**kw)
 
+def write_build_info(stage, arch):
+    """BUILD_INFO.json (commit, dirty flag, arch, UTC time) shipped inside the app and shown by /api/health."""
+    import datetime
+    git=lambda *a: subprocess.check_output(["git",*a],cwd=ROOT,text=True).strip()
+    info={"commit":git("rev-parse","HEAD"),"dirty":bool(git("status","--porcelain","--untracked-files=no")),"arch":arch,
+          "built_utc":datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    (stage/"BUILD_INFO.json").write_text(json.dumps(info,indent=1),encoding="utf-8")
+    return info
+
 def stage_payload(destination):
     destination.mkdir(parents=True)
     static=destination/"static";static.mkdir()
@@ -241,6 +250,7 @@ def stage_payload(destination):
 
 def stage():
     stage_payload(STAGE)
+    write_build_info(STAGE,"x64")
     (STAGE/"desktop_entry.py").write_text(ENTRY,encoding="utf-8")
     (ROOT/"desktop-build.iss").write_text(INNO.replace("@DIST@",str(WORK/"dist"/"MSAS")).replace("@VERSION@",VERSION).replace("@NUMERIC@",".".join((VERSION.split("-")[0].split(".")+["0"]*4)[:4])),encoding="utf-8")
 
@@ -297,7 +307,7 @@ def main():
          "--paths",ROOT,"--paths",ROOT/"app","--hidden-import","server","--hidden-import","importer","--hidden-import","desktop_service",
          "--collect-submodules","market_gateway","--collect-submodules","engine_worker","--collect-submodules","plugins","--collect-all","webview",
          "--add-data",str(ROOT/"plugins"/"builtin")+";plugins/builtin","--add-data",str(ROOT/"plugins"/"manifest.schema.json")+";plugins",
-         "--add-data",str(ROOT/"market_gateway"/"db"/"migrations")+";market_gateway/db/migrations","--add-data",str(ROOT/"VERSION")+";.",
+         "--add-data",str(ROOT/"market_gateway"/"db"/"migrations")+";market_gateway/db/migrations","--add-data",str(ROOT/"VERSION")+";.","--add-data",str(STAGE/"BUILD_INFO.json")+";.",
          "--add-data",str(STAGE/"static")+";static","--add-data",str(STAGE/"samples")+";samples",
          "--add-binary",str(engine)+";.","--add-data",str(STAGE/"QUICKJS-LICENSE.txt")+";.",
          STAGE/"desktop_entry.py"],cwd=ROOT)

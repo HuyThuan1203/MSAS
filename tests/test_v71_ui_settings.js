@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'..');
 const Core=require('../static/settings.js');
 const I=require('../static/i18n.js');
 
-const COMPACT={mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,major_reversal:true,mss_weak:false,cisd:false,volume:false,priceLabels:true,drawTools:false,advancedPanels:false};
+const COMPACT={mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:false,advancedPanels:false};
 const V7={mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true};
 assert.deepEqual({...Core.DEFAULTS},COMPACT,'first-install defaults are the compact view');
 assert.deepEqual({...Core.LEGACY_DEFAULTS},V7,'LEGACY_DEFAULTS is what V7 (schema 1) showed');
@@ -17,7 +17,9 @@ assert.equal(Core.SCHEMA,2);
 assert.equal(Core.KEY,'msas.prefs.v1','the storage key never moves (older builds and the first-paint script read it)');
 assert(Object.isFrozen(Core.DEFAULTS)&&Object.isFrozen(Core.LEGACY_DEFAULTS));
 // compact: Main levels + S+ only; every advanced layer opt-in
-for(const k of ['internal','swings','inside','fvg','fvgZones','raw','volume','drawTools','advancedPanels','mss_weak','cisd'])assert.equal(Core.DEFAULTS[k],false,k+' must be opt-in');
+for(const k of ['internal','swings','inside','fvg','fvgZones','raw','volume','drawTools','advancedPanels'])assert.equal(Core.DEFAULTS[k],false,k+' must be opt-in');
+// Repo rule (CLAUDE.md UI): MSS S+ / C and CISD B are shown on the closed-bar chart by default, never only in the feed.
+for(const k of ['major_reversal','mss_weak','cisd'])assert.equal(Core.DEFAULTS[k],true,k+' must be ON in the compact default');
 for(const k of ['mhml','major_reversal','priceLabels'])assert.equal(Core.DEFAULTS[k],true,k);
 
 const eff=raw=>{const r=Core.parse(raw);return {...Core.effective(r.explicit)};};

@@ -8,7 +8,7 @@
 <meta content="no-referrer" name="referrer"/>
 <!-- Local MSAS UI; native offline single-file build is generated separately. -->
 <title>MSAS — Market Structure Replay</title>
-<script>(function(){try{var p=(JSON.parse(localStorage.getItem('msas.prefs.v1')||'{}')||{}).layers||{},d=document.documentElement;if(p.drawTools===false)d.setAttribute('data-hide-draw','');if(p.advancedPanels===false)d.setAttribute('data-hide-adv','');}catch(e){}})();</script>
+<script>/* First paint of the two CSS-driven layers. Mirrors MSASPrefsCore (settings.js): v1 or a legacy upgrade = old defaults (shown), v2 / clean profile = compact defaults (hidden); tests/test_v71_ui_settings.js keeps the two in step. */(function(){var d=document.documentElement,hide=function(){d.setAttribute('data-hide-draw','');d.setAttribute('data-hide-adv','');};try{var s=localStorage,raw=s.getItem('msas.prefs.v1'),p=raw?JSON.parse(raw):null,ok=p&&typeof p==='object'&&p.layers&&typeof p.layers==='object',old=false,i;if(raw&&!ok){hide();return;}if(!raw&&s.getItem('msas.prefs.seen')===null){old=s.getItem('msas.feedCollapsed')!==null||s.getItem('msas-ui-language')!==null;for(i=0;i<s.length&&!old;i++)old=String(s.key(i)).indexOf('msas.drawings.v1:')===0;}var v=ok?(Number.isInteger(p.v)&&p.v>=1?p.v:1):2,dflt=ok?v<2:old,l=ok?p.layers:{},eff=function(k){return typeof l[k]==='boolean'?l[k]:dflt;};if(!eff('drawTools'))d.setAttribute('data-hide-draw','');if(!eff('advancedPanels'))d.setAttribute('data-hide-adv','');}catch(e){hide();}})();</script>
 <style>
 :root { color-scheme:dark; --bg:#080e14;--panel:#0d1720;--panel2:#101d27;--line:#263846;--line2:#1b2c39;--text:#f1f7fa;--sub:#9db0be;--dim:#6d8999;--teal:#42dec2;--red:#fb7787;--gold:#eac183;--violet:#a3b5ff;--font:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif }
 *{box-sizing:border-box}
@@ -236,6 +236,11 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 .feed-state i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.9}
 .feed-state em{font-style:normal;font-weight:600;opacity:.85;letter-spacing:0}.feed-state em:empty{display:none}
 .feed-state[data-status="live"]{background:#0f6b55;color:#fff}
+@media (max-width:550px){.feed-state{flex-wrap:wrap;white-space:normal;height:auto;min-height:22px;padding:3px 9px;justify-content:flex-end;max-width:150px;row-gap:2px}.quote{min-width:0;max-width:152px}}
+.feed-state u{text-decoration:none;font-weight:700;padding:1px 6px;border-radius:8px;background:#0003;letter-spacing:0}.feed-state u:empty{display:none}
+.feed-state[data-status="cached"],.feed-state[data-status="uncertain"],.feed-state[data-status="unverified"]{background:#7a5a1e;color:#fff}
+.live-status[data-status="cached"],.live-status[data-status="uncertain"],.live-status[data-status="unverified"],.live-status[data-status="delayed"]{background:#7a5a1e;color:#fff}
+.set-about{margin:0;padding:0 18px 8px;font-size:11px;color:#9bb4c2;overflow-wrap:anywhere}.set-about:empty{display:none}
 .feed-state[data-status="delayed"],.feed-state[data-status="connecting"],.feed-state[data-status="backfilling"],.feed-state[data-status="syncing"],.feed-state[data-status="source_changed"]{background:#7a5a1e;color:#fff}
 .feed-state[data-status="gap"],.feed-state[data-status="reconnecting"],.feed-state[data-status="stale"],.feed-state[data-status="error"],.feed-state[data-status="offline"]{background:#8d2f3f;color:#fff}
 .feed-state[data-status="market_closed"]{background:#3a4b57;color:#cfe0ea}
@@ -270,6 +275,9 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 @media (max-width:550px){.settings-drawer{width:100vw}}
 html[data-hide-draw] .draw-tools{display:none}
 html[data-hide-adv] .internal-strip,html[data-hide-adv] .snapshot-internal,html[data-hide-adv] .snapshot-internal+.snapshot-pivots{display:none}
+/* Compact view: the Main strip above the chart already states trend, MH and ML; the feed keeps only the event stream. */
+html[data-hide-adv] .structure-snapshot{display:none}
+.set-presets{gap:8px;flex-wrap:wrap;justify-content:flex-start}.set-presets .upload-btn[aria-pressed="true"]{background:#0f6b55;border-color:#2fb592;color:#fff}
 html[data-hide-adv] .structure-statusbar{grid-template-columns:1fr}
 
 </style>
@@ -292,7 +300,7 @@ html[data-hide-adv] .structure-statusbar{grid-template-columns:1fr}
 </div>
 <h2 data-i18n="chartTitle">Market structure</h2><div class="data-details" data-i18n="loading" id="dataDetails">Loading data…</div>
 </div>
-<div class="quote"><span aria-live="polite" class="feed-state mono" data-status="offline" hidden id="feedState" role="status"><i></i><b></b><em></em></span><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
+<div class="quote"><span aria-live="polite" class="feed-state mono" data-status="offline" hidden id="feedState" role="status"><i></i><b></b><em></em><u></u></span><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
 </div>
 <div class="overlaybar"><div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div><div class="layers"><span data-i18n="indicators">INDICATORS</span><button aria-pressed="true" class="layer" id="toggleStructure" type="button"><i></i><span data-i18n="structure">Structure</span></button><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleS" type="button"><i></i>S+</button><button aria-pressed="true" class="layer" id="toggleC" type="button"><i></i>C</button><button aria-pressed="true" class="layer" id="toggleB" type="button"><i></i>B</button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div></div>
 <div aria-label="Structure at the current closed candle" aria-live="polite" class="structure-statusbar" id="chartStructureSummary">
@@ -308,7 +316,7 @@ html[data-hide-adv] .structure-statusbar{grid-template-columns:1fr}
 </div>
 </div>
 <div class="error" id="errorbox" role="alert"></div><div aria-live="polite" class="import-toast" id="importToast" role="status"></div>
-<div class="graph" id="chartBox"><canvas aria-label="Candlestick chart and market-structure overlays" data-i18n-aria="chartAria" id="chart" role="img"></canvas><div id="liveNotice" class="live-notice" role="status" hidden></div><div id="chartSignal" class="chart-signal hidden" role="status" aria-live="polite"></div><div class="axis-legend mono" id="canvasTimeframe">M15 / CLOSED CANDLES</div><button class="follow-live mono" hidden id="followLive" type="button">LIVE ▸</button><div class="tooltip hidden" id="tooltip"></div></div>
+<div class="graph" id="chartBox"><canvas aria-keyshortcuts="+ - ArrowLeft ArrowRight End" aria-label="Candlestick chart and market-structure overlays" data-i18n-aria="chartAria" id="chart" role="img" tabindex="0"></canvas><div id="liveNotice" class="live-notice" role="status" hidden></div><div id="chartSignal" class="chart-signal hidden" role="status" aria-live="polite"></div><div class="axis-legend mono" id="canvasTimeframe">M15 / CLOSED CANDLES</div><button class="follow-live mono" hidden id="followLive" type="button">LIVE ▸</button><div class="tooltip hidden" id="tooltip"></div></div>
 <div class="controls">
 <div class="transportline"><div class="transport">
 <button aria-label="First candle" class="ibtn" data-i18n-aria="firstCandle" data-i18n-title="firstCandle" id="restart" title="First candle"><svg viewbox="0 0 24 24"><path d="M5 4v16M20 12H8m0 0 6-6m-6 6 6 6"></path></svg></button>
@@ -636,7 +644,14 @@ Object.assign(UI.en,{
  lyCandidates:'Candidate swings (raw)',lyAdvPanels:'Internal structure panels',lyDiag:'Diagnostics mode',lyDiagOn:'On (?diagnostics=1)',lyDiagOff:'Off',
  langLabel:'Language',themeNote:'Chart colours are fixed: solid canvas, no grid.',exportJson:'Export analysis JSON',
  live_delayed:'DELAYED',live_market_closed:'MARKET CLOSED',followLive:'LIVE ▸',followLatest:'Latest ▸',followTitle:'Return to the newest candle and follow it',
- freshAge:'{age} ago',freshUnknown:'age n/a'
+ freshAge:'{age} ago',freshUnknown:'age n/a',
+ live_cached:'CACHED',live_uncertain:'UNCERTAIN',live_unverified:'AGE UNKNOWN',
+ contGaps:'{count} gap(s)',contUncertain:'gaps',contUncertainLong:'uncertain, {count} unresolved gap(s)',contContinuous:'continuous',
+ tipFeed:'Feed: source age {age}, transport {transport}',tipStructure:'Structure: {state}',tipCached:'Cached: provider unreachable, showing stored closed history (not live).',
+ srcContinuity:'Structural continuity',
+ aboutApp:'MSAS {version}',aboutUnknown:'version unknown',aboutSchema:'schema {schema}',aboutCommit:'commit {commit}',aboutStandalone:'standalone offline page',aboutDesktop:'desktop app',aboutServer:'local server',
+ viewPreset:'View preset',presetCompact:'Compact view',presetFull:'Full analysis',
+ presetNote:'Compact: Main trend, MH / ML and S+ alerts. Full analysis: every layer of the earlier default view. Switches below change single layers.'
 });
 Object.assign(UI.vi,{
  settings:'Cài đặt',settingsTitle:'Cài đặt hiển thị',settingsClose:'Đóng',settingsReset:'Về mặc định',
@@ -651,7 +666,14 @@ Object.assign(UI.vi,{
  lyCandidates:'Swing ứng viên (thô)',lyAdvPanels:'Bảng cấu trúc phụ',lyDiag:'Chế độ chẩn đoán',lyDiagOn:'Bật (?diagnostics=1)',lyDiagOff:'Tắt',
  langLabel:'Ngôn ngữ',themeNote:'Màu biểu đồ cố định: nền đặc, không lưới.',exportJson:'Xuất JSON phân tích',
  live_delayed:'TRỄ',live_market_closed:'THỊ TRƯỜNG ĐÓNG',followLive:'TRỰC TIẾP ▸',followLatest:'Mới nhất ▸',followTitle:'Quay về nến mới nhất và theo dõi',
- freshAge:'{age} trước',freshUnknown:'chưa có độ mới'
+ freshAge:'{age} trước',freshUnknown:'chưa có độ mới',
+ live_cached:'BỘ NHỚ ĐỆM',live_uncertain:'CHƯA CHẮC',live_unverified:'CHƯA RÕ ĐỘ MỚI',
+ contGaps:'thiếu {count} đoạn',contUncertain:'có đoạn thiếu',contUncertainLong:'chưa chắc chắn, {count} đoạn thiếu chưa bù',contContinuous:'liên tục',
+ tipFeed:'Nguồn: độ mới {age}, kênh {transport}',tipStructure:'Cấu trúc: {state}',tipCached:'Bộ nhớ đệm: không kết nối được nguồn, đang hiển thị lịch sử nến đã đóng được lưu (không trực tiếp).',
+ srcContinuity:'Tính liên tục cấu trúc',
+ aboutApp:'MSAS {version}',aboutUnknown:'chưa rõ phiên bản',aboutSchema:'lược đồ {schema}',aboutCommit:'commit {commit}',aboutStandalone:'trang độc lập ngoại tuyến',aboutDesktop:'ứng dụng máy tính',aboutServer:'máy chủ cục bộ',
+ viewPreset:'Chế độ xem',presetCompact:'Xem gọn',presetFull:'Phân tích đầy đủ',
+ presetNote:'Xem gọn: xu hướng Chính, MH / ML và cảnh báo S+. Phân tích đầy đủ: mọi lớp của chế độ mặc định cũ. Các công tắc bên dưới đổi từng lớp.'
 });
 const KIND={
  en:{major_established:'MAIN · ESTABLISHED',major_continuation:'MAIN · CONTINUATION',major_reversal:'MSS · S+ STRONG',major_updated:'MAIN · LEVELS UPDATED',internal_established:'INTERNAL · IDENTIFIED',internal_reversal:'INTERNAL · REVERSAL',internal_confirmed:'INTERNAL · CONFIRMED',mss_weak:'MSS · C WEAK',cisd:'CISD · B EARLY',start:'REPLAY STARTED',inside:'INSIDE BAR',breakout:'MOTHER RANGE BREAK',swing:'LOCAL SWING',replace:'SWING REPLACEMENT',pair:'OPPOSITE SWING',classification:'STRUCTURE',trend:'TREND CHANGE'},
@@ -1538,6 +1560,11 @@ return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,c
  *   feed.status       -> status pill (separate from structural notifications)
  * Every open/resync carries a generation number; late responses of an older
  * generation are discarded. Offline HTML or realtime=false: `ready` -> null.
+ *
+ * Stale but correct (V7.1 I07/I08): a snapshot flagged `cached` (provider unreachable, closed history stored
+ * earlier) is drawn with an explicit notice instead of a blank chart; while a new lineage (source switch) has not
+ * loaded, the previous venue's chart stays with a notice that it is not updating; a history that keeps a hole is
+ * labelled structurally uncertain next to it. Transport status (pill) and structure (notice) stay separate.
  */
 (function(){
 'use strict';
@@ -1557,6 +1584,16 @@ function view(history){
 // kept, nothing new is analysed across the hole, and the notice says why. Gaps the provider has no candle
 // for (`gaps_pending` 0) do not block: the series runs on and the notice states how many are missing.
 let drawn=null;    // lineage of the data last drawn: a venue fallback keeps the series id
+let seen=null,cached=false,uncertain=false;   // newest lineage the server reported; cached snapshot; hole in the history
+const LOCAL={
+ en:{noticeCached:'Provider unreachable: showing the closed history stored earlier (cached, not live).',
+  noticeSwitching:'Data source changed: the chart still shows the previous source and is not updating until the new history loads.',
+  noticeUncertain:'Structure next to the gap is uncertain; check signals there by hand.'},
+ vi:{noticeCached:'Không kết nối được nguồn dữ liệu: đang hiển thị lịch sử nến đã đóng được lưu trước đó (bộ nhớ đệm, không trực tiếp).',
+  noticeSwitching:'Đã đổi nguồn dữ liệu: biểu đồ vẫn là nguồn cũ và không cập nhật cho đến khi lịch sử mới được tải.',
+  noticeUncertain:'Cấu trúc cạnh đoạn thiếu nến chưa chắc chắn; hãy kiểm tra tín hiệu ở đó bằng tay.'}
+};
+const tl=k=>(LOCAL[lang()]||LOCAL.en)[k]||LOCAL.en[k];
 const pendingOf=x=>x?.gaps_pending??x?.gaps??0;
 let missing=0;
 function blockGap(value,gaps=0){
@@ -1569,9 +1606,11 @@ function notice(){
  const n=$('liveNotice');if(!n)return;
  // Until the snapshot of the series being opened is drawn, the chart still shows the previous one.
  const shown=!!key&&S()?.datasetId()==='live:'+key;
+ const switching=shown&&!!drawn&&!!seen&&seen!==drawn;
  const text=!key?'':!shown?t(status==='error'?'noticeFailed':'noticeLoading',{name:label(key)}):blocked?t('noticeRepair',{gaps:missing||1})
-   :missing?t('noticeMissing',{gaps:missing}):'';
- n.textContent=text;n.hidden=!text;n.dataset.kind=!key||shown?(blocked?'repair':'missing'):'loading';
+   :cached?tl('noticeCached'):switching?tl('noticeSwitching')
+   :missing?t('noticeMissing',{gaps:missing})+(uncertain?' '+tl('noticeUncertain'):''):'';
+ n.textContent=text;n.hidden=!text;n.dataset.kind=!key||shown?(blocked||cached||switching?'repair':'missing'):'loading';
  document.body.classList.toggle('live-switching',!!key&&!shown);
 }
 
@@ -1615,8 +1654,11 @@ function setStatus(s,d=''){
  const back=$('returnLive');
  if(back)back.hidden=!key||!replay||blocked;
  const display=blocked?'gap':replay&&status==='live'?'replay':status;
- pill.hidden=!key;pill.dataset.status=display;
- pill.textContent=(display==='replay'?t('replay'):t('live_'+display))+
+ // The words come from the same classification as the badge next to the price (settings.js): never LIVE for a stale,
+ // cached, delayed or structurally uncertain stream.
+ const truth=display==='replay'?null:window.MSASSettings?.liveState?.();
+ pill.hidden=!key;pill.dataset.status=truth||display;
+ pill.textContent=(display==='replay'?t('replay'):truth?(window.MSASSettings.liveLabel()):t('live_'+display))+
    (warmup?' · '+t('warmup'):'');
  if(key&&S()?.isLive()){
   const provider=(lineage||key).split(/[|:]/)[0];
@@ -1631,7 +1673,8 @@ async function snapshot(k,g){
  for(let i=0;i<60;i++){
   const p=await getJSON('/api/live/history?subscription_id='+encodeURIComponent(k));
   if(g!==gen)return null;
-  if(p.live.bootstrapped&&p.candles.length>=1)return p;
+  if((p.live.bootstrapped||p.live.cached)&&p.candles.length>=1)return p;
+  seen=p.live.lineage_id||seen;           // a new lineage is loading: the chart behind is the previous source
   setStatus(p.live.status,p.live.detail);
   await new Promise(r=>setTimeout(r,750));
   if(g!==gen)return null;
@@ -1642,8 +1685,8 @@ async function sync(k,g){
  stopStream();setStatus('syncing');
  const p=await snapshot(k,g);
  if(!p||g!==gen)return;                         // superseded by a newer open/resync
- lineage=p.live.lineage_id;boot=p.live.boot;storage=p.live.storage||'';
- warmup=!!p.live.warmup;
+ lineage=seen=p.live.lineage_id;boot=p.live.boot;storage=p.live.storage||'';
+ warmup=!!p.live.warmup;cached=!!p.live.cached;uncertain=p.live.structure?.continuity==='uncertain';
  blockGap(pendingOf(p.live)>0,p.live.gaps);
  // Never a blank chart: a series that is not on screen yet is drawn with what is known.
  if(!blocked||S().datasetId()!==p.dataset.id||drawn!==lineage){S().load(p);drawn=lineage;}
@@ -1702,14 +1745,14 @@ function connect(k,g,after){
   if(S().appendClosed(ev.candle)==='resync')resync();
  });
  on('candle.corrected',ev=>{if(ev.closed!==true||ev.lineage_id!==lineage||S().correct(ev.candle)==='resync')resync();});
- on('gap.detected',()=>{});
+ on('gap.detected',()=>{uncertain=true;notice();});
  on('history.reset',()=>resync());
  on('resync',()=>resync());
  on('source.changed',ev=>{S().popupNotice(t('liveSourceChanged'),'warning');setStatus('source_changed',ev.reason||'');resync();});
 }
 function close(){
  gen++;stopStream();
- blockGap(false);warmup=false;replay=false;key=null;lineage=null;setStatus('offline');
+ blockGap(false);warmup=false;replay=false;key=null;lineage=seen=null;cached=uncertain=false;setStatus('offline');
 }
 async function open(k){
  close();
@@ -1791,7 +1834,8 @@ const ready=(async()=>{
   return configuredKeys()[0]||null;
  }catch(_){return null;}
 })();
-window.MSASLive={view,ready,open,close,decorate,status:()=>({key,lineage,status,detail,generation:gen,blocked})};
+window.MSASLive={view,ready,open,close,decorate,refresh:()=>setStatus(status,detail),
+ status:()=>({key,lineage,status,detail,generation:gen,blocked,cached,uncertain,gaps:missing,warmup})};
 })();
 
 </script><script data-module="drawings.js">
@@ -2066,39 +2110,130 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 
 </script><script data-module="settings.js">
-/* MSAS display settings + live status badge (V7 G4A).
+/* MSAS display settings + live status badge (V7 G4A, V7.1 G6).
  *
  * Presentation only: preferences decide what the chart DRAWS (or which panel is
  * visible). They are never read by the engines, never change an analysis object,
  * the notification feed content or any alert subscription.
  *
- * Preferences persist in localStorage `msas.prefs.v1` ({v:1,layers:{...}}) and are
+ * Preferences persist in localStorage `msas.prefs.v1` as {v:2,layers:{...}} and are
  * read synchronously at load (before studio.js draws). A tiny inline script in
  * index.html mirrors the two CSS-driven switches onto <html> before first paint.
+ *
+ * V7.1 I20 (compact first-install view) and the migration rules:
+ *  - v2 stores ONLY the layers the user chose (explicit). Everything else follows DEFAULTS, so a later change of a default
+ *    never flips a choice the user made, and never flips one they did not make behind their back either (see legacy).
+ *  - v1 ({v:1,layers:{all 14 keys}}) is read as explicit choices on top of LEGACY_DEFAULTS (the view v1 showed), so an
+ *    existing user sees exactly what they saw. v1 is converted to v2 only when the user next changes something.
+ *  - No prefs and no "seen" stamp but older MSAS traces (feed / language / drawings keys): an upgrade of an install that
+ *    never opened Settings. It keeps the view it had (LEGACY_DEFAULTS is stored once). Only a clean browser profile starts compact.
+ *  - Corrupt / unreadable data falls back to DEFAULTS; the raw text is kept under `msas.prefs.v1.corrupt` (never lost silently).
+ *  - A newer schema (v > 2) is read best-effort (known boolean keys) and replaced by v2 on the next change.
+ * The pure part (MSASPrefsCore) is loadable in Node: tests/test_v71_ui_settings.js.
  */
-(function(){
+(function(root,factory){
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ root.MSASPrefsCore=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const KEY='msas.prefs.v1';
-const DELAYED_MS=5000;                    // live + freshness above this => DELAYED (client side)
+const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=2;
+// First-install (compact) view: one chart, Main trend + MH/ML, and the MSS/CISD signals (S+, C, B) on the closed-bar chart.
+// Repo rule: MSS and CISD must be visible on the actual chart (coincident C+B never dropped); advanced layers stay opt-in.
 const DEFAULTS=Object.freeze({
+ mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,
+ major_reversal:true,mss_weak:true,cisd:true,
+ volume:false,priceLabels:true,drawTools:false,advancedPanels:false
+});
+// What V7 (schema 1) showed by default; also the "Full analysis" preset.
+const LEGACY_DEFAULTS=Object.freeze({
  mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,
  major_reversal:true,mss_weak:true,cisd:true,
  volume:false,priceLabels:true,drawTools:true,advancedPanels:true
 });
+const KEYS=Object.keys(DEFAULTS);
+const bools=src=>{const out={};if(src&&typeof src==='object'&&!Array.isArray(src))for(const k of KEYS)if(typeof src[k]==='boolean')out[k]=src[k];return out;};
+/** raw localStorage text -> {explicit, status:'none'|'ok'|'migrated'|'corrupt'|'newer', version} */
+function parse(raw){
+ if(raw===null||raw===undefined||raw==='')return {explicit:{},status:'none',version:0};
+ let obj;try{obj=JSON.parse(raw);}catch(_){return {explicit:{},status:'corrupt',version:0};}
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||!obj.layers||typeof obj.layers!=='object'||Array.isArray(obj.layers))
+  return {explicit:{},status:'corrupt',version:0};
+ const version=Number.isInteger(obj.v)&&obj.v>=1?obj.v:1;
+ if(version<SCHEMA)return {explicit:{...LEGACY_DEFAULTS,...bools(obj.layers)},status:'migrated',version};
+ return {explicit:bools(obj.layers),status:version===SCHEMA?'ok':'newer',version};
+}
+const serialize=explicit=>JSON.stringify({v:SCHEMA,layers:bools(explicit)});
+const effective=explicit=>({...DEFAULTS,...bools(explicit)});
+// Traces an older MSAS left in this browser profile (all written by V5-V7 on every load).
+const LEGACY_TRACES=['msas.feedCollapsed','msas-ui-language'];
+function hasLegacyTraces(storage){
+ try{
+  for(const k of LEGACY_TRACES)if(storage.getItem(k)!==null)return true;
+  for(let i=0;i<storage.length;i++)if(String(storage.key(i)).startsWith('msas.drawings.v1:'))return true;
+ }catch(_){}
+ return false;
+}
+/** Decide the starting preferences from a Storage-like object. Returns {explicit,status,write} where `write` is the
+ *  text to store once (legacy upgrade), or null. */
+function load(storage){
+ let raw=null,seen=null;
+ try{raw=storage.getItem(KEY);seen=storage.getItem(SEEN);}catch(_){return {explicit:{},status:'none',version:0,write:null};}
+ const r=parse(raw);
+ if(r.status==='none'&&seen===null&&hasLegacyTraces(storage))
+  return {explicit:{...LEGACY_DEFAULTS},status:'legacy-kept',version:1,write:serialize(LEGACY_DEFAULTS)};
+ return {...r,write:null};
+}
+const DELAYED_MS=5000;                    // live + age above this => DELAYED (client side)
+const STALE_MS=60000;                     // live + age at/above this => STALE (client side)
+/* The badge shows what the gateway REALLY reports and never more than it can prove. LIVE needs ALL of: the feed status is exactly
+ * `live`, the source age is known and <= DELAYED_MS, the closed history is not a cached copy and has no unresolved hole.
+ *   cached                      -> CACHED        (provider unreachable: stored closed history, not live; the detail line keeps the provider error)
+ *   live, age unknown           -> AGE UNKNOWN   (status says live but nothing proves it)
+ *   live, age >= STALE_MS       -> STALE; age > DELAYED_MS -> DELAYED
+ *   live, structure uncertain   -> UNCERTAIN     (the stream is current, the history has a hole: transport and continuity are separate facts)
+ *   any other status            -> shown as is (gap, reconnecting, backfilling, stale, error, source_changed, offline, market_closed ...)
+ * MARKET CLOSED is shown only when the gateway itself reports `market_closed` (a known calendar); it is never inferred here. */
+function classifyLive(view){
+ let s=String(view?.status||'offline');
+ const f=Number(view?.freshness_ms),known=view?.freshness_ms!=null&&Number.isFinite(f)&&f>=0;
+ if(view?.cached)return 'cached';
+ if(s==='live'){
+  if(!known)return 'unverified';
+  if(f>=STALE_MS)return 'stale';
+  if(f>DELAYED_MS)return 'delayed';
+  if(view.continuity==='uncertain')return 'uncertain';
+ }
+ return s;
+}
+return {KEY,SEEN,SCHEMA,DEFAULTS,LEGACY_DEFAULTS,KEYS,parse,serialize,effective,load,hasLegacyTraces,DELAYED_MS,STALE_MS,classifyLive};
+});
+
+(function(){
+'use strict';
+if(typeof document==='undefined')return;     // Node: only MSASPrefsCore is wanted
+const Core=window.MSASPrefsCore;
+const {KEY,SEEN,DEFAULTS,LEGACY_DEFAULTS,DELAYED_MS,STALE_MS}=Core;
+const classify=Core.classifyLive;
 const $=id=>document.getElementById(id);
 const I=window.MSASI18N;
 const lang=()=>document.documentElement.lang==='vi'?'vi':'en';
 const t=(k,p)=>I.text(k,lang(),p);
 
-const layers={...DEFAULTS};
+let explicit={},prefStatus='none';
 try{
- const saved=(JSON.parse(localStorage.getItem(KEY)||'{}')||{}).layers||{};
- for(const k of Object.keys(DEFAULTS))if(typeof saved[k]==='boolean')layers[k]=saved[k];
+ const r=Core.load(localStorage);
+ explicit=r.explicit;prefStatus=r.status;
+ if(r.write)localStorage.setItem(KEY,r.write);                       // an upgraded install keeps the view it had
+ else if(r.status==='corrupt'){const raw=localStorage.getItem(KEY);if(localStorage.getItem(KEY+'.corrupt')===null&&raw!==null)localStorage.setItem(KEY+'.corrupt',raw);}
+ if(localStorage.getItem(SEEN)===null)localStorage.setItem(SEEN,String(Core.SCHEMA));
 }catch(_){}
+const layers=Core.effective(explicit);
 const listeners=[];
-function persist(){try{localStorage.setItem(KEY,JSON.stringify({v:1,layers}));}catch(_){}}
+function persist(){try{localStorage.setItem(KEY,Core.serialize(explicit));}catch(_){}}
 function applyDom(){
  const d=document.documentElement;
+ syncPresets();
  d.toggleAttribute('data-hide-draw',!layers.drawTools);
  d.toggleAttribute('data-hide-adv',!layers.advancedPanels);
  for(const box of document.querySelectorAll('#settingsDialog [data-pref]'))box.checked=!!layers[box.dataset.pref];
@@ -2106,15 +2241,23 @@ function applyDom(){
 function notify(){applyDom();for(const f of listeners)try{f();}catch(e){console.error(e);}}
 function set(key,value){
  if(!(key in DEFAULTS))return;
- const v=!!value;if(layers[key]===v)return;
- layers[key]=v;persist();notify();
+ const v=!!value;if(layers[key]===v&&explicit[key]===v)return;
+ const changed=layers[key]!==v;
+ layers[key]=v;explicit[key]=v;persist();if(changed)notify();
 }
-function reset(){Object.assign(layers,DEFAULTS);persist();notify();}
+function reset(){explicit={};Object.assign(layers,DEFAULTS);persist();notify();}
+// A preset records an explicit choice for every layer.
+const PRESETS={compact:DEFAULTS,full:LEGACY_DEFAULTS};
+function preset(name){
+ const p=PRESETS[name];if(!p)return;
+ explicit={...p};Object.assign(layers,p);persist();notify();
+}
+const presetOf=()=>Object.keys(PRESETS).find(n=>Object.keys(DEFAULTS).every(k=>layers[k]===PRESETS[n][k]))||'';
 
 /* ---- settings drawer --------------------------------------------------- */
 const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
- {id:'chart',title:'gChart',open:true,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
+ {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
  {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['swings','lySwings'],['major_reversal','lyS'],['mss_weak','lyC'],['cisd','lyB'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
@@ -2127,9 +2270,18 @@ function row(pref,key){
  input.checked=!!layers[pref];input.addEventListener('change',()=>set(pref,input.checked));
  label.append(span(key),input);return label;
 }
+function buildPresets(sec){
+ const box=document.createElement('div');box.className='set-row set-presets';box.setAttribute('role','group');box.dataset.i18nAria='viewPreset';box.setAttribute('aria-label',t('viewPreset'));
+ for(const [name,key] of [['compact','presetCompact'],['full','presetFull']]){
+  const b=document.createElement('button');b.type='button';b.className='upload-btn';b.id='preset_'+name;b.dataset.preset=name;b.dataset.i18n=key;b.textContent=t(key);
+  b.addEventListener('click',()=>preset(name));box.append(b);
+ }
+ sec.append(box,span('presetNote','set-note'));
+}
+function syncPresets(){for(const b of document.querySelectorAll('#settingsDialog [data-preset]'))b.setAttribute('aria-pressed',String(b.dataset.preset===presetOf()));}
 function buildSource(sec){
  const dl=document.createElement('dl');dl.className='set-info';
- for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh']]){
+ for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh'],['continuity','srcContinuity']]){
   const dt=document.createElement('dt');dt.dataset.i18n=key;dt.textContent=t(key);
   const dd=document.createElement('dd');dd.id='srcInfo_'+id;dd.className='mono';dd.textContent='—';dl.append(dt,dd);
  }
@@ -2164,10 +2316,12 @@ function build(){
  const x=document.createElement('button');x.type='button';x.id='settingsClose';x.className='delete-btn';x.textContent='×';x.dataset.i18nAria='settingsClose';x.setAttribute('aria-label',t('settingsClose'));
  x.addEventListener('click',close);head.append(h,x);
  const note=span('settingsNote','set-note');
+ const about=document.createElement('p');about.id='settingsAbout';about.className='set-about mono';
  const body=document.createElement('div');body.className='set-body';
  for(const g of GROUPS){
   const d=document.createElement('details');d.className='set-group';d.dataset.group=g.id;d.open=g.open;
   const sum=document.createElement('summary');sum.dataset.i18n=g.title;sum.textContent=t(g.title);d.append(sum);
+  g.pre?.(d);
   for(const [p,k] of g.rows||[])d.append(row(p,k));
   if(g.note)d.append(span(g.note,'set-note'));
   g.build?.(d);body.append(d);
@@ -2176,16 +2330,37 @@ function build(){
  const r=document.createElement('button');r.type='button';r.id='settingsReset';r.className='upload-btn';r.dataset.i18n='settingsReset';r.textContent=t('settingsReset');r.addEventListener('click',reset);
  const c=document.createElement('button');c.type='button';c.id='settingsDone';c.className='modal-primary';c.dataset.i18n='settingsClose';c.textContent=t('settingsClose');c.addEventListener('click',close);
  foot.append(r,c);
- dialog.append(head,note,body,foot);document.body.append(dialog);
+ dialog.append(head,note,about,body,foot);document.body.append(dialog);
  // Backdrop click closes; Esc closes natively. Focus returns to the opener.
  dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
  dialog.addEventListener('close',()=>{opener?.focus?.();opener=null;});
  $('openSettings')?.addEventListener('click',open);
 }
+// About / build line: version from /api/health (the VERSION file); `build` ({commit, arch, built}) is shown when the server sends it.
+let health=null,healthAt=0;
+function aboutParts(){
+ const meta=document.querySelector('meta[name="msas-version"]')?.content||'';
+ return {version:health?.version||meta||'',schema:health?.schema_version||'',
+  mode:window.MSASOfflineAPI?'aboutStandalone':window.MSASNativeBridge?'aboutDesktop':'aboutServer',build:health&&typeof health.build==='object'?health.build:null};
+}
+function renderAbout(){
+ const e=$('settingsAbout');if(!e)return;
+ const a=aboutParts(),bits=[t('aboutApp',{version:a.version||t('aboutUnknown')}),t(a.mode)];
+ if(a.schema)bits.push(t('aboutSchema',{schema:a.schema}));
+ if(a.build?.commit)bits.push(t('aboutCommit',{commit:String(a.build.commit).slice(0,12)}));
+ if(a.build?.arch)bits.push(String(a.build.arch));
+ e.textContent=bits.join(' · ');e.dataset.version=a.version;e.title=a.build?JSON.stringify(a.build):'';
+}
+async function loadHealth(){
+ if(window.MSASOfflineAPI||(health&&Date.now()-healthAt<60000))return;
+ healthAt=Date.now();
+ try{const r=await fetch('/api/health',{cache:'no-store'});if(r.ok)health=await r.json();}catch(_){}
+ renderAbout();
+}
 function open(){
  if(dialog.open)return;
  opener=document.activeElement instanceof HTMLElement?document.activeElement:$('openSettings');
- applyDom();syncExternal();refreshSource();dialog.showModal();
+ applyDom();syncExternal();refreshSource();renderAbout();loadHealth();dialog.showModal();
  dialog.querySelector('#settingsClose').focus();
 }
 function close(){if(dialog?.open)dialog.close();}
@@ -2196,21 +2371,15 @@ function syncExternal(){
 function relabel(){
  if(!dialog)return;
  for(const e of dialog.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
+ for(const e of dialog.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
  $('settingsClose').setAttribute('aria-label',t('settingsClose'));
- syncExternal();refreshSource();renderBadge();
+ syncExternal();refreshSource();renderBadge();renderAbout();
 }
 
 /* ---- live status badge ------------------------------------------------ */
 let injected=null;                         // test hook / explicit view: {status,transport,freshness_ms,detail}
 let server=null,fetchedKey='',inflight=false,tick=0;
 function liveKey(){return window.MSASLive?.status().key||'';}
-function classify(view){
- let s=String(view?.status||'offline');
- const f=Number(view?.freshness_ms);
- // LIVE only when the feed says live AND data is fresh enough.
- if(s==='live'&&view.freshness_ms!=null&&Number.isFinite(f)&&f>DELAYED_MS)s='delayed';
- return s;
-}
 function stateLabel(s){
  const key='live_'+s;const v=t(key);
  return v===key?String(s).toUpperCase():v;
@@ -2228,20 +2397,40 @@ function currentView(){
  let status=c.blocked?'gap':c.status;
  // A not-live server state also forbids LIVE.
  if(status==='live'&&server&&server.status&&server.status!=='live')status=server.status;
- return {status,transport:server?.transport,freshness_ms:server?.freshness_ms,detail:c.detail||server?.detail||''};
+ // The status poll is the fresher source; until it answers (or when it fails) the snapshot flags the controller holds are used.
+ const st=server?.structure;
+ const uncertain=server?st?.continuity==='uncertain':!!c.uncertain;
+ const gaps=server?Number(st?.unresolved_gaps??server.gaps??0):Number(c.gaps||0);
+ const cached=server?!!server.cached:!!c.cached;
+ return {status,transport:server?.transport,freshness_ms:server?.freshness_ms,detail:c.detail||server?.detail||'',
+  cached,continuity:uncertain?'uncertain':'continuous',gaps};
+}
+function contText(view){
+ if(view.continuity!=='uncertain')return '';
+ return view.gaps>0?t('contGaps',{count:view.gaps}):t('contUncertain');
 }
 function renderBadge(){
  const badge=$('feedState');if(!badge)return;
  const view=currentView();
  badge.hidden=!view;if(!view)return;
  const s=classify(view);
- const label=stateLabel(s),age=ageText(view.freshness_ms),tr=view.transport==='ws'?'WS':view.transport==='rest'?'REST':'';
+ const label=stateLabel(s),age=ageText(view.freshness_ms),tr=view.transport==='ws'?'WS':view.transport==='rest'?'REST':'',cont=contText(view);
  badge.dataset.status=s;
+ badge.dataset.continuity=view.continuity==='uncertain'?'uncertain':'continuous';
+ badge.dataset.cached=view.cached?'1':'0';
  badge.querySelector('b').textContent=label;
  badge.querySelector('em').textContent=[age,tr].filter(Boolean).join(' · ');
- badge.title=[label,age?t('freshAge',{age}):t('freshUnknown'),view.detail].filter(Boolean).join('\n');
+ const u=badge.querySelector('u');if(u)u.textContent=cont;
+ // Three distinct facts in the tooltip: the feed (state, source age, transport), the structure (continuity), the cache.
+ badge.title=[label,
+  t('tipFeed',{age:age?t('freshAge',{age}):t('freshUnknown'),transport:transportText(view.transport)}),
+  t('tipStructure',{state:view.continuity==='uncertain'?t('contUncertainLong',{count:view.gaps||0}):t('contContinuous')}),
+  view.cached?t('tipCached'):'',view.detail].filter(Boolean).join('\n');
  badge.dataset.freshness=view.freshness_ms==null?'':String(view.freshness_ms);
+ window.MSASLive?.refresh?.();                      // the source-bar pill and the mode badge follow the same truth
 }
+function liveState(){const v=currentView();return v?classify(v):null;}
+function liveLabel(){const s=liveState();return s?stateLabel(s):null;}
 function transportText(v){return v==='ws'?t('transportWs'):v==='rest'?t('transportRest'):t('srcNone');}
 function refreshSource(){
  if(!dialog)return;
@@ -2250,6 +2439,7 @@ function refreshSource(){
  set('transport',view?transportText(view.transport):t('transportReplay'));
  set('status',view?stateLabel(classify(view)):t('transportReplay'));
  set('fresh',view&&view.freshness_ms!=null?ageText(view.freshness_ms):'');
+ set('continuity',view?(view.continuity==='uncertain'?t('contUncertainLong',{count:view.gaps||0}):t('contContinuous')):'');
 }
 async function poll(){
  const key=liveKey();
@@ -2273,8 +2463,9 @@ setInterval(()=>{
 
 build();applyDom();
 window.MSASSettings={
- version:1,key:KEY,defaults:DEFAULTS,layers,get:k=>layers[k],set,reset,open,close,relabel,
- onChange:f=>listeners.push(f),setLiveStatus,classify,delayedMs:DELAYED_MS
+ version:Core.SCHEMA,key:KEY,defaults:DEFAULTS,legacyDefaults:LEGACY_DEFAULTS,layers,get:k=>layers[k],set,reset,preset,open,close,relabel,
+ explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,
+ onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,delayedMs:DELAYED_MS,staleMs:STALE_MS
 };
 })();
 
@@ -2342,7 +2533,8 @@ const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,swings:true,
  return {layers:l,onChange:f=>cbs.push(f),set(k,v){l[k]=!!v;cbs.forEach(f=>f());},relabel(){},setLiveStatus(){}};})();
 const layers=P.layers;
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
-let visibleBars=40,viewRight=null,dragStart=null,dragMoved=false;
+let zoomF=40,visibleBars=40,viewRight=null,gesture=null,dragMoved=false;
+const pointers=new Map();
 let feedSignature='',sourceMetaLine='';
 // Live mode: `candles` holds CLOSED candles only (engine input). The forming
 // candle lives in `livePartial` and is drawn as a ghost; it is never analysed.
@@ -2374,6 +2566,9 @@ function currentEventList(){
 let stream=null,headAnalysis=null;
 const diagnostics=new URLSearchParams(location.search).get('diagnostics')==='1';
 const trace=[];
+// Diagnostics only: per-frame draw cost and input-to-draw latency (event timestamp -> end of the frame that drew it).
+const perf=[];let inputTs=0;
+const noteInput=evt=>{if(diagnostics&&!inputTs)inputTs=evt.timeStamp;};
 function rebuildHead(){
  stream=null;headAnalysis=null;
  if(!liveMode)return;
@@ -2393,7 +2588,24 @@ function getAnalysis(i){
 }
 function setError(message){$('errorbox').textContent=message||'';$('errorbox').classList.toggle('show',!!message);}
 function inferFrame(){return datasetDetails?.meta?.timeframe||'OHLC';}
-function rangeFor(index){let lo=Infinity,hi=-Infinity;const from=Math.max(0,index-79);for(let i=from;i<=index;i++){lo=Math.min(lo,candles[i].low);hi=Math.max(hi,candles[i].high);}if(liveMode&&livePartial&&index===candles.length-1){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};}
+// The visible window: a constant number of slots (fixed candle width per zoom level), right edge = the newest
+// revealed candle unless the user panned (viewRight). One definition shared by draw() and the price scale.
+function viewSpan(index){
+ const count=Math.max(1,visibleBars);
+ const rightIndex=Math.min(index,viewRight===null?index:viewRight);
+ // Following the newest closed candle in live mode: keep one slot for the forming candle.
+ const ghost=liveMode&&!!livePartial&&index===candles.length-1&&rightIndex===index;
+ return {count,rightIndex,ghost,first:Math.max(0,rightIndex-count+1+(ghost?1:0))};
+}
+// Price scale: the visible candles, and at least the 80 candles before the right edge (the long-standing scale),
+// so panning or zooming out never leaves candles outside the plot.
+function rangeFor(index){
+ const sp=viewSpan(index),from=Math.max(0,Math.min(sp.first,sp.rightIndex-79));
+ let lo=Infinity,hi=-Infinity;
+ for(let i=from;i<=sp.rightIndex;i++){lo=Math.min(lo,candles[i].low);hi=Math.max(hi,candles[i].high);}
+ if(sp.ghost){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}
+ const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};
+}
 function scaleAt(now){if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
 function schedule(){if(request===null)request=requestAnimationFrame(tick);}
 function setPlaying(value){playing=!!value;lastFrame=0;acc=0;$('play').classList.toggle('running',playing);$('playText').textContent=t(playing?'pause':'play');$('playIcon').innerHTML=playing?PAUSE_ICON:PLAY_ICON;$('play').setAttribute('aria-label',t(playing?'pause':'play'));$('livePulse').classList.toggle('running',playing);if(playing)schedule();}
@@ -2453,7 +2665,7 @@ function updateStructureSnapshot(){
 function updateTop(){
  const replay=current<candles.length-1;
  const provider=datasetDetails.meta?.provider||'';
- $('modeBadge').textContent=liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):t('live_'+(window.MSASLive?.status().status||'offline'))].join(' · '):'OFFLINE REPLAY';
+ $('modeBadge').textContent=liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):(window.MSASSettings?.liveLabel?.()||t('live_'+(window.MSASLive?.status().status||'offline')))].join(' · '):'OFFLINE REPLAY';
  window.MSASLive?.view(liveMode&&replay);
  const c=candles[current],delta=c.close-c.open,pct=c.open?delta/c.open*100:0;
  $('lastClose').textContent=number(c.close);$('lastDelta').textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';$('lastDelta').classList.toggle('negative',pct<0);
@@ -2518,12 +2730,8 @@ function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
  const {ctx,w,h}=measure();if(w<80||h<100)return;
  const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
- // Live mode keeps the slot width constant even while history is shorter than the window (no re-scaling on each close).
- const count=Math.max(1,liveMode?visibleBars:Math.min(candles.length+(livePartial?1:0),visibleBars));
- const rightIndex=Math.min(current,viewRight===null?current:viewRight);
- // Following the newest closed candle in live mode: keep one slot for the forming candle.
- const ghost=liveMode&&livePartial&&current===candles.length-1&&rightIndex===current;
- const first=Math.max(0,rightIndex-count+1+(ghost?1:0));
+ // The slot count only depends on the zoom level: the candle width never changes while history grows or is short.
+ const {count,ghost,first}=viewSpan(current);
  const step=innerW/count,barWidth=Math.max(1,step*.94);
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
@@ -2754,7 +2962,9 @@ function tick(now){
   while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true});}
   if(current>=candles.length-1){setPlaying(false);}
  }
+ const t0=diagnostics?performance.now():0;
  draw(now);
+ if(diagnostics){const t1=performance.now();perf.push({at:now,draw:t1-t0,lat:inputTs?t1-inputTs:null});inputTs=0;if(perf.length>2000)perf.shift();}
  const animating=transition&&now<transition.started+transition.duration;
  if(playing||animating)schedule();else transition=null;
 }
@@ -2932,20 +3142,75 @@ const chartBox=$('chartBox');
 chartBox.addEventListener('dragover',evt=>{if([...evt.dataTransfer?.types||[]].includes('Files')){evt.preventDefault();chartBox.classList.add('dropping');}});
 chartBox.addEventListener('dragleave',()=>chartBox.classList.remove('dropping'));
 chartBox.addEventListener('drop',evt=>{evt.preventDefault();chartBox.classList.remove('dropping');const file=evt.dataTransfer?.files?.[0];if(file)importFile(file);});
-$('chart').addEventListener('wheel',evt=>{
- if(!candles.length)return;
- evt.preventDefault();
- const change=evt.deltaY<0?-4:4;
- visibleBars=Math.max(8,Math.min(200,visibleBars+change));
- // Keep the inspected historical area when zooming, not future candles.
- if(viewRight!==null)viewRight=Math.min(current,Math.max(visibleBars-1,viewRight));
+// Zoom (wheel, pinch, keys) and pan (drag, touch, horizontal wheel). Pointer Events cover mouse, pen and touch.
+const MIN_BARS=8,MAX_BARS=200;
+const localX=clientX=>clientX-$('chart').getBoundingClientRect().left;
+// next = requested bar count (float). With the view panned into history the candle under the cursor stays put
+// (TradingView behaviour); otherwise the right edge (newest revealed candle) stays put.
+function setZoom(next,anchorX){
+ if(!geo||!candles.length)return;
+ const old=visibleBars;zoomF=Math.max(MIN_BARS,Math.min(MAX_BARS,next));
+ const nb=Math.round(zoomF);if(nb===old)return;
+ if(viewRight!==null&&anchorX!=null){
+  const x=Math.max(geo.left,Math.min(geo.left+geo.innerW,anchorX)),c=geo.first+(x-geo.left)/geo.step-.5;
+  visibleBars=nb;
+  const first=c-(x-geo.left)/(geo.innerW/nb)+.5,right=Math.round(first+nb-1);
+  viewRight=Math.max(Math.min(nb-1,current),Math.min(current,right));
+  if(viewRight>=current)viewRight=null;
+ }else{
+  visibleBars=nb;
+  if(viewRight!==null)viewRight=Math.max(Math.min(nb-1,current),viewRight);
+ }
  schedule();
+}
+// Move the right edge by `shift` slots: replay keeps the cursor and only moves the window; a live series moves
+// its (replay) cursor, so a pan never reveals candles that are not closed yet.
+function panTo(right){
+ if(liveMode){stop();stepTo(Math.max(0,right),{animate:false});return;}
+ viewRight=Math.max(Math.min(visibleBars-1,current),Math.min(current,right));
+ if(viewRight>=current)viewRight=null;
+ schedule();
+}
+$('chart').addEventListener('wheel',evt=>{
+ noteInput(evt);if(!candles.length||!geo)return;
+ evt.preventDefault();
+ const unit=evt.deltaMode===1?16:evt.deltaMode===2?400:1;
+ if(Math.abs(evt.deltaX)>Math.abs(evt.deltaY)&&!evt.ctrlKey){   // horizontal scroll pans
+  panTo((viewRight===null?current:viewRight)+Math.round(evt.deltaX*unit/geo.step));return;
+ }
+ const dy=Math.max(-400,Math.min(400,evt.deltaY*unit));
+ // Proportional zoom: one mouse notch (100 px) is about 20 %, a trackpad pinch (ctrl+wheel) is finer-grained.
+ setZoom(zoomF*Math.exp(dy*(evt.ctrlKey?.01:.002)),localX(evt.clientX));
 },{passive:false});
-$('chart').addEventListener('mousedown',evt=>{
- if(evt.button!==0||!geo)return;
- dragStart={x:evt.clientX,right:viewRight===null?current:viewRight};dragMoved=false;
+function panFrom(g,clientX){
+ if(!geo)return;
+ const shift=Math.round((g.x-clientX)/geo.step);
+ if(Math.abs(clientX-g.x)>4)dragMoved=true;
+ if(dragMoved)panTo(g.right+shift);
+}
+const pinchPair=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,mid:(a.x+b.x)/2};};
+$('chart').addEventListener('pointerdown',evt=>{
+ noteInput(evt);
+ if(!geo||(evt.pointerType==='mouse'&&evt.button!==0))return;
+ dragMoved=false;pointers.set(evt.pointerId,{x:evt.clientX,y:evt.clientY});
+ try{$('chart').setPointerCapture(evt.pointerId);}catch(_){}
+ if(pointers.size===1)gesture={mode:'pan',x:evt.clientX,right:viewRight===null?current:viewRight};
+ else if(pointers.size===2){gesture={mode:'pinch',dist:pinchPair().d,zoom:zoomF};dragMoved=true;hover=null;$('tooltip').classList.add('hidden');}
 });
-window.addEventListener('mouseup',()=>{dragStart=null;});
+$('chart').addEventListener('pointermove',evt=>{
+ const p=pointers.get(evt.pointerId);if(!p||!gesture)return;
+ noteInput(evt);p.x=evt.clientX;p.y=evt.clientY;
+ if(gesture.mode==='pinch'&&pointers.size>=2){const q=pinchPair();setZoom(gesture.zoom*gesture.dist/q.d,localX(q.mid));}
+ else if(gesture.mode==='pan'&&pointers.size===1)panFrom(gesture,evt.clientX);
+});
+function endPointer(evt){
+ if(!pointers.delete(evt.pointerId))return;
+ if(pointers.size===1){const [p]=[...pointers.values()];gesture={mode:'pan',x:p.x,right:viewRight===null?current:viewRight};}   // pinch -> pan without a jump
+ else if(!pointers.size)gesture=null;
+}
+$('chart').addEventListener('pointerup',endPointer);
+$('chart').addEventListener('pointercancel',endPointer);
+$('chart').addEventListener('lostpointercapture',endPointer);
 function returnLive(){
  viewRight=null;
  if(liveMode){stop();stepTo(candles.length-1,{animate:false});}
@@ -2960,15 +3225,8 @@ function syncFollow(){
  if(away!==followShown||$('followLive').textContent!==label){followShown=away;$('followLive').hidden=!away;$('followLive').textContent=label;$('followLive').title=t('followTitle');}
 }
 $('chart').addEventListener('mousemove',evt=>{
- if(dragStart&&geo){
-  const shift=Math.round((dragStart.x-evt.clientX)/geo.step);
-  if(Math.abs(evt.clientX-dragStart.x)>4)dragMoved=true;
-  if(dragMoved&&liveMode){
-   stop();stepTo(Math.max(0,dragStart.right+shift),{animate:false});return;
-  }
-  if(dragMoved){viewRight=Math.max(visibleBars-1,Math.min(current,dragStart.right+shift));schedule();return;}
- }
- if(!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
+ noteInput(evt);
+ if(gesture||!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
  hover=idx<geo.first||idx>current||idx>=geo.first+geo.count?null:idx;
  if(hover===null)$('tooltip').classList.add('hidden');else updateTooltip(evt);
  updateTop();schedule();
@@ -2999,7 +3257,11 @@ try{setFeedCollapsed(localStorage.getItem('msas.feedCollapsed')==='1');}catch(_)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
 document.addEventListener('keydown',evt=>{
  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
- if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
+ if(evt.ctrlKey||evt.metaKey||evt.altKey){/* browser / tool shortcuts */}
+ else if(evt.key==='+'||evt.key==='='){evt.preventDefault();setZoom(zoomF/1.25,null);}
+ else if(evt.key==='-'||evt.key==='_'){evt.preventDefault();setZoom(zoomF*1.25,null);}
+ else if(evt.key==='End'){evt.preventDefault();returnLive();}
+ else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
 });
 $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // Narrow surface for static/live_controller.js. Live candles enter ONLY via
@@ -3054,6 +3316,9 @@ window.MSASStudio={
 if(diagnostics){
  window.MSASStudio.snapshot=()=>structuredClone({head:candles.length-1,current,analysis,headAnalysis,candles,trace,layers:{...layers}});
  window.MSASStudio.setLiveStatus=view=>P.setLiveStatus(view);   // test hook: display only
+ window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
+  visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1}:null;
+ window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};
  window.MSASStudio.record=(ev,ingest)=>{
   const entry={...ev,ingest,analysed:performance.now(),current,head:candles.length-1,
    external:structuredClone(headAnalysis?.advanced.external)};
