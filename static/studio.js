@@ -252,15 +252,44 @@ function updateFeed(animate){
 function measure(){
  const canvas=$('chart'),r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=Math.max(0,r.width),h=Math.max(0,r.height);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
- const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);return {ctx,w,h};
+ const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);return {ctx,w,h,dpr};
+}
+// Candle geometry in DEVICE pixels: integer body width (same parity as the wick), a gap of at least one device pixel
+// once a slot is wide enough, and a wick that is the same on every candle at one zoom level (stable width and spacing).
+function candleGrid(step,dpr){
+ const slot=step*dpr,wick=Math.max(1,Math.round(dpr));
+ let body=Math.max(1,Math.round(slot*.8));
+ if(slot>=4)body=Math.min(body,Math.floor(slot)-1);
+ if(body<=wick)body=wick;else if((body-wick)%2)body-=1;
+ return {bodyDev:body,wickDev:wick};
+}
+// Wicks are drawn only OUTSIDE the body (upper and lower segment, opaque), so the body's own opacity can never show a
+// wick through it; then the body, then a one-device-pixel border. Every edge is on a whole device pixel.
+function drawCandle(ctx,dpr,cg,x,yHigh,yTop,yBottom,yLow,style){
+ const left=Math.round(x*dpr-cg.bodyDev/2),wl=left+(cg.bodyDev-cg.wickDev)/2;
+ const yt=Math.round(yTop*dpr),bh=Math.max(1,Math.round(yBottom*dpr)-yt),yh=Math.round(yHigh*dpr),yl=Math.round(yLow*dpr);
+ const R=(a,b,c,d)=>ctx.fillRect(a/dpr,b/dpr,c/dpr,d/dpr);
+ const paint=(color,alpha,fn)=>{ctx.save();ctx.globalAlpha*=alpha;ctx.fillStyle=color;fn();ctx.restore();};
+ paint(style.wick,style.wickOpacity,()=>{if(yh<yt)R(wl,yh,cg.wickDev,yt-yh);if(yl>yt+bh)R(wl,yt+bh,cg.wickDev,yl-yt-bh);});
+ paint(style.body,style.bodyOpacity,()=>R(left,yt,cg.bodyDev,bh));
+ paint(style.border,style.borderOpacity,()=>{
+  R(left,yt,cg.bodyDev,1);
+  if(bh>1)R(left,yt+bh-1,cg.bodyDev,1);
+  if(bh>2){R(left,yt+1,1,bh-2);if(cg.bodyDev>1)R(left+cg.bodyDev-1,yt+1,1,bh-2);}
+ });
+}
+// Clip to the plot rectangle on whole device pixels: a manual price range can put wicks and zones outside it.
+function clipPlot(ctx,left,top,innerW,innerH,dpr){
+ const a=Math.round(left*dpr)/dpr,b=Math.round(top*dpr)/dpr,c=Math.round((left+innerW)*dpr)/dpr,d=Math.round((top+innerH)*dpr)/dpr;
+ ctx.beginPath();ctx.rect(a,b,c-a,d-b);ctx.clip();
 }
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
- const {ctx,w,h}=measure();if(w<80||h<100)return;
+ const {ctx,w,h,dpr}=measure();if(w<80||h<100)return;
  const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  // The slot count only depends on the zoom level: the candle width never changes while history grows or is short.
  const {count,ghost,first}=viewSpan(current);
- const step=innerW/count,barWidth=Math.max(1,step*.94);
+ const step=innerW/count,cg=candleGrid(step,dpr),barWidth=cg.bodyDev/dpr;
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
@@ -352,19 +381,15 @@ function draw(now=performance.now()){
   if(drawn){ctx.strokeStyle='#265dd4';ctx.lineWidth=2.3;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();}
   ctx.restore();
  }
+ ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
  for(let i=first;i<=Math.min(current,first+count-1);i++){
   const c=candles[i],x=xAt(i),up=c.close>=c.open,style=up?THEME.candles.up:THEME.candles.down;
   const newest=tr&&i===tr.newest&&tr.previous!==tr.newest;
   ctx.save();if(newest){ctx.globalAlpha=.18+.82*k;ctx.translate(0,(1-k)*4);}
-  // Wick: opaque black regardless of candle direction (while fully revealed).
-  ctx.save();ctx.globalAlpha*=style.wickOpacity;ctx.strokeStyle=style.wick;
-  ctx.lineWidth=Math.max(1,Math.min(1.6,barWidth*.115));ctx.beginPath();ctx.moveTo(x,yAt(c.high));ctx.lineTo(x,yAt(c.low));ctx.stroke();ctx.restore();
-  const yt=yAt(Math.max(c.open,c.close)),yb=yAt(Math.min(c.open,c.close)),bodyHeight=Math.max(1.8,yb-yt);
-  ctx.save();ctx.globalAlpha*=style.bodyOpacity;ctx.fillStyle=style.body;ctx.fillRect(x-barWidth/2,yt,barWidth,bodyHeight);ctx.restore();
-  ctx.save();ctx.globalAlpha*=style.borderOpacity;ctx.strokeStyle=style.border;ctx.lineWidth=.95;
-  ctx.strokeRect(x-barWidth/2,yt,barWidth,bodyHeight);ctx.restore();
+  drawCandle(ctx,dpr,cg,x,yAt(c.high),yAt(Math.max(c.open,c.close)),yAt(Math.min(c.open,c.close)),yAt(c.low),style);
   ctx.restore();
  }
+ ctx.restore();
  if(layers.swings||layers.raw){
   const labels=[];
   for(const s of analysis.swings){if(s.index<first||s.index>=first+count)continue;

@@ -48,11 +48,14 @@ function draw(d){
   if(last){g.fillStyle=color;g.font='bold 13px Consolas,monospace';g.textAlign='left';g.fillText(label+' '+last[2].toFixed(d.dec),last[0]+6,last[1]+4)}};
  line('MH','#b71c1c',[],'MH');line('ML','#0d47a1',[],'ML');line('ih','#e65100',[6,4],'iSH');line('il','#6a1b9a',[6,4],'iSL');
  if(d.broken!=null){g.strokeStyle='#000';g.setLineDash([2,3]);g.lineWidth=1;g.beginPath();g.moveTo(L,Y(d.broken));g.lineTo(W-R,Y(d.broken));g.stroke();g.setLineDash([])}
- // candles
- d.candles.forEach((c,i)=>{const t=c.c>=c.o?T.candles.up:T.candles.down,x=X(i);
-  g.strokeStyle=rgba(t.wick,t.wickOpacity);g.lineWidth=1;g.beginPath();g.moveTo(x,Y(c.h));g.lineTo(x,Y(c.l));g.stroke();
-  const y0=Y(Math.max(c.o,c.c)),hh=Math.max(1,Math.abs(Y(c.o)-Y(c.c)));
-  g.fillStyle=rgba(t.body,t.bodyOpacity);g.fillRect(x-bw/2,y0,bw,hh);g.strokeStyle=rgba(t.border,t.borderOpacity);g.strokeRect(x-bw/2,y0,bw,hh)});
+ // candles: wicks only OUTSIDE the body (a 90 % body must not show the wick through it), opaque; every edge on a whole pixel
+ let bwI=Math.max(3,Math.round(bw));if(bwI%2===0)bwI+=1;
+ d.candles.forEach((c,i)=>{const t=c.c>=c.o?T.candles.up:T.candles.down,L0=Math.round(X(i)-bwI/2),wl=L0+(bwI-1)/2;
+  const yt=Math.round(Y(Math.max(c.o,c.c))),bh=Math.max(1,Math.round(Y(Math.min(c.o,c.c)))-yt),yh=Math.round(Y(c.h)),yl=Math.round(Y(c.l));
+  g.fillStyle=rgba(t.wick,t.wickOpacity);if(yh<yt)g.fillRect(wl,yh,1,yt-yh);if(yl>yt+bh)g.fillRect(wl,yt+bh,1,yl-yt-bh);
+  g.fillStyle=rgba(t.body,t.bodyOpacity);g.fillRect(L0,yt,bwI,bh);
+  g.fillStyle=rgba(t.border,t.borderOpacity);g.fillRect(L0,yt,bwI,1);if(bh>1)g.fillRect(L0,yt+bh-1,bwI,1);
+  if(bh>2){g.fillRect(L0,yt+1,1,bh-2);g.fillRect(L0+bwI-1,yt+1,1,bh-2)}});
  // price tick labels (no grid lines)
  g.fillStyle='#37474f';g.font='12px Consolas,monospace';g.textAlign='right';
  for(let k=0;k<=5;k++){const p=lo+(hi-lo)*k/5;g.fillText(p.toFixed(d.dec),W-8,Y(p)+4)}
