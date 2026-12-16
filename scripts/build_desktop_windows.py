@@ -254,6 +254,22 @@ def stage():
     (STAGE/"desktop_entry.py").write_text(ENTRY,encoding="utf-8")
     (ROOT/"desktop-build.iss").write_text(INNO.replace("@DIST@",str(WORK/"dist"/"MSAS")).replace("@VERSION@",VERSION).replace("@NUMERIC@",".".join((VERSION.split("-")[0].split(".")+["0"]*4)[:4])),encoding="utf-8")
 
+def stage_plugins(stage: Path) -> Path:
+    """Clean copy of plugins/builtin. The git-ignored __pycache__/*.pyc in the source tree embed the build host's absolute
+    paths (G10 finding), so they must never be bundled."""
+    dest = stage / "plugins_builtin"
+    shutil.copytree(ROOT / "plugins" / "builtin", dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"))
+    return dest
+
+def assert_no_build_paths(payload: Path) -> None:
+    """Fail the build when a loose payload file carries the build host's checkout path (compiled code cannot be scanned here)."""
+    needles = [str(ROOT).encode("utf-8"), str(ROOT).replace("\\", "/").encode("utf-8")]
+    hits = [str(p.relative_to(payload)) for p in payload.rglob("*")
+            if p.is_file() and p.suffix.lower() not in (".exe", ".dll", ".pyd", ".so", ".dylib") and p.stat().st_size < (20 << 20)
+            and any(n in p.read_bytes() for n in needles)]
+    if hits:
+        raise SystemExit("build-host path found in the payload: " + ", ".join(hits[:10]))
+
 CORE = ("static/engine.js","static/advanced_engine.js","engine_worker/desktop_session.js")
 
 def native_source():
@@ -306,12 +322,13 @@ def main():
          "--distpath",WORK/"dist","--workpath",WORK/"pyinstaller","--specpath",WORK,
          "--paths",ROOT,"--paths",ROOT/"app","--hidden-import","server","--hidden-import","importer","--hidden-import","desktop_service",
          "--collect-submodules","market_gateway","--collect-submodules","engine_worker","--collect-submodules","plugins","--collect-all","webview",
-         "--add-data",str(ROOT/"plugins"/"builtin")+";plugins/builtin","--add-data",str(ROOT/"plugins"/"manifest.schema.json")+";plugins",
+         "--add-data",str(stage_plugins(STAGE))+";plugins/builtin","--add-data",str(ROOT/"plugins"/"manifest.schema.json")+";plugins",
          "--add-data",str(ROOT/"market_gateway"/"db"/"migrations")+";market_gateway/db/migrations","--add-data",str(ROOT/"VERSION")+";.","--add-data",str(STAGE/"BUILD_INFO.json")+";.",
          "--add-data",str(STAGE/"static")+";static","--add-data",str(STAGE/"samples")+";samples",
          "--add-binary",str(engine)+";.","--add-data",str(STAGE/"QUICKJS-LICENSE.txt")+";.",
          STAGE/"desktop_entry.py"],cwd=ROOT)
     dist=WORK/"dist"/"MSAS"
+    assert_no_build_paths(dist)
     assert not any(p.name in ("engine.js","advanced_engine.js","desktop_session.js","worker.js","MSAS_Standalone_Offline.html") for p in dist.rglob("*"))
     for test in ("self-test","live-test"):
         smoke=RELEASE/f"packaged-{test}.json"

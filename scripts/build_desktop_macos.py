@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from build_desktop_windows import BASELINE, CORE, ROOT, native_source, parity, run, stage_payload, write_build_info
+from build_desktop_windows import BASELINE, CORE, ROOT, assert_no_build_paths, native_source, parity, run, stage_payload, stage_plugins, write_build_info
 
 QUICKJS_COMMIT = "d7215b0ad3fc2c562e8317fd9bca058fd4863804"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
@@ -62,7 +62,7 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
         "--collect-all", "webview", "--collect-data", "certifi",
         "--collect-submodules", "market_gateway", "--collect-submodules", "engine_worker",
         "--collect-submodules", "plugins",
-        "--add-data", f"{ROOT / 'plugins' / 'builtin'}:plugins/builtin",
+        "--add-data", f"{stage_plugins(stage)}:plugins/builtin",
         "--add-data", f"{ROOT / 'plugins' / 'manifest.schema.json'}:plugins",
         "--hidden-import", "desktop_service",
         "--add-data", f"{ROOT / 'market_gateway' / 'db' / 'migrations'}:market_gateway/db/migrations",
@@ -72,6 +72,7 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
         ROOT / "scripts" / "desktop_macos_entry.py",
     ], cwd=ROOT)
     app = work / "dist" / "MSAS.app"
+    assert_no_build_paths(app)
     info = app / "Contents" / "Info.plist"
     with info.open("rb") as stream:
         metadata = plistlib.load(stream)
