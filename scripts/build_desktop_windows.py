@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "1b28dea0e713c5f325a538b6ecf998a7483b6dd4"
 VERSION = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-WORK = ROOT / "desktop-build-work"
+WORK = Path(os.environ.get("MSAS_DESKTOP_WORK") or ROOT / "desktop-build-work")   # generated, never committed
 STAGE = WORK / "stage"
 RELEASE = ROOT / "desktop-release"
 QJS_URL = "https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/qjs-windows-x86_64.exe"
@@ -192,7 +192,7 @@ WizardStyle=modern
 UninstallDisplayIcon={app}\MSAS.exe
 CloseApplications=yes
 [Files]
-Source: "desktop-build-work\dist\MSAS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "@DIST@\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 [Icons]
 Name: "{group}\MSAS"; Filename: "{app}\MSAS.exe"
 Name: "{autodesktop}\MSAS"; Filename: "{app}\MSAS.exe"
@@ -242,7 +242,7 @@ def stage_payload(destination):
 def stage():
     stage_payload(STAGE)
     (STAGE/"desktop_entry.py").write_text(ENTRY,encoding="utf-8")
-    (ROOT/"desktop-build.iss").write_text(INNO.replace("@VERSION@",VERSION).replace("@NUMERIC@",".".join((VERSION.split("-")[0].split(".")+["0"]*4)[:4])),encoding="utf-8")
+    (ROOT/"desktop-build.iss").write_text(INNO.replace("@DIST@",str(WORK/"dist"/"MSAS")).replace("@VERSION@",VERSION).replace("@NUMERIC@",".".join((VERSION.split("-")[0].split(".")+["0"]*4)[:4])),encoding="utf-8")
 
 CORE = ("static/engine.js","static/advanced_engine.js","engine_worker/desktop_session.js")
 
