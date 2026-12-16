@@ -172,6 +172,7 @@ def checks(page, fx, series, baseline):
     for i in range(len(fx.candles)):
         replay = i == 24 and len(fx.candles) == 40
         if replay:
+            page.locator('#modeReplay').click()          # the replay dock (scrubber) exists only while replaying: step back first, like a user
             page.locator('#scrubber').fill('17')
             page.locator('#scrubber').dispatch_event('input')
         fx.now = T0 + (i+1)*M1 + 1
