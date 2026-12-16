@@ -1,0 +1,353 @@
+/* MSAS Help catalog: ENGINE-LOGIC articles H04-H13 (data only, no UI, no engine).
+ * Bilingual with native EN/VI text per article (no regex translation); article,
+ * check, step and example ids are identical across locales. Every example is an
+ * ILLUSTRATIVE SYNTHETIC OHLC fixture whose `expected` annotations are asserted
+ * against the real engines by tests/test_fb_help_catalog.js (never hand-faked).
+ * H01-H03 (getting started, modes, chart controls) belong to the UI lane.
+ * UI contract: topics(locale) -> directory; article(id, locale) -> ONE article
+ * with `steps` for a step-through view; candles(fixtureId) -> OHLC rows to draw.
+ */
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  root.MsasHelpCatalog=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const VERSION='help-engine-1.0';
+const RULESET='engine V5.5 (USER 2026-11-21) + V5.6 FVG + reversal projection fb-1.0';
+const LOCALES=['en','vi'];
+const SYNTHETIC={en:'illustrative synthetic OHLC',vi:'OHLC tổng hợp minh họa'};
+const NOT_DEFINED={en:'Not defined by the current MSAS rules',vi:'Chưa được định nghĩa trong quy tắc MSAS hiện tại'};
+const T0=Date.UTC(2026,0,5,0,0),STEP=900000; // M15, all candles closed
+
+// ---------- fixtures: [open, high, low, close] per closed candle ----------
+const BASE=[[100,101,99,100],[100,100.5,95,96],[96,104,96,103],[103,110,102,109],[109,111,105,106],
+ [106,107,100,101],[101,102,98,99],[99,106,99,105],[105,116,104,115],[115,118,113,114],[114,115,108,109]];
+const RAW={
+ 'h04-sh-accepted':[[100,101,99,100],[100,104,100,103],[103,103.5,99.5,100.5]],
+ 'h04-equal-rejected':[[100,101,99,100],[100,104,100,103],[103,104,99.5,100.5]],
+ 'h05-inside-breakout':[[100,105,95,100],[100,104,96,101],[101,103,97,99],[99,106,98,105]],
+ 'h05-child-rejected':[[100,110,90,100],[100,103,92,101],[101,106,94,104],[104,105,95,100],[100,112,99,111]],
+ 'h06-isb-accepted':[[100,101,99,100],[100,106,100,105],[105,105.5,102,103],[103,104,98,99]],
+ 'h06-isb-rejected':[[100,101,99,100],[100,106,100,105],[105,105.5,102,103],[103,107,101,106.5]],
+ 'h06-same-type-ignored':[[100,101,99,100],[100,105,98,103],[103,103,97,98],[98,104,96,103],[103,103.5,95,96],[96,97,94,95]],
+ 'h06-same-type-superseded':[[100,101,99,100],[100,105,98,103],[103,103,97,98],[98,106,96,105],[105,105.5,95,96],[96,97,94,95]],
+ 'h07-trend-up':BASE,
+ 'h07-mixed-unknown':[...BASE.slice(0,8),[105,109,104,108],[108,110,106,107],[107,108,103,104]],
+ 'h08-internal-only':[...BASE,[109,109.5,100,101],[101,110,100.5,106],[106,111,105,109],[109,110,103.5,104],
+  [104,105,103,104.5],[104.5,108,104,107.5],[107.5,113,107,112],[112,112.5,106,106.5],[101,103,100.5,102.5],[102.5,104,101,103.5]],
+ 'h09-break-down':[...BASE,[109,110,104,105],[105,106,96,97],[97,98,93,94],[94,95,90,91],[91,92,88,89]],
+ 'h09-wick-only':[...BASE,[109,110,104,105],[105,106,96,99],[99,103,98.5,102],[102,104,100,103]],
+ 'h09-close-equal':[...BASE,[109,110,104,105],[105,106,96,98],[98.3,101,98.2,100.5],[100.5,102,99,101]],
+ 'h10-cisd-up':[...BASE,[109,110,104,105],[105,106,96,97],[97,105,96.5,104],[104,112,103,111],[111,120,110,119],[119,119.5,112,113],[113,114,108,109]],
+ 'h10-no-cisd':[...BASE,[109,110,104,105],[105,106,96,97],[97,105,96.5,104],[104,108,103,104.5],[104.5,106,102,103]],
+ 'h12-fvg-strong-up':[[100,102,99,101],[101,111,100,110],[107,113,105,112]],
+ 'h12-fvg-weak-up':[[100,102,99,101],[101,111,100,110],[111,113,105,112]],
+ 'h12-fvg-touch':[[100,102,99,101],[101,111,100,110],[107,113,102,112]],
+};
+// Bull/bear mirror: p -> 200 - p (high and low swap roles).
+const MIRROR={'h04-sl-accepted':'h04-sh-accepted','h07-trend-down':'h07-trend-up','h09-break-up':'h09-break-down',
+ 'h09-wick-only-up':'h09-wick-only','h10-cisd-down':'h10-cisd-up','h12-fvg-strong-down':'h12-fvg-strong-up'};
+for(const [m,src] of Object.entries(MIRROR))RAW[m]=RAW[src].map(([o,h,l,c])=>[200-o,200-l,200-h,200-c]);
+
+// expected: checked by tests/test_fb_help_catalog.js against the real engine.
+//  swing{id,index,type,price,knownAt,status,structStatus?,supersededAt?} | noSwing{id,at?}
+//  basicEvent{kind,at,data} | noBasicEvent{kind} | trend{at,value}
+//  event{kind,at,data} | noEvent{kinds} | state{at,main,majorHigh?,majorLow?,internal?}
+//  fvg{at,direction,strength,top,bottom} | noFvg | projection{at,active,superseded?} | audit{kinds,count}
+const EXPECTED={
+ 'h04-sh-accepted':[{check:'swing',id:'SH-1',index:1,type:'SH',price:104,knownAt:2,status:'eligible'},{check:'noSwing',id:'SH-1',at:1}],
+ 'h04-sl-accepted':[{check:'swing',id:'SL-1',index:1,type:'SL',price:96,knownAt:2,status:'eligible'},{check:'noSwing',id:'SL-1',at:1}],
+ 'h04-equal-rejected':[{check:'noSwing',id:'SH-1'}],
+ 'h05-inside-breakout':[{check:'basicEvent',kind:'inside',at:1,data:{phase:'start',low:95,high:105}},
+  {check:'basicEvent',kind:'inside',at:2,data:{phase:'continue',low:95,high:105}},{check:'basicEvent',kind:'breakout',at:3,data:{direction:'up'}}],
+ 'h05-child-rejected':[{check:'swing',id:'SH-2',index:2,type:'SH',price:106,knownAt:3,status:'inside_rejected'},
+  {check:'basicEvent',kind:'breakout',at:4,data:{direction:'up'}}],
+ 'h06-isb-accepted':[{check:'noSwing',id:'SH-1',at:2},{check:'basicEvent',kind:'breakout',at:3,data:{direction:'down'}},
+  {check:'swing',id:'SH-1',index:1,type:'SH',price:106,knownAt:3,status:'eligible',structStatus:'confirmed'}],
+ 'h06-isb-rejected':[{check:'basicEvent',kind:'breakout',at:3,data:{direction:'up'}},
+  {check:'swing',id:'SH-1',index:1,type:'SH',price:106,knownAt:3,status:'isb_rejected'}],
+ 'h06-same-type-ignored':[{check:'swing',id:'SH-1',index:1,type:'SH',price:105,knownAt:2,status:'eligible',structStatus:'confirmed'},
+  {check:'swing',id:'SH-3',index:3,type:'SH',price:104,knownAt:4,status:'eligible',structStatus:'ignored'},
+  {check:'basicEvent',kind:'replace',at:4,data:{type:'SH',action:'ignore'}}],
+ 'h06-same-type-superseded':[{check:'swing',id:'SH-1',index:1,type:'SH',price:105,knownAt:2,status:'eligible',structStatus:'superseded',supersededAt:4},
+  {check:'swing',id:'SH-3',index:3,type:'SH',price:106,knownAt:4,status:'eligible',structStatus:'confirmed'},
+  {check:'basicEvent',kind:'replace',at:4,data:{type:'SH',action:'replace'}}],
+ 'h07-trend-up':[{check:'basicEvent',kind:'classification',at:7,data:{type:'SL',classification:'HL',price:98}},
+  {check:'basicEvent',kind:'classification',at:10,data:{type:'SH',classification:'HH',price:118}},
+  {check:'trend',at:9,value:'unknown'},{check:'trend',at:10,value:'up'},{check:'basicEvent',kind:'trend',at:10,data:{direction:'up'}}],
+ 'h07-trend-down':[{check:'basicEvent',kind:'classification',at:7,data:{type:'SH',classification:'LH',price:102}},
+  {check:'basicEvent',kind:'classification',at:10,data:{type:'SL',classification:'LL',price:82}},
+  {check:'trend',at:9,value:'unknown'},{check:'trend',at:10,value:'down'}],
+ 'h07-mixed-unknown':[{check:'basicEvent',kind:'classification',at:7,data:{classification:'HL',price:98}},
+  {check:'basicEvent',kind:'classification',at:10,data:{classification:'LH',price:110}},
+  {check:'trend',at:10,value:'unknown'},{check:'noBasicEvent',kind:'trend'}],
+ 'h08-internal-only':[{check:'state',at:9,main:'unknown',majorHigh:null,majorLow:null},
+  {check:'event',kind:'major_established',at:10,data:{direction:'up',majorHigh:118,majorLow:98}},
+  {check:'state',at:10,main:'up',majorHigh:118,majorLow:98},
+  {check:'event',kind:'internal_established',at:18,data:{direction:'up'}},
+  {check:'event',kind:'internal_reversal',at:19,data:{direction:'down',brokenLevel:103}},
+  {check:'state',at:19,main:'up',majorHigh:118,majorLow:98,internal:'down'},
+  {check:'noEvent',kinds:['major_reversal','mss_weak','cisd']},{check:'projection',at:20,active:null}],
+ 'h09-break-down':[{check:'state',at:11,main:'up',majorHigh:118,majorLow:98},
+  {check:'event',kind:'major_reversal',at:12,data:{label:'S+',direction:'down',close:97,brokenLevel:98,majorPivotId:'SL-6'}},
+  {check:'state',at:12,main:'down',majorHigh:118,majorLow:null},{check:'state',at:15,main:'down',majorHigh:118,majorLow:null},
+  {check:'projection',at:12,active:'major_reversal:12:1'}],
+ 'h09-break-up':[{check:'state',at:11,main:'down',majorHigh:102,majorLow:82},
+  {check:'event',kind:'major_reversal',at:12,data:{label:'S+',direction:'up',close:103,brokenLevel:102,majorPivotId:'SH-6'}},
+  {check:'state',at:12,main:'up',majorHigh:null,majorLow:82}],
+ 'h09-wick-only':[{check:'event',kind:'mss_weak',at:12,data:{label:'C',direction:'down',brokenLevel:98,close:99,wick:96}},
+  {check:'state',at:12,main:'up',majorHigh:118,majorLow:98},{check:'noEvent',kinds:['major_reversal']},{check:'projection',at:14,active:null}],
+ 'h09-wick-only-up':[{check:'event',kind:'mss_weak',at:12,data:{label:'C',direction:'up',brokenLevel:102,close:101,wick:104}},
+  {check:'state',at:12,main:'down',majorHigh:102,majorLow:82},{check:'noEvent',kinds:['major_reversal']}],
+ 'h09-close-equal':[{check:'state',at:12,main:'up',majorHigh:118,majorLow:98},{check:'noEvent',kinds:['major_reversal','mss_weak']}],
+ 'h10-cisd-up':[{check:'event',kind:'cisd',at:14,data:{label:'B',direction:'up',mainTrend:'down',close:111,referenceOpen:105,referenceStartIndex:12}},
+  {check:'state',at:14,main:'down'},
+  {check:'projection',at:13,active:'major_reversal:12:1'},{check:'projection',at:14,active:'cisd:14:2',superseded:['major_reversal:12:1']},
+  {check:'projection',at:17,active:'cisd:17:5',superseded:['major_reversal:12:1','cisd:14:2','major_reversal:15:4']},
+  {check:'audit',kinds:['major_reversal','cisd'],count:4}],
+ 'h10-cisd-down':[{check:'event',kind:'cisd',at:14,data:{label:'B',direction:'down',mainTrend:'up',close:89,referenceOpen:95,referenceStartIndex:12}},
+  {check:'state',at:14,main:'up'}],
+ 'h10-no-cisd':[{check:'event',kind:'major_reversal',at:12,data:{label:'S+',direction:'down'}},{check:'noEvent',kinds:['cisd']},
+  {check:'state',at:14,main:'down'}],
+ 'h12-fvg-strong-up':[{check:'fvg',at:2,direction:'up',strength:'strong',top:105,bottom:102}],
+ 'h12-fvg-strong-down':[{check:'fvg',at:2,direction:'down',strength:'strong',top:98,bottom:95}],
+ 'h12-fvg-weak-up':[{check:'fvg',at:2,direction:'up',strength:'weak',top:105,bottom:102}],
+ 'h12-fvg-touch':[{check:'noFvg'}],
+};
+const FIXTURES={};
+for(const id of Object.keys(RAW))FIXTURES[id]={id,label:SYNTHETIC.en,timeframe:'M15',mirrorOf:MIRROR[id]||null,bars:RAW[id],expected:EXPECTED[id]};
+function candles(id){
+  const f=FIXTURES[id];if(!f)throw Error('unknown fixture '+id);
+  return f.bars.map(([open,high,low,close],i)=>({time:new Date(T0+i*STEP).toISOString().slice(0,19)+'Z',open,high,low,close}));
+}
+
+// ---------- articles ----------
+const D={swing:'docs/market_structure_rules_ppt.md',trace:'docs/advanced/SOURCE_TRACEABILITY.md',
+ major:'docs/advanced/MAJOR_PIVOT_SELECTION.md',rev:'docs/advanced/MSS_CISD_RULEBOOK.md',
+ schema:'docs/event_schema.md',fb:'docs/v7/FEEDBACK_ENGINE_NOTES.md',fvg:'docs/research/FVG_RESEARCH.md'};
+const ex=(fixture,verdict)=>({fixture,verdict});
+const ARTICLES=[
+{id:'H04',icon:'swing',rule:{ids:['A4'],docs:[D.swing,D.major],status:'source'},
+ examples:[ex('h04-sh-accepted','accepted'),ex('h04-sl-accepted','accepted'),ex('h04-equal-rejected','rejected')],
+ text:{
+ en:{title:'Swing High / Swing Low',subtitle:'Three closed candles, strict comparison',
+  confirms:'A local turning point: the middle candle has a strictly higher High (SH) or strictly lower Low (SL) than both neighbours.',
+  notConfirms:'It is not yet structure: alternation, Inside Bar filters and Major roles are separate checks (H05, H06, H08).',
+  inputs:'Closed OHLC candles of one symbol and timeframe. The forming candle is never used.',
+  checks:['SH: High(center) > High(left) and High(center) > High(right).','SL: Low(center) < Low(left) and Low(center) < Low(right).','Equal highs or lows do not qualify (strict comparison).','Nothing is known until the right-hand candle has closed.'],
+  steps:[{title:'Candidate',text:'A candle prints a High above the previous candle.'},{title:'Condition',text:'The next candle closes with a lower High.'},{title:'Confirmation',text:'The SH exists from the close of that right-hand candle; its price is the center High.'}],
+  output:'Swing record id SH-i / SL-i with price, pivot index i and known-at index (right candle). Status "eligible" before structural checks.',
+  timing:'Pivot time = center candle. Known-at = close of the right-hand candle. Never drawn earlier.',
+  examples:{'h04-sh-accepted':'SH-1 at 104, known when candle 2 closes.','h04-sl-accepted':'Mirror: SL-1 at 96, known at candle 2.','h04-equal-rejected':'Right candle High equals 104: no swing.'}},
+ vi:{title:'Đỉnh / Đáy cục bộ (Swing High / Swing Low)',subtitle:'Ba nến đã đóng, so sánh nghiêm ngặt',
+  confirms:'Một điểm đảo chiều cục bộ: nến giữa có High cao hơn hẳn (SH) hoặc Low thấp hơn hẳn (SL) so với cả hai nến bên cạnh.',
+  notConfirms:'Chưa phải cấu trúc: luân phiên, lọc Inside Bar và vai trò Major là các bước kiểm tra riêng (H05, H06, H08).',
+  inputs:'Các nến OHLC đã đóng của cùng một mã và khung thời gian. Không bao giờ dùng nến đang hình thành.',
+  checks:['SH: High(nến giữa) > High(nến trái) và High(nến giữa) > High(nến phải).','SL: Low(nến giữa) < Low(nến trái) và Low(nến giữa) < Low(nến phải).','High hoặc Low bằng nhau không đạt (so sánh nghiêm ngặt).','Chưa biết gì cho đến khi nến bên phải đóng cửa.'],
+  steps:[{title:'Ứng viên',text:'Một nến tạo High cao hơn nến trước.'},{title:'Điều kiện',text:'Nến kế tiếp đóng cửa với High thấp hơn.'},{title:'Xác nhận',text:'SH tồn tại từ lúc nến bên phải đóng; giá là High của nến giữa.'}],
+  output:'Bản ghi swing SH-i / SL-i gồm giá, chỉ số pivot i và chỉ số thời điểm biết (nến phải). Trạng thái "eligible" trước các kiểm tra cấu trúc.',
+  timing:'Thời điểm pivot = nến giữa. Thời điểm biết = lúc nến bên phải đóng. Không bao giờ vẽ sớm hơn.',
+  examples:{'h04-sh-accepted':'SH-1 tại 104, biết khi nến 2 đóng.','h04-sl-accepted':'Đối xứng: SL-1 tại 96, biết tại nến 2.','h04-equal-rejected':'High của nến phải bằng 104: không có swing.'}}}},
+{id:'H05',icon:'inside-bar',rule:{ids:['A6','A7'],docs:[D.swing],status:'source'},
+ examples:[ex('h05-inside-breakout','accepted'),ex('h05-child-rejected','rejected')],
+ text:{
+ en:{title:'Mother bar / Inside Bar',subtitle:'Containment, wick breakout, rejected children',
+  confirms:'That a candle (and any following ones) stays inside the range of a mother candle, and when a closed candle breaks that range.',
+  notConfirms:'A breakout is not a trend change or a reversal signal.',
+  inputs:'Closed OHLC candles. The mother range is the mother High and Low.',
+  checks:['Inside: High <= mother High and Low >= mother Low (touching counts as inside).','Further inside candles keep the SAME mother range.','Breakout: a closed candle with High > mother High or Low < mother Low (wick is enough).','A swing whose center is an inside child is rejected and stays rejected after the breakout.'],
+  steps:[{title:'Candidate',text:'A candle closes fully inside the previous candle: Inside Bar starts.'},{title:'Condition',text:'Later candles inside the same range continue it.'},{title:'Confirmation',text:'The first closed candle whose wick leaves the range ends it (breakout up, down or both).'}],
+  output:'Events inside(start/continue) and breakout(direction); swing status "inside_rejected" for a child pivot.',
+  timing:'Each event is known at the close of its own candle.',
+  examples:{'h05-inside-breakout':'Mother 95-105; candles 1-2 inside; candle 3 High 106 breaks up.','h05-child-rejected':'Child candle 2 is a raw 3-bar high (106) but lies inside mother 90-110: SH-2 rejected, still rejected after breakout at 4.'}},
+ vi:{title:'Nến mẹ / Nến trong (Inside Bar)',subtitle:'Nằm trong biên, phá biên bằng râu, swing con bị loại',
+  confirms:'Một nến (và các nến tiếp theo) nằm trong biên của nến mẹ, và thời điểm một nến đã đóng phá biên đó.',
+  notConfirms:'Phá biên không phải là đổi xu hướng hay tín hiệu đảo chiều.',
+  inputs:'Các nến OHLC đã đóng. Biên nến mẹ là High và Low của nến mẹ.',
+  checks:['Nến trong: High <= High nến mẹ và Low >= Low nến mẹ (chạm biên vẫn tính là nằm trong).','Các nến trong tiếp theo giữ NGUYÊN biên nến mẹ.','Phá biên: một nến đã đóng có High > High nến mẹ hoặc Low < Low nến mẹ (râu là đủ).','Swing có nến giữa là nến con bị loại và vẫn bị loại sau khi phá biên.'],
+  steps:[{title:'Ứng viên',text:'Một nến đóng hoàn toàn trong nến trước: bắt đầu Inside Bar.'},{title:'Điều kiện',text:'Các nến sau nằm trong cùng biên thì tiếp diễn.'},{title:'Xác nhận',text:'Nến đã đóng đầu tiên có râu ra khỏi biên thì kết thúc (phá lên, xuống hoặc cả hai).'}],
+  output:'Sự kiện inside(start/continue) và breakout(hướng); trạng thái swing "inside_rejected" cho pivot là nến con.',
+  timing:'Mỗi sự kiện được biết khi chính nến đó đóng cửa.',
+  examples:{'h05-inside-breakout':'Nến mẹ 95-105; nến 1-2 nằm trong; nến 3 High 106 phá lên.','h05-child-rejected':'Nến con 2 là đỉnh 3 nến thô (106) nhưng nằm trong nến mẹ 90-110: SH-2 bị loại, vẫn bị loại sau khi phá biên tại nến 4.'}}}},
+{id:'H06',icon:'filter',rule:{ids:['B2','B3','USER:2026-11-21#2','USER:2026-11-21#3'],docs:[D.major,D.swing],status:'source+provisional'},
+ examples:[ex('h06-isb-accepted','accepted'),ex('h06-isb-rejected','rejected'),ex('h06-same-type-superseded','accepted'),ex('h06-same-type-ignored','rejected')],
+ text:{
+ en:{title:'Structural eligibility',subtitle:'Inside-bar breakout and SH/SL alternation',
+  confirms:'Which local swings become structure: SH and SL must alternate, and a swing whose right candle is inside it waits for the breakout.',
+  notConfirms:'It does not assign Major or Internal roles (H08).',
+  inputs:'Eligible local swings (H04) and Inside Bar zones (H05).',
+  checks:['If the right candle is an Inside Bar of the center, nothing is known until a later candle breaks the mother range.','SH stays valid only if that breakout candle High does not exceed the SH (it broke the low side); otherwise "isb_rejected". SL symmetric.','Same type again with no opposite swing in between: a more extreme one supersedes the previous at its own confirmation candle; a less extreme one is ignored.','Equal extremes in the same-type case: the later swing is ignored (more extreme is strict). This tie rule is a provisional implementation policy.'],
+  steps:[{title:'Candidate',text:'A local swing is found (H04).'},{title:'Condition',text:'Inside Bar breakout direction and alternation with the previous accepted swing are checked.'},{title:'Confirmation',text:'Accepted at the candle that resolves it; a superseded swing leaves the structure at that candle, never retroactively.'}],
+  output:'structStatus confirmed / superseded (supersededAt) / ignored; status isb_rejected; events replace (ignore / replace) and pair.',
+  timing:'Known-at = breakout candle for an ISB swing, otherwise the right candle. Earlier prefixes are never rewritten.',
+  examples:{'h06-isb-accepted':'Candle 2 is inside SH candidate 1; candle 3 breaks the low side: SH-1 106 accepted at 3.','h06-isb-rejected':'Candle 3 breaks above 106: SH-1 isb_rejected.','h06-same-type-superseded':'SH-3 106 > SH-1 105 with no SL between: SH-1 superseded at 4.','h06-same-type-ignored':'SH-3 104 < SH-1 105 with no SL between: SH-3 ignored.'}},
+ vi:{title:'Điều kiện swing cấu trúc',subtitle:'Phá biên Inside Bar và luân phiên SH/SL',
+  confirms:'Swing cục bộ nào trở thành cấu trúc: SH và SL phải luân phiên, và swing có nến phải nằm trong nó phải chờ phá biên.',
+  notConfirms:'Không gán vai trò Major hay Internal (H08).',
+  inputs:'Các swing cục bộ hợp lệ (H04) và vùng Inside Bar (H05).',
+  checks:['Nếu nến phải là Inside Bar của nến giữa, chưa biết gì cho đến khi một nến sau phá biên nến mẹ.','SH chỉ hợp lệ khi High của nến phá biên không vượt SH (phá phía dưới); ngược lại là "isb_rejected". SL đối xứng.','Cùng loại lặp lại mà không có swing ngược chiều ở giữa: swing cực trị hơn thay thế swing trước tại chính nến xác nhận của nó; swing kém cực trị hơn bị bỏ qua.','Cực trị bằng nhau trong trường hợp cùng loại: swing sau bị bỏ qua (cực trị hơn là so sánh nghiêm ngặt). Quy tắc hòa này là chính sách triển khai tạm thời.'],
+  steps:[{title:'Ứng viên',text:'Tìm thấy một swing cục bộ (H04).'},{title:'Điều kiện',text:'Kiểm tra hướng phá biên Inside Bar và tính luân phiên với swing đã chấp nhận trước đó.'},{title:'Xác nhận',text:'Được chấp nhận tại nến giải quyết nó; swing bị thay thế rời cấu trúc tại nến đó, không bao giờ hồi tố.'}],
+  output:'structStatus confirmed / superseded (supersededAt) / ignored; trạng thái isb_rejected; sự kiện replace (ignore / replace) và pair.',
+  timing:'Thời điểm biết = nến phá biên với swing ISB, nếu không là nến phải. Các tiền tố trước không bao giờ bị viết lại.',
+  examples:{'h06-isb-accepted':'Nến 2 nằm trong ứng viên SH 1; nến 3 phá phía dưới: SH-1 106 được chấp nhận tại 3.','h06-isb-rejected':'Nến 3 phá lên trên 106: SH-1 isb_rejected.','h06-same-type-superseded':'SH-3 106 > SH-1 105, không có SL ở giữa: SH-1 bị thay thế tại 4.','h06-same-type-ignored':'SH-3 104 < SH-1 105, không có SL ở giữa: SH-3 bị bỏ qua.'}}}},
+{id:'H07',icon:'trend',rule:{ids:['A5'],docs:[D.swing,D.trace],status:'source'},
+ examples:[ex('h07-trend-up','accepted'),ex('h07-trend-down','accepted'),ex('h07-mixed-unknown','rejected')],
+ text:{
+ en:{title:'HH / HL / LH / LL and trends',subtitle:'Educational: computed by the engine, no longer drawn on the chart',
+  confirms:'The classification of each accepted swing against the previous swing of the same type, and the basic trend from the latest pair.',
+  notConfirms:'It is not the Major trend (H08) and never means "sideways": unclear structure is UNKNOWN.',
+  inputs:'Accepted alternating swings (H06).',
+  checks:['SH above the previous accepted SH = HH, below = LH, equal = EQH.','SL above the previous accepted SL = HL, below = LL, equal = EQL.','Trend UP needs latest HH and HL; DOWN needs latest LH and LL; at least four accepted swings.','Any other combination is UNKNOWN. Sideways: '+NOT_DEFINED.en+'.'],
+  steps:[{title:'Candidate',text:'A new swing is accepted.'},{title:'Condition',text:'It is compared with the previous swing of the same type.'},{title:'Confirmation',text:'The label and the trend are updated at that swing\'s acceptance candle.'}],
+  output:'Events classification (HH/HL/LH/LL) and trend (up/down/unknown). The chart overlay is removed; the values remain in the engine and audit.',
+  timing:'Known-at = acceptance candle of the classified swing.',
+  examples:{'h07-trend-up':'HL 98 at 7, HH 118 at 10: trend UP from candle 10.','h07-trend-down':'Mirror: LH 102, LL 82: trend DOWN from 10.','h07-mixed-unknown':'HL then LH: trend stays UNKNOWN (no sideways guess).'}},
+ vi:{title:'HH / HL / LH / LL và xu hướng',subtitle:'Mang tính giáo dục: engine vẫn tính, không còn vẽ trên biểu đồ',
+  confirms:'Phân loại mỗi swing đã chấp nhận so với swing cùng loại trước đó, và xu hướng cơ bản từ cặp mới nhất.',
+  notConfirms:'Không phải xu hướng Major (H08) và không bao giờ có nghĩa là "đi ngang": cấu trúc chưa rõ là UNKNOWN.',
+  inputs:'Các swing luân phiên đã chấp nhận (H06).',
+  checks:['SH cao hơn SH đã chấp nhận trước = HH, thấp hơn = LH, bằng = EQH.','SL cao hơn SL đã chấp nhận trước = HL, thấp hơn = LL, bằng = EQL.','Xu hướng TĂNG cần HH và HL mới nhất; GIẢM cần LH và LL mới nhất; tối thiểu bốn swing đã chấp nhận.','Mọi tổ hợp khác là UNKNOWN. Đi ngang: '+NOT_DEFINED.vi+'.'],
+  steps:[{title:'Ứng viên',text:'Một swing mới được chấp nhận.'},{title:'Điều kiện',text:'So sánh với swing cùng loại trước đó.'},{title:'Xác nhận',text:'Nhãn và xu hướng được cập nhật tại nến chấp nhận swing đó.'}],
+  output:'Sự kiện classification (HH/HL/LH/LL) và trend (up/down/unknown). Lớp vẽ trên biểu đồ đã bỏ; giá trị vẫn còn trong engine và nhật ký.',
+  timing:'Thời điểm biết = nến chấp nhận swing được phân loại.',
+  examples:{'h07-trend-up':'HL 98 tại 7, HH 118 tại 10: xu hướng TĂNG từ nến 10.','h07-trend-down':'Đối xứng: LH 102, LL 82: xu hướng GIẢM từ 10.','h07-mixed-unknown':'HL rồi LH: xu hướng vẫn UNKNOWN (không đoán đi ngang).'}}}},
+{id:'H08',icon:'layers',rule:{ids:['ADV:S5','ADV:S6-7','ADV:S11','ADV:S13-14','USER:2026-11-21#4'],docs:[D.trace,D.major],status:'source+provisional'},
+ examples:[ex('h08-internal-only','accepted'),ex('h08-internal-only','rejected')],
+ text:{
+ en:{title:'Major and Internal structure',subtitle:'Two independent levels and trends',
+  confirms:'The Major High / Major Low (MH/ML) pair with the Main trend, and the Internal swings, trend and protected level inside the Major range.',
+  notConfirms:'An Internal break never changes the Main trend.',
+  inputs:'Accepted swings (H06) and closed candles.',
+  checks:['Initialization: the latest accepted trend pair (HH+HL or LH+LL) sets Main and MH/ML (provisional selection policy).','Main UP: a confirmed SH strictly above MH becomes MH on that candle and ML moves to the preceding accepted SL; Main DOWN symmetric.','Internal: accepted swings inside [ML, MH] since the Major segment start; their pair trend is the Internal trend.','Internal reversal: Close crossing the protected Internal level; it waits for a new HH+HL / LH+LL to be confirmed.','Competing Major candidates in complex structures: '+NOT_DEFINED.en+' beyond the documented provisional policy.'],
+  steps:[{title:'Candidate',text:'Accepted swings form a trend pair.'},{title:'Condition',text:'The pair sets MH/ML; later swings inside the range form Internal structure.'},{title:'Confirmation',text:'Roles change only at the candle that confirms the swing; a new pair is first tested by the NEXT candle.'}],
+  output:'State Main/Internal trend, MH/ML/iSH/iSL with pivot id and price; events major_established, major_updated, internal_established, internal_reversal, internal_confirmed. Before initialization: UNKNOWN.',
+  timing:'Role time = confirming candle; the pivot keeps its own earlier index.',
+  examples:{'h08-internal-only':'Accepted: Major UP 118/98 at 10, Internal UP at 18. Rejected as a Major reversal: Close 102.5 breaks the internal low 103 at 19 but stays above ML 98, Main stays UP and no MSS/CISD slot is used.'}},
+ vi:{title:'Cấu trúc Major và Internal',subtitle:'Hai cấp độ và hai xu hướng độc lập',
+  confirms:'Cặp Major High / Major Low (MH/ML) với xu hướng Main, và các swing, xu hướng, mức bảo vệ Internal nằm trong biên Major.',
+  notConfirms:'Phá Internal không bao giờ làm đổi xu hướng Main.',
+  inputs:'Các swing đã chấp nhận (H06) và các nến đã đóng.',
+  checks:['Khởi tạo: cặp xu hướng đã chấp nhận mới nhất (HH+HL hoặc LH+LL) xác lập Main và MH/ML (chính sách chọn tạm thời).','Main TĂNG: SH đã xác nhận cao hơn hẳn MH trở thành MH ngay tại nến đó và ML dời về SL đã chấp nhận liền trước; Main GIẢM đối xứng.','Internal: các swing đã chấp nhận nằm trong [ML, MH] kể từ đầu đoạn Major; xu hướng cặp của chúng là xu hướng Internal.','Đảo chiều Internal: giá đóng cửa vượt mức Internal được bảo vệ; chờ HH+HL / LH+LL mới xác nhận.','Nhiều ứng viên Major cạnh tranh trong cấu trúc phức tạp: '+NOT_DEFINED.vi+' ngoài chính sách tạm thời đã ghi.'],
+  steps:[{title:'Ứng viên',text:'Các swing đã chấp nhận tạo thành cặp xu hướng.'},{title:'Điều kiện',text:'Cặp này xác lập MH/ML; các swing sau trong biên tạo cấu trúc Internal.'},{title:'Xác nhận',text:'Vai trò chỉ đổi tại nến xác nhận swing; cặp mới được kiểm tra lần đầu bởi nến KẾ TIẾP.'}],
+  output:'Trạng thái xu hướng Main/Internal, MH/ML/iSH/iSL với mã pivot và giá; sự kiện major_established, major_updated, internal_established, internal_reversal, internal_confirmed. Trước khi khởi tạo: UNKNOWN.',
+  timing:'Thời điểm vai trò = nến xác nhận; pivot giữ chỉ số riêng sớm hơn của nó.',
+  examples:{'h08-internal-only':'Chấp nhận: Major TĂNG 118/98 tại 10, Internal TĂNG tại 18. Không phải đảo chiều Major: Close 102.5 phá đáy Internal 103 tại 19 nhưng vẫn trên ML 98, Main vẫn TĂNG và không chiếm vị trí MSS/CISD.'}}}},
+{id:'H09',icon:'reversal',rule:{ids:['ADV:S3','ADV:S14','REV:S3','REV:S8'],docs:[D.rev,D.major,D.fb],status:'source'},
+ examples:[ex('h09-break-down','accepted'),ex('h09-break-up','accepted'),ex('h09-wick-only','rejected'),ex('h09-close-equal','rejected')],
+ text:{
+ en:{title:'Major reversal',subtitle:'Confirmed at the first closed candle beyond the active Major level',
+  confirms:'A change of the Main trend: Main UP and Close strictly below the active ML -> DOWN; Main DOWN and Close strictly above the active MH -> UP.',
+  notConfirms:'A wick-only excursion, a Close equal to the level, or an Internal break does not reverse Main.',
+  inputs:'Main trend and MH/ML active BEFORE the candle; the candle Close.',
+  checks:['Use the Major level that was active before this candle closed.','Main UP: Close < ML (tolerance 0). Main DOWN: Close > MH (tolerance 0).','Equality is not a break; a wick beyond the level with Close inside is MSS C (H11), not a reversal.','No future swing is needed: the new trend is confirmed on that same candle. The opposite Major level is shown as not yet confirmed until a new swing is accepted.'],
+  steps:[{title:'Candidate',text:'Price approaches the active opposing Major level.'},{title:'Condition',text:'The candle closes strictly beyond it.'},{title:'Confirmation',text:'Main flips on that candle and event S+ is emitted; the retained Major level stays, the broken one becomes historical.'}],
+  output:'Event major_reversal (S+) with brokenLevel and majorPivotId; Main trend flipped; new opposite level null until confirmed. Becomes the active reversal annotation (H13).',
+  timing:'Event at = known-at = the breaking candle. The broken level keeps its pivot index.',
+  examples:{'h09-break-down':'Main UP, ML 98; candle 12 closes 97: Main DOWN at 12, no later swing needed.','h09-break-up':'Mirror: MH 102; candle 12 closes 103: Main UP at 12.','h09-wick-only':'Low 96 below ML 98 but Close 99 inside: no reversal (MSS C).','h09-close-equal':'Close 98 equals ML: no reversal, no C.'}},
+ vi:{title:'Đảo chiều Major',subtitle:'Xác nhận ngay tại nến đóng cửa đầu tiên vượt mức Major đang hoạt động',
+  confirms:'Thay đổi xu hướng Main: Main TĂNG và Close thấp hơn hẳn ML đang hoạt động -> GIẢM; Main GIẢM và Close cao hơn hẳn MH đang hoạt động -> TĂNG.',
+  notConfirms:'Chỉ râu vượt mức, Close bằng mức, hoặc phá Internal không làm đảo Main.',
+  inputs:'Xu hướng Main và MH/ML đang hoạt động TRƯỚC nến đó; giá đóng cửa của nến.',
+  checks:['Dùng mức Major đang hoạt động trước khi nến này đóng cửa.','Main TĂNG: Close < ML (dung sai 0). Main GIẢM: Close > MH (dung sai 0).','Bằng mức không phải là phá; râu vượt mức nhưng Close trở lại trong là MSS C (H11), không phải đảo chiều.','Không cần swing tương lai: xu hướng mới được xác nhận ngay tại nến đó. Mức Major phía đối diện hiển thị là chưa xác nhận cho đến khi có swing mới được chấp nhận.'],
+  steps:[{title:'Ứng viên',text:'Giá tiến tới mức Major đối diện đang hoạt động.'},{title:'Điều kiện',text:'Nến đóng cửa vượt hẳn mức đó.'},{title:'Xác nhận',text:'Main đảo ngay tại nến đó và phát sự kiện S+; mức Major được giữ lại vẫn còn, mức bị phá trở thành lịch sử.'}],
+  output:'Sự kiện major_reversal (S+) với brokenLevel và majorPivotId; xu hướng Main đảo; mức đối diện mới là null đến khi được xác nhận. Trở thành chú thích đảo chiều đang hoạt động (H13).',
+  timing:'Thời điểm sự kiện = thời điểm biết = nến phá mức. Mức bị phá giữ chỉ số pivot của nó.',
+  examples:{'h09-break-down':'Main TĂNG, ML 98; nến 12 đóng 97: Main GIẢM tại 12, không cần swing sau.','h09-break-up':'Đối xứng: MH 102; nến 12 đóng 103: Main TĂNG tại 12.','h09-wick-only':'Low 96 dưới ML 98 nhưng Close 99 ở trong: không đảo chiều (MSS C).','h09-close-equal':'Close 98 bằng ML: không đảo chiều, không có C.'}}}},
+{id:'H10',icon:'cisd',rule:{ids:['REV:S5','REV:S6','REV:S7','REV:S8'],docs:[D.rev,D.fb],status:'source+provisional'},
+ examples:[ex('h10-cisd-up','accepted'),ex('h10-cisd-down','accepted'),ex('h10-no-cisd','rejected')],
+ text:{
+ en:{title:'CISD (B)',subtitle:'Change in state of delivery: an early warning, Main unchanged',
+  confirms:'Price delivery turned against the Main trend: a candle against the trend closes beyond the Open of the first candle of the last old-direction candle group.',
+  notConfirms:'It does not reverse Main and creates no Major level.',
+  inputs:'Main trend before the candle; closed candles of the latest old-direction wave.',
+  checks:['Reference: within the latest wave (bounded by the latest accepted opposite swing or the Major segment start), take the LAST contiguous group of candles moving with the old Main trend; use the Open of its FIRST candle.','Main DOWN: a bullish candle (Close > Open) with Close > reference Open. Main UP: a bearish candle with Close < reference Open. Tolerance 0.','At most one B per reference group; no B on a candle that already produced S+.','The exact wave boundary is a provisional policy; other wave segmentations: '+NOT_DEFINED.en+'.'],
+  steps:[{title:'Candidate',text:'Find the last old-direction candle group and its first Open.'},{title:'Condition',text:'A counter-trend candle closes beyond that Open.'},{title:'Confirmation',text:'Event B on that candle; Main is unchanged. B replaces any older active reversal annotation.'}],
+  output:'Event cisd (B) with referenceOpen, referenceStartIndex, mainTrend. The annotation line is anchored at referenceOpen from referenceStartIndex.',
+  timing:'Event at = known-at = the crossing candle.',
+  examples:{'h10-cisd-up':'After S+ down at 12, candle 14 (bullish) closes 111 above Open 105 of candle 12: B up, Main stays DOWN.','h10-cisd-down':'Mirror: B down at 14 against reference Open 95.','h10-no-cisd':'Candle 14 is bullish but closes 104.5, below reference Open 105: no B.'}},
+ vi:{title:'CISD (B)',subtitle:'Thay đổi trạng thái phân phối giá: cảnh báo sớm, Main không đổi',
+  confirms:'Hành vi giá quay ngược xu hướng Main: một nến ngược xu hướng đóng cửa vượt Open của nến đầu tiên trong cụm nến cùng hướng cũ cuối cùng.',
+  notConfirms:'Không đảo Main và không tạo mức Major.',
+  inputs:'Xu hướng Main trước nến đó; các nến đã đóng của sóng theo hướng cũ gần nhất.',
+  checks:['Mốc tham chiếu: trong sóng gần nhất (giới hạn bởi swing ngược chiều đã chấp nhận gần nhất hoặc điểm bắt đầu đoạn Major), lấy cụm nến liên tiếp CUỐI CÙNG chạy theo xu hướng Main cũ; dùng Open của nến ĐẦU TIÊN trong cụm.','Main GIẢM: nến tăng (Close > Open) có Close > Open tham chiếu. Main TĂNG: nến giảm có Close < Open tham chiếu. Dung sai 0.','Tối đa một B cho mỗi cụm tham chiếu; không có B trên nến đã tạo S+.','Ranh giới sóng chính xác là chính sách tạm thời; các cách chia sóng khác: '+NOT_DEFINED.vi+'.'],
+  steps:[{title:'Ứng viên',text:'Tìm cụm nến theo hướng cũ cuối cùng và Open đầu tiên của nó.'},{title:'Điều kiện',text:'Một nến ngược xu hướng đóng cửa vượt Open đó.'},{title:'Xác nhận',text:'Sự kiện B tại nến đó; Main không đổi. B thay thế chú thích đảo chiều cũ hơn đang hoạt động.'}],
+  output:'Sự kiện cisd (B) với referenceOpen, referenceStartIndex, mainTrend. Đường chú thích neo tại referenceOpen từ referenceStartIndex.',
+  timing:'Thời điểm sự kiện = thời điểm biết = nến vượt mốc.',
+  examples:{'h10-cisd-up':'Sau S+ giảm tại 12, nến 14 (tăng) đóng 111 trên Open 105 của nến 12: B tăng, Main vẫn GIẢM.','h10-cisd-down':'Đối xứng: B giảm tại 14 so với Open tham chiếu 95.','h10-no-cisd':'Nến 14 tăng nhưng đóng 104.5, dưới Open tham chiếu 105: không có B.'}}}},
+{id:'H11',icon:'mss',rule:{ids:['REV:S3','REV:S4','REV:S8'],docs:[D.rev],status:'source+provisional'},
+ examples:[ex('h09-break-down','accepted'),ex('h09-wick-only','accepted'),ex('h09-wick-only-up','accepted'),ex('h09-close-equal','rejected'),ex('h08-internal-only','rejected')],
+ text:{
+ en:{title:'MSS (S+ and C)',subtitle:'Strict Close break (S+) and wick-only attempt (C)',
+  confirms:'S+: the strong market structure shift that reverses Main (same rule as H09). C: a weak attempt where only the wick crosses the active Major level.',
+  notConfirms:'C never changes Main and never occupies the active reversal annotation; an Internal break is not an MSS.',
+  inputs:'Active MH/ML and Main trend before the candle; candle Open, High, Low, Close.',
+  checks:['S+ (Main DOWN): Close > MH. S+ (Main UP): Close < ML. Tolerance 0.','C (Main DOWN): High > MH, Open <= MH and Close < MH. C (Main UP): Low < ML, Open >= ML and Close > ML. The Open check is an operational interpretation.','Repeated C attempts on the same level on consecutive candles produce one event.','Other MSS variants: '+NOT_DEFINED.en+'.'],
+  steps:[{title:'Candidate',text:'A candle trades beyond the active opposing Major level.'},{title:'Condition',text:'Close beyond the level -> S+; Close back inside with Open inside -> C; Close equal -> nothing.'},{title:'Confirmation',text:'S+ flips Main and becomes the active annotation; C is logged in the audit and notification feed only.'}],
+  output:'Events major_reversal (label S+) or mss_weak (label C) with brokenLevel, majorPivotId; C also stores wick and close.',
+  timing:'Event at = known-at = that candle. A newer S+ or B replaces an older active annotation; every event stays in the audit.',
+  examples:{'h09-break-down':'S+: Close 97 < ML 98.','h09-wick-only':'C: Low 96 < ML 98, Open 105 and Close 99 above.','h09-wick-only-up':'Mirror C: High 104 > MH 102, Close 101 below.','h09-close-equal':'Close 98 = ML: neither S+ nor C.','h08-internal-only':'Internal low broken inside the Major range: no MSS.'}},
+ vi:{title:'MSS (S+ và C)',subtitle:'Phá bằng giá đóng cửa (S+) và nỗ lực chỉ bằng râu (C)',
+  confirms:'S+: dịch chuyển cấu trúc mạnh làm đảo Main (cùng quy tắc với H09). C: nỗ lực yếu khi chỉ có râu vượt mức Major đang hoạt động.',
+  notConfirms:'C không bao giờ đổi Main và không chiếm vị trí chú thích đảo chiều đang hoạt động; phá Internal không phải MSS.',
+  inputs:'MH/ML và xu hướng Main đang hoạt động trước nến; Open, High, Low, Close của nến.',
+  checks:['S+ (Main GIẢM): Close > MH. S+ (Main TĂNG): Close < ML. Dung sai 0.','C (Main GIẢM): High > MH, Open <= MH và Close < MH. C (Main TĂNG): Low < ML, Open >= ML và Close > ML. Điều kiện Open là diễn giải vận hành.','Các nỗ lực C lặp lại trên cùng một mức ở các nến liên tiếp chỉ tạo một sự kiện.','Các biến thể MSS khác: '+NOT_DEFINED.vi+'.'],
+  steps:[{title:'Ứng viên',text:'Một nến giao dịch vượt mức Major đối diện đang hoạt động.'},{title:'Điều kiện',text:'Close vượt mức -> S+; Close trở lại trong và Open ở trong -> C; Close bằng mức -> không có gì.'},{title:'Xác nhận',text:'S+ đảo Main và trở thành chú thích đang hoạt động; C chỉ được ghi vào nhật ký và luồng thông báo.'}],
+  output:'Sự kiện major_reversal (nhãn S+) hoặc mss_weak (nhãn C) với brokenLevel, majorPivotId; C lưu thêm râu và giá đóng cửa.',
+  timing:'Thời điểm sự kiện = thời điểm biết = nến đó. S+ hoặc B mới hơn thay thế chú thích cũ đang hoạt động; mọi sự kiện vẫn nằm trong nhật ký.',
+  examples:{'h09-break-down':'S+: Close 97 < ML 98.','h09-wick-only':'C: Low 96 < ML 98, Open 105 và Close 99 ở trên.','h09-wick-only-up':'C đối xứng: High 104 > MH 102, Close 101 ở dưới.','h09-close-equal':'Close 98 = ML: không phải S+ cũng không phải C.','h08-internal-only':'Phá đáy Internal bên trong biên Major: không phải MSS.'}}}},
+{id:'H12',icon:'gap',rule:{ids:['REV2:S3','REV2:S4','REV2:S5'],docs:[D.rev,D.fvg],status:'source+provisional'},
+ examples:[ex('h12-fvg-strong-up','accepted'),ex('h12-fvg-strong-down','accepted'),ex('h12-fvg-weak-up','accepted'),ex('h12-fvg-touch','rejected')],
+ text:{
+ en:{title:'FVG (fair value gap)',subtitle:'Three-candle gap; strength only supports a reversal label',
+  confirms:'A gap between candle 1 and candle 3 of three consecutive closed candles, and a strong/weak support label.',
+  notConfirms:'An FVG never creates, upgrades or removes S+, C or B. It is not a trade signal. Mitigation/fill: '+NOT_DEFINED.en+'.',
+  inputs:'Three consecutive closed candles without a missing interval.',
+  checks:['Bullish gap: Low(c3) > High(c1); zone High(c1)..Low(c3). Bearish: High(c3) < Low(c1); zone High(c3)..Low(c1). Equality is not a gap.','Strong (source, qualitative): c2 and c3 both move with the gap; c2 is longer than c3; c3 has a wide body and short wicks; the shape of c1 does not matter.','Current implementation: "longer" = body(c2) > body(c3); "wide body" = body/range of c3 >= 0.6. These numbers are a provisional policy, not approved by the source; alternative thresholds are experimental research only and switched off.','Otherwise weak. Attached to an S+/C/B event when c3 closed within the two candles before the event (provisional window).'],
+  steps:[{title:'Candidate',text:'Three consecutive closed candles.'},{title:'Condition',text:'Candle 3 leaves a gap to candle 1 (strict).'},{title:'Confirmation',text:'Known when candle 3 closes; strength is evaluated on the same closed candles.'}],
+  output:'FVG record at = c3 index with direction, top, bottom, strength, checks. Shown as an optional FVG+/FVG- suffix and zone (off by default).',
+  timing:'Known-at = close of candle 3; never attached to an earlier event.',
+  examples:{'h12-fvg-strong-up':'Gap 102..105; c2, c3 bullish, body 9 > 5, c3 body/range 0.625: strong under the current provisional policy.','h12-fvg-strong-down':'Mirror: bearish gap 95..98, strong.','h12-fvg-weak-up':'Same gap but c3 body 1 of range 8: weak.','h12-fvg-touch':'Low(c3) = High(c1) = 102: no gap.'}},
+ vi:{title:'FVG (khoảng trống giá trị)',subtitle:'Khoảng trống ba nến; độ mạnh chỉ bổ trợ nhãn đảo chiều',
+  confirms:'Khoảng trống giữa nến 1 và nến 3 của ba nến đã đóng liên tiếp, và nhãn bổ trợ mạnh/yếu.',
+  notConfirms:'FVG không bao giờ tạo, nâng cấp hay xóa S+, C hoặc B. Không phải tín hiệu giao dịch. Lấp/giảm thiểu khoảng trống: '+NOT_DEFINED.vi+'.',
+  inputs:'Ba nến đã đóng liên tiếp, không thiếu khoảng thời gian.',
+  checks:['Khoảng trống tăng: Low(c3) > High(c1); vùng High(c1)..Low(c3). Giảm: High(c3) < Low(c1); vùng High(c3)..Low(c1). Bằng nhau không phải khoảng trống.','Mạnh (theo nguồn, định tính): c2 và c3 cùng chạy theo hướng khoảng trống; c2 dài hơn c3; c3 thân rộng, râu ngắn; hình dạng c1 không quan trọng.','Triển khai hiện tại: "dài hơn" = thân(c2) > thân(c3); "thân rộng" = thân/biên độ của c3 >= 0.6. Các con số này là chính sách tạm thời, chưa được nguồn phê duyệt; các ngưỡng khác chỉ là nghiên cứu thử nghiệm và đang tắt.','Ngược lại là yếu. Gắn vào sự kiện S+/C/B khi c3 đóng trong hai nến trước sự kiện (cửa sổ tạm thời).'],
+  steps:[{title:'Ứng viên',text:'Ba nến đã đóng liên tiếp.'},{title:'Điều kiện',text:'Nến 3 để lại khoảng trống so với nến 1 (nghiêm ngặt).'},{title:'Xác nhận',text:'Biết khi nến 3 đóng; độ mạnh được đánh giá trên chính các nến đã đóng đó.'}],
+  output:'Bản ghi FVG at = chỉ số c3 với hướng, cận trên, cận dưới, độ mạnh, các kiểm tra. Hiển thị tùy chọn hậu tố FVG+/FVG- và vùng (mặc định tắt).',
+  timing:'Thời điểm biết = khi nến 3 đóng; không bao giờ gắn vào sự kiện sớm hơn.',
+  examples:{'h12-fvg-strong-up':'Khoảng trống 102..105; c2, c3 tăng, thân 9 > 5, thân/biên độ c3 0.625: mạnh theo chính sách tạm thời hiện tại.','h12-fvg-strong-down':'Đối xứng: khoảng trống giảm 95..98, mạnh.','h12-fvg-weak-up':'Cùng khoảng trống nhưng thân c3 là 1 trên biên độ 8: yếu.','h12-fvg-touch':'Low(c3) = High(c1) = 102: không có khoảng trống.'}}}},
+{id:'H13',icon:'audit',rule:{ids:['FB:LOG-01','REV:S8'],docs:[D.fb,D.schema,D.rev],status:'source+provisional'},
+ examples:[ex('h10-cisd-up','accepted'),ex('h08-internal-only','rejected')],
+ text:{
+ en:{title:'Events, statuses and audit',subtitle:'One active reversal on the chart, every event in the audit',
+  confirms:'Which reversal annotation is active now, and that the full event history is kept.',
+  notConfirms:'The active annotation is a view; removing an older one from the chart never deletes it from the audit.',
+  inputs:'The append-only event list of the visible closed candles of one symbol, timeframe and dataset.',
+  checks:['Only MSS S+ and CISD B occupy the single active slot; the newest replaces the older one in either direction.','MSS C and Internal events never occupy it; they remain in the audit and the notification feed.','Same candle: S+ before B (provisional; the engine already suppresses B and C on an S+ candle).','Replay, rewind and reconnect recompute the slot from the visible history only; the same event is announced once; another symbol or timeframe never inherits it.','UNKNOWN means not enough confirmed structure; it is never replaced by a guess.'],
+  steps:[{title:'Candidate',text:'A new S+ or B event closes on the current candle.'},{title:'Condition',text:'It is newer than the active one in the same context.'},{title:'Confirmation',text:'It becomes the only annotation, anchored at its level; the previous one stays in the audit as superseded.'}],
+  output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[]}; the primary notification fires once per new active event.',
+  timing:'Event at = the closing candle where it became knowable; pivot index of the level is shown separately.',
+  examples:{'h10-cisd-up':'S+ at 12 is replaced by B at 14, then S+ at 15 and B at 17: only B at 17 is active, all four remain in the audit.','h08-internal-only':'An Internal break never takes the slot: nothing is active.'}},
+ vi:{title:'Sự kiện, trạng thái và nhật ký',subtitle:'Một đảo chiều đang hoạt động trên biểu đồ, mọi sự kiện trong nhật ký',
+  confirms:'Chú thích đảo chiều nào đang hoạt động, và toàn bộ lịch sử sự kiện được giữ lại.',
+  notConfirms:'Chú thích đang hoạt động là một góc nhìn; bỏ chú thích cũ khỏi biểu đồ không bao giờ xóa nó khỏi nhật ký.',
+  inputs:'Danh sách sự kiện chỉ-thêm của các nến đã đóng đang hiển thị, theo một mã, khung thời gian và bộ dữ liệu.',
+  checks:['Chỉ MSS S+ và CISD B chiếm vị trí hoạt động duy nhất; sự kiện mới nhất thay thế sự kiện cũ theo cả hai hướng.','MSS C và sự kiện Internal không bao giờ chiếm vị trí này; chúng vẫn nằm trong nhật ký và luồng thông báo.','Cùng một nến: S+ trước B (tạm thời; engine đã chặn B và C trên nến có S+).','Phát lại, tua lùi và kết nối lại tính lại vị trí chỉ từ lịch sử đang hiển thị; cùng một sự kiện chỉ thông báo một lần; mã hoặc khung thời gian khác không bao giờ kế thừa.','UNKNOWN nghĩa là chưa đủ cấu trúc đã xác nhận; không bao giờ bị thay bằng phỏng đoán.'],
+  steps:[{title:'Ứng viên',text:'Một sự kiện S+ hoặc B mới đóng tại nến hiện tại.'},{title:'Điều kiện',text:'Nó mới hơn sự kiện đang hoạt động trong cùng ngữ cảnh.'},{title:'Xác nhận',text:'Nó trở thành chú thích duy nhất, neo tại mức của nó; chú thích trước vẫn ở trong nhật ký với trạng thái bị thay thế.'}],
+  output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[]}; thông báo chính phát một lần cho mỗi sự kiện hoạt động mới.',
+  timing:'Thời điểm sự kiện = nến đóng cửa khi nó có thể biết được; chỉ số pivot của mức được hiển thị riêng.',
+  examples:{'h10-cisd-up':'S+ tại 12 bị thay bởi B tại 14, rồi S+ tại 15 và B tại 17: chỉ B tại 17 đang hoạt động, cả bốn vẫn trong nhật ký.','h08-internal-only':'Phá Internal không bao giờ chiếm vị trí: không có gì đang hoạt động.'}}}},
+];
+function topics(locale='en'){
+  return ARTICLES.map(a=>({id:a.id,icon:a.icon,title:a.text[locale].title,subtitle:a.text[locale].subtitle}));
+}
+function article(id,locale='en'){
+  const a=ARTICLES.find(x=>x.id===id);
+  if(!a||!a.text[locale])return null;
+  const t=a.text[locale];
+  return {id:a.id,icon:a.icon,version:VERSION,ruleset:RULESET,rule:a.rule,...t,
+    examples:a.examples.map(e=>({...e,caption:t.examples[e.fixture],label:SYNTHETIC[locale],mirrorOf:FIXTURES[e.fixture].mirrorOf}))};
+}
+return {VERSION,RULESET,LOCALES,NOT_DEFINED,SYNTHETIC,FIXTURES,ARTICLES,candles,topics,article};
+});
