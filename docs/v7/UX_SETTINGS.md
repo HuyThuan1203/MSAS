@@ -13,13 +13,12 @@ Chart display, Structure layers, Drawings & tools, Appearance & language, Advanc
 
 ## Layers and defaults (`static/settings.js` `DEFAULTS`, V7.1 I20)
 First install = **compact view**: one large chart, the event stream, Main trend + MH / ML on the chart and the essential Main-change
-alert (S+). Every advanced layer is opt-in. `LEGACY_DEFAULTS` is what V7 showed; the drawer's *Full analysis* preset restores exactly that.
+alert (MSS S+ / CISD B, one slot). Every advanced layer is opt-in. `LEGACY_DEFAULTS` is what V7 showed; the drawer's *Full analysis* preset restores exactly that.
 | key | label | compact default | note |
 |---|---|---|---|
 | mhml | Main levels MH / ML (+ anchor markers) | **on** | |
-| major_reversal | MSS S+ labels (Main change) | **on** | essential alert |
+| reversal | Major reversal: the ONE active MSS S+ / CISD B annotation (Feedback B1, schema 3) | **on** | essential alert; replaces the former `major_reversal`, `mss_weak`, `cisd` keys |
 | priceLabels | Axis values, last-price line/pill, level values | **on** | |
-| mss_weak / cisd | MSS C / CISD B labels | off | rendered when on, coincident C + B both |
 | internal | Internal levels iSH / iSL | off | |
 | inside | Inside Bars | off | |
 | fvg | FVG strength suffix on MSS/CISD labels | off | |
@@ -32,7 +31,7 @@ Critical data errors (`#errorbox`), the live notice and the status badge are nev
 strip above the chart: the feed's snapshot table is part of the hidden panels (its cells stay in the DOM for audits); event
 narratives are event text and are not rewritten.
 
-The overlay-bar buttons (Inside bar, S+, C, B, Candidates) share state with the drawer. The former `Structure` master button and the
+The overlay-strip buttons (Inside bar, Major reversal, Candidates) share state with the drawer. The former `Structure` master button and the
 `swings` layer (zig-zag polyline and HH / HL / LH / LL / SH? / SL? labels) were **removed** (feedback UI-04): the engine still computes
 the swings (`analysis.swings`, `analysis.confirmed`, JSON export), only the drawing and its controls are gone. MH / ML and the internal
 levels have their own switches (`mhml`, `internal`) and no longer depend on a master. A stored preference that still carries the old
@@ -41,6 +40,10 @@ kept, and the key disappears from storage on the next change (`tests/test_v71_ui
 `v1-full-with-removed-swings`).
 
 ## Persistence, versioning and migration
+**Schema 3 (Feedback B1).** The S+ / C / B layers collapse into one `reversal` key. On load the old keys are folded into it (`reversal` is
+OFF only when both `major_reversal` and `cisd` were explicitly false; `mss_weak` is ignored: weak C stays in the audit only) and are dropped
+at the next write. v1 keeps the legacy-defaults merge, v2 is read as explicit-only (status `migrated`), v3 is `ok`; `msas.prefs.seen` is
+"3". The first-paint script and `MSASPrefsCore` still agree on 39 storage states (`tests/test_v71_ui_settings.js`, 36 migration cases).
 `localStorage["msas.prefs.v1"] = {"v":2,"layers":{...}}` (the key keeps its name: older builds and the first-paint script read it).
 v2 stores **only the layers the user chose**; everything else follows `DEFAULTS`, so changing a default later never flips a choice and a
 choice is never mistaken for a default. Rules (pure code `MSASPrefsCore`, tested in Node by `tests/test_v71_ui_settings.js`):
@@ -130,6 +133,30 @@ Implemented in `static/studio.js` (`viewSpan`, `setZoom`, `panTo`, pointer handl
   (device-pixel sampling, quote / price-pill mapping, real-mouse price drags), `tests/test_v71_ui_interaction.py` (real wheel / mouse / CDP touch, 500 and 5,000 candles, desktop and 390 px, frame and
   latency bounds), `tests/test_v71_ui_live.py` (live no-jump, coalescing), `scripts/qa/v71_render_parity.py` (oracle updated: slot
   count is the zoom level, not the history length).
+
+## Feedback B1: Slate Atelier shell and Event Rail
+Presentation over the existing behaviour (design mapping and deviations: `docs/v7/DESIGN_INTEGRATION.md`; icons: `docs/v7/ICONS.md`).
+* **Top bar (48 px):** logo, symbol chip (`#datasetSelect`), mode control (`#modeLive` / `#modeReplay`), Import, JSON, remove, status
+  (`#modeBadge`, `#feedState` icon + text), EN/VI, rail toggle (`E`), Settings, Help. **Overlay strip:** layers (Inside bar, Major
+  reversal, Candidates; a popover button at <= 840 px), the live source controls (`#liveSlot`), and the tools: crosshair (`C`), pan, zoom
+  in / out, Auto Scale (`R`), Go to Live (`End`). **Info strip:** OHLC, last price, MAJOR / INTERNAL trend chips (trend icon + word).
+* **Mode control** only maps onto existing behaviour: LIVE = follow the live series (`returnLive`, or open the first live source);
+  REPLAY = step back from the live head. Offline datasets are always REPLAY and LIVE is disabled. There is no Historical mode.
+* **Replay dock** (`#replayDock`: restart, previous, play, next, speed, scrubber, readout) exists only while replaying (hidden while
+  following the live head).
+* **Event Rail ("Major event stream")**, `#feedPanel`: 304 / 280 / 256 px at >= 1600 / 1281-1599 / <= 1280 px (design widths for 1920 / 1440 / 1280), a 36 px tab when collapsed,
+  a bottom sheet (36 px collapsed, 184 px open, starts collapsed) at <= 840 px. Pinned: errors / disconnects (`#railPinned`). Then the card
+  of the ACTIVE reversal (the same event the chart draws), the earlier slot occupants tagged "superseded on chart", Major continuation /
+  established steps, the structure snapshot and a collapsed **Historical audit** (`#auditSection`) with every event up to the cursor (weak C
+  and internal events included; newest 400). The audit reads `analysis.advanced.events` only: the append-only history is never filtered.
+* **Announcements:** `MsasReversalProjection.primaryNotification` keeps a per-scope high-water mark. `#railLive` (polite) is written only
+  when the cursor advances by exactly one candle onto the closing candle of a newer active reversal, so a seek, a rewind, a reconnect, a
+  re-render, a language or layer change and a dataset switch never re-announce. The chart banner (`#chartSignal`) is `aria-live="off"`.
+* **Plot share** (canvas height / viewport height, offline replay with the dock): 1280x720 76.5 %, 1440x900 81.2 %, 1920x1080 83.1 %,
+  768x600 66.2 % (73 % with the dock hidden, i.e. following a live head). The design table's 77 / 80 / 81 / 74 % values are not
+  reproducible as a canvas ratio at 768x600 while the replay dock is on screen; see DESIGN_INTEGRATION.md.
+* Tests: `tests/test_fb_b1_labels.js`, `test_fb_b1_annotation.py`, `test_fb_b1_rail.py`, `test_fb_b1_shell.py` (T37 parity, T38 four
+  viewports x DPR 1 / 2, T39 tokens / focus / status).
 
 ## Tests
 `python scripts/v7_ui_settings_e2e.py` (registered in `scripts/qa_gate.py --browser`): drawer open/close by mouse and keyboard,

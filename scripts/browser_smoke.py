@@ -67,7 +67,7 @@ async def main() -> None:
                     await page.wait_for_function("document.querySelector('#progressCount').textContent.includes('40')")
                     assert await page.locator("#languageSelect").input_value() == "en"
                     assert await page.locator(".chart-heading h2").inner_text() == "Market structure"
-                    assert await page.locator(".stream-top h2").inner_text() == "Notifications"
+                    assert await page.locator(".stream-top h2").inner_text() == "Major event stream"
                     assert await page.locator("#datasetSelect option").count() >= 4
                     # V7.1 I20: a clean profile starts in the compact view (Main strip + event stream; advanced layers opt-in)
                     assert await page.locator("#majorStrip").is_visible() and not await page.locator("#internalStrip").is_visible()
@@ -104,7 +104,7 @@ async def main() -> None:
                     assert not any(ch in english for ch in "áàêịộđườ"), english
                     await page.locator("#languageSelect").select_option("vi")
                     assert await page.locator(".chart-heading h2").inner_text() == "Biểu đồ cấu trúc"
-                    assert await page.locator(".stream-top h2").inner_text() == "Thông báo"
+                    assert await page.locator(".stream-top h2").inner_text() == "Dòng sự kiện chính"
                     await page.locator("#languageSelect").select_option("en")
                     assert await page.locator(".chart-heading h2").inner_text() == "Market structure"
                     await page.locator("#restart").click()

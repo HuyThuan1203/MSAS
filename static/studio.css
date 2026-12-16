@@ -247,7 +247,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .ohlc{gap:12px;flex-wrap:nowrap;font-size:11px}.ohlc .field{white-space:nowrap}
 .quote{min-width:0;flex-direction:row}.last-price strong{font-size:18px}
 .structure-statusbar{display:flex;gap:8px;border:0;background:transparent}
-.structure-strip{padding:2px 10px;border:1px solid var(--ctl-line);border-left-width:3px;border-radius:8px;background:var(--ctl);min-height:28px;flex-wrap:nowrap;column-gap:8px}
+.structure-strip{display:flex;align-items:center;min-width:0;padding:2px 10px;border:1px solid var(--ctl-line);border-left-width:3px;border-radius:8px;background:var(--ctl);min-height:28px;flex-wrap:nowrap;column-gap:8px}
 .structure-pivots{margin-left:2px;gap:2px 10px;flex-wrap:nowrap}
 .trend-pill{display:inline-flex;align-items:center;gap:5px;font-weight:700}
 .trend-pill .ico{display:none;width:15px;height:15px}
@@ -307,8 +307,9 @@ body.feed-collapsed .workspace{grid-template-columns:minmax(0,1fr) 36px}
 body.feed-collapsed .stream>*:not(.feed-toggle):not(#railLive){display:none}
 body.feed-collapsed .feed-toggle{right:4px}body.feed-collapsed .feed-toggle svg{transform:rotate(180deg)}
 .feed-badge{top:-6px;left:-8px}
-@media (max-width:1280px){.workspace{grid-template-columns:minmax(0,1fr) 280px}.data-details{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);padding:0}.tool-text .lbl{display:none}.tool-text{width:32px;padding:0}.chart-tools{gap:4px}.tb-btn:not(.tb-help) .lbl{display:none}.tb-btn:not(.tb-help){width:32px;padding:0;justify-content:center}}
-@media (max-width:1100px){.workspace{grid-template-columns:minmax(0,1fr) 256px}.mode{display:none}.brand-mark{padding:0 7px}.layers-kicker{display:none}}
+@media (max-width:1599px){.workspace{grid-template-columns:minmax(0,1fr) 280px}}
+@media (max-width:1280px){.workspace{grid-template-columns:minmax(0,1fr) 256px}.data-details{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);padding:0}.tool-text .lbl{display:none}.tool-text{width:32px;padding:0}.chart-tools{gap:4px}.tb-btn:not(.tb-help) .lbl{display:none}.tb-btn:not(.tb-help){width:32px;padding:0;justify-content:center}}
+@media (max-width:1100px){.mode{display:none}.brand-mark{padding:0 7px}.layers-kicker{display:none}}
 @media (max-width:1100px){body.feed-collapsed .workspace{grid-template-columns:minmax(0,1fr) 36px}}
 @media (max-width:840px){
  .shell{height:100dvh}
@@ -316,7 +317,7 @@ body.feed-collapsed .feed-toggle{right:4px}body.feed-collapsed .feed-toggle svg{
  body.feed-collapsed .workspace{grid-template-columns:minmax(0,1fr)}
  .stream{border-left:0;border-top:1px solid var(--line);height:184px}
  body.feed-collapsed .stream{height:36px;overflow:visible}
- body.feed-collapsed .stream>.stream-top{display:flex;border:0;padding:5px 44px 0 12px}body.feed-collapsed .stream-count{display:none}
+ body.feed-collapsed .stream>.stream-top{display:flex!important;border:0;padding:5px 44px 0 12px}body.feed-collapsed .stream-count{display:none}
  .feed-toggle{top:3px}
  .feed-toggle svg{transform:rotate(90deg)}body.feed-collapsed .feed-toggle svg{transform:rotate(-90deg)}
  .stream-top{padding:7px 44px 6px 12px}
@@ -333,5 +334,6 @@ body.feed-collapsed .feed-toggle{right:4px}body.feed-collapsed .feed-toggle svg{
 }
 @media (max-width:620px){.topbar{gap:5px;padding:0 8px}.brand-mark{display:none}.chip-lang{padding:0 4px}.tb-help .lbl{display:none}.tb-help{width:32px;padding:0;justify-content:center}.feed-state b{display:none}}
 @media (max-width:550px){.rail-body{display:flex}.ohlc{flex-wrap:wrap}}
+@media (max-width:520px){.topbar{height:auto;min-height:48px;flex-wrap:wrap;padding:5px 8px;row-gap:5px}.topbar-spacer{display:none}.chip-source{flex:1 1 130px}.status-group{margin-left:auto}.dock-row{flex-wrap:wrap;row-gap:6px}.timeline{flex:1 1 100%;order:3}.overlaybar{flex-wrap:wrap;row-gap:4px;padding:4px 8px}.chart-tools{margin-left:auto}.infobar{row-gap:2px}}
 @media (max-height:720px){.live-hero p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
 html[data-hide-adv] .structure-statusbar{display:flex}

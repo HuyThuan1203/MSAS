@@ -51,12 +51,14 @@ async def main():
                         assert 'S+' not in await page.locator('#events').inner_text()
                     if cutoff==30:
                         assert (await page.locator('#majorDirection').inner_text()).startswith('UP')
-                    if expected is not None:
+                    if expected in ('CISD','S+'):
+                        # ONE active reversal (owner decision): the banner states the S+ / B that closed on THIS candle.
                         assert await page.locator('#chartSignal').is_visible(), (cutoff,expected)
-                        tag={'CISD':'CISD B','S+':'MSS S+','C':'MSS C'}[expected]
-                        assert tag in await page.locator('#chartSignal').inner_text(), (cutoff,tag)
+                        tag={'CISD':'CISD ','S+':'MSS '}[expected]
+                        assert (await page.locator('#chartSignal').inner_text()).startswith(tag), (cutoff,tag)
                     else:
-                        assert not await page.locator('#chartSignal').is_visible()
+                        # weak C never occupies the slot (audit only); no event at 28 either
+                        assert not await page.locator('#chartSignal').is_visible(), (cutoff,expected)
                 # Spy on actual canvas text to verify the signal is drawn at
                 # its closed bar, not merely listed in the side panel.
                 if name=='desktop':
@@ -73,16 +75,15 @@ async def main():
                     await page.locator('#scrubber').dispatch_event('input')
                     await page.wait_for_timeout(180)
                     drawn=await page.evaluate('window.__signalDrawn')
-                    assert any('MSS S+' in label for label in drawn),drawn
-                    assert any('MSS C' in label for label in drawn),drawn
-                    assert any('CISD B' in label for label in drawn),drawn
+                    assert drawn and all(label.startswith('MSS ') for label in drawn),drawn   # the active S+ only, no C / CISD text
+                    assert len({label for label in drawn})==1,drawn
                 await page.locator('#scrubber').fill('47')
                 await page.locator('#scrubber').dispatch_event('input')
                 assert (await page.locator('#majorDirection').inner_text()).startswith('DOWN')
                 assert await page.locator('#internalDirection').inner_text()=='UP'
                 assert (await page.locator('#feedMajorHigh').inner_text()).startswith('3,396.648')
                 assert (await page.locator('#feedMajorLow').inner_text()).startswith('3,373.545')
-                signal=await page.locator('#events').inner_text()
+                signal=await page.locator('#hero').inner_text()+await page.locator('#events').inner_text()
                 assert 'S+' in signal or 'CISD' in signal,signal
                 assert 'LOCAL SWING' not in signal and 'INSIDE BAR' not in signal,signal
                 # JSON export must contain only data known in this replay
@@ -100,7 +101,7 @@ async def main():
                     assert all(e['at']<=47 for e in report['events'])
                 await page.screenshot(path=str(OUT/f'xau-structural-{name}.png'),full_page=True)
                 await page.locator('#languageSelect').select_option('vi')
-                assert 'CẤU TRÚC CHÍNH' in await page.locator('#chartStructureSummary').inner_text()
+                assert 'CHÍNH' in await page.locator('#chartStructureSummary').inner_text()
                 await page.locator('#languageSelect').select_option('en')
                 # Built-in dataset is read from HTML. Import a small alternative file.
                 await page.locator('#csvFile').set_input_files(str(ROOT/'fixtures/input_cases/case_insensitive_reordered.csv'))

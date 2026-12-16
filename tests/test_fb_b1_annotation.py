@@ -321,6 +321,11 @@ class TestCollisions(Base, LineChecks):
         page.evaluate("MSASSettings.set('internal',true)")
         self.check_line('before compressing')
         zoom_price_out(page, 14)               # the price range explodes: MH 118 and the S+ level 98 end up a few px apart
+        for _ in range(12):                    # a taller plot needs more compression before two levels collide
+            anchors = sorted(p['anchorY'] for p in page.evaluate('MSASStudio.badges()')['placed'])
+            if len(anchors) > 1 and min(b - a for a, b in zip(anchors, anchors[1:])) < 17:
+                break
+            zoom_price_out(page, 4)
         v = U.vp(page)
         ann = page.evaluate('MSASStudio.annotation()')
         b = page.evaluate('MSASStudio.badges()')
