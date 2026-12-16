@@ -145,7 +145,7 @@ def metrics(mgr, plugin_host=None) -> str:
     put('msas_process_cpu_seconds_total', p.get('cpu_seconds'), 'Process CPU seconds', 'counter')
     for ph in snap.get('plugins', []) or []:
         lb = {'plugin': ph.get('id', '')}
-        for st in ('ok', 'degraded', 'open', 'refused'):
+        for st in ('ok', 'degraded', 'open', 'stalled', 'refused'):
             put('msas_plugin_state', 1 if ph.get('state') == st else 0, 'One-hot plugin state', plugin=lb['plugin'], state=st)
         put('msas_plugin_queue', ph.get('queue'), 'Plugin queue length', **lb)
         put('msas_plugin_processed_total', ph.get('processed'), 'Plugin calls ok', 'counter', **lb)
@@ -153,6 +153,8 @@ def metrics(mgr, plugin_host=None) -> str:
         put('msas_plugin_dropped_replaceable_total', ph.get('dropped_replaceable'), 'Dropped replaceable items', 'counter', **lb)
         put('msas_plugin_dropped_critical_total', ph.get('dropped_critical'), 'Dropped closed-candle/signal items', 'counter', **lb)
         put('msas_plugin_call_ms_p95', ph.get('call_ms_p95'), 'Plugin call time p95 (ms)', **lb)
+        put('msas_plugin_delivery_lossy', 1 if ph.get('delivery') == 'lossy' else 0, 'Critical events were dropped for this plugin (best-effort delivery)', **lb)
+        put('msas_plugin_process_isolated', 1 if ph.get('isolation') == 'process' else 0, 'Plugin runs in a bounded child process (not a sandbox)', **lb)
     return '\n'.join(lines) + '\n'
 
 

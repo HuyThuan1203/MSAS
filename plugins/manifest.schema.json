@@ -11,6 +11,8 @@
     "contract_version": {"type": "string", "pattern": "^msas\\.live/[0-9]+\\.[0-9]+$"},
     "category": {"enum": ["provider_adapter", "output_channel", "chart_overlay", "analytics", "storage_export", "diagnostics"]},
     "description": {"type": "string"},
+    "isolation": {"enum": ["inprocess", "process"], "default": "inprocess",
+                  "description": "inprocess: bundled reviewed code in the host process (NOT a sandbox). process: bounded subprocess (kill on timeout, no secrets, no network, best-effort limits; still NOT a security sandbox)."},
     "capabilities": {"type": "array", "items": {"type": "string"}},
     "subscribes": {"type": "array", "items": {"enum": ["signal", "candle.closed", "candle.corrected", "candle.partial", "feed.status"]}},
     "permissions": {

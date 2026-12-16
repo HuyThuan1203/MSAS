@@ -1,6 +1,6 @@
 # MSAS V7 plugin SDK
 
-Contract: `msas.live/7.0`. Code: `plugins/`. Tests: `tests/test_v7_plugins.py`.
+Contract: `msas.live/7.0`. Code: `plugins/`. Tests: `tests/test_v7_plugins.py`, `tests/test_v71_plugin_isolation.py`.
 
 ## Policy: no marketplace, no remote code
 
@@ -33,7 +33,8 @@ MSS/CISD). Overlay and analytics plugins must be derived from closed candles and
 `permissions` {`network.hosts` (bare hosts, https only, no wildcard), `filesystem.scope`
 (`none`|`plugin_data`), `secrets` (env names)}, `budget` {`max_queue`, `max_ms_per_call`,
 `max_calls_per_sec`}, `config_schema` (name -> type/default/required; unknown config keys refused),
-`license`, `entrypoint`, `tests`, `rollback`. Unknown manifest fields are rejected. Validation is a
+`license`, `entrypoint`, `tests`, `rollback`, optional `isolation` (`inprocess` default | `process`).
+Unknown manifest fields are rejected. Validation is a
 stdlib validator (`plugins.registry.validate_manifest`).
 
 ## Lifecycle
@@ -60,9 +61,33 @@ hands out:
 * `ctx.fetch(url)`: https only, host must be in `network.hosts`; the transport is injected by the
   host (tests inject a fake), so there is no real network in tests or defaults.
 
-Consequence: only bundled, reviewed code may run in-process. Untrusted or heavy plugins must be
-rejected, or run out of process (a subprocess speaking JSON lines `{kind, payload}`) behind the same
-`handle` interface; that runner is not provided in V7.
+Consequence: only bundled, reviewed code may run in-process. Nothing in V7.1 describes in-process
+plugins as sandboxed: `health()` reports `sandboxed: false` for every plugin.
+
+## Process isolation mode (V7.1, G8)
+
+A bundled plugin may declare `"isolation": "process"` in its manifest (default `inprocess`). The host then
+runs it in its own `python -I -B` child (`plugins/isolated.py`, `plugins/_child.py`):
+
+* **Real per-call timeout**: the call budget (`max_ms_per_call` + 0.25 s pipe slack) is enforced by killing
+  the child; the next event starts a fresh child (spawn time is not charged to the plugin). Slot worker
+  thread, queue, rate limit and circuit breaker are the same as for in-process plugins.
+* **Bounded IPC**: JSON lines over stdin/stdout, request <= 1 MiB (larger is refused before sending), reply
+  <= 64 KiB, protocol noise from plugin `print` is discarded, EOF/garbage = failure and restart.
+* **No secrets, no network**: the manifest validator rejects `permissions.secrets` and
+  `permissions.network.hosts` for process mode; the child gets a minimal environment (no inherited
+  variables), `ctx.secret` raises, `ctx.fetch` raises. The child's cwd is its data directory.
+* **Resource limits where the OS allows**: Windows Job Object (256 MiB per process, one process, kill when the
+  host closes the job); POSIX `RLIMIT_AS/FSIZE/NOFILE` (written, NOT_RUN on the Windows dev host). `health()`
+  lists the limits actually applied or the error.
+* **Deterrent audit hook** (sockets, new processes, ctypes, writes/deletes outside the data directory) for
+  ordinary Python code.
+
+What it is NOT: the child can still read any file the account can read, use CPU/disk, and native code can
+bypass the audit hook. It is containment of crashes, hangs and runaway memory, not a security boundary, so
+**untrusted third-party plugins remain rejected** (discovery only reads `plugins/builtin`, entry points must
+be `plugins.builtin.*`, there is no store or download). Not available in a frozen (PyInstaller) build, where
+no separate interpreter exists: the plugin is refused. `snapshot()` output is not supported in process mode.
 
 ## Resource budgets and failure isolation
 
@@ -74,13 +99,23 @@ rejected, or run out of process (a subprocess speaking JSON lines `{kind, payloa
   thread cannot be pre-empted); an overrun counts as a failure. `breaker_failures` consecutive
   failures (default 5) open the circuit for `breaker_cooldown_s` (default 30 s); the first call
   after the cooldown is a trial and success closes it.
-* Queue full: replaceable kinds (`candle.partial`, `feed.status`) are dropped and counted
-  (`dropped_replaceable`). Non-replaceable kinds (`signal`, `candle.closed`, `candle.corrected`)
-  first evict the oldest replaceable item; if none, the item is dropped, `dropped_critical` is
-  incremented and the plugin is marked `degraded` (sticky until `host.reset(id)`). The gateway is
-  never blocked. Items skipped while the circuit is open or over `max_calls_per_sec` are accounted
-  the same way.
-* `host.health()` returns state (`ok`, `degraded`, `open`, `refused`), queue, counters and call p95.
+* **Replaceable vs critical**: `candle.partial` and `feed.status` are replaceable (the next one supersedes
+  it). `signal` (internal signal), `candle.closed` (final) and `candle.corrected` (correction) are critical.
+* Queue full: replaceable kinds are dropped and counted (`dropped_replaceable`). Critical kinds first evict
+  the oldest replaceable item; if none, the item is dropped, `dropped_critical` is incremented, the plugin is
+  marked `degraded` (sticky until `host.reset(id)`) and **`delivery` becomes `lossy`**. Items skipped while
+  the circuit is open or over `max_calls_per_sec` are accounted the same way. The gateway is never blocked.
+* **Delivery is best-effort, never claimed lossless.** The canonical copy is independent of any plugin:
+  closed/corrected candles are in the durable `event_log` (with a cursor) and signals in the derived ledger.
+  `critical_gap` in `health()` gives `replay_from_cursor` (lowest dropped candle cursor - 1) and
+  `unreplayable` (dropped signals). `host.replay_missed(id)` re-reads candle events after that cursor from the
+  event log into the plugin queue (bounded, at-least-once: dedupe on `event_id`; call again until
+  `complete`). Signals are not replayed from here: a gap containing them keeps the slot degraded.
+* A call that never returns (infinite loop) cannot be pre-empted in-process: the slot reports `stalled`
+  (running > max(1 s, 10 x budget)), its queue fills and critical drops are labelled as above; the producer
+  is unaffected. Only process mode kills such a plugin.
+* `host.health()` returns state (`ok`, `degraded`, `open`, `stalled`, `refused`), `isolation`, `sandboxed`,
+  `delivery`, `critical_gap`, queue, counters, call p95 and, in process mode, pid/starts/kills/limits.
 
 ## Writing a plugin
 
@@ -96,12 +131,17 @@ rejected, or run out of process (a subprocess speaking JSON lines `{kind, payloa
 
 ## Enabling and rollback
 
+Everything is OFF by default (`plugins.enabled: []`, also in the desktop config). `example_webhook` additionally has
+no network transport: the server wiring passes no `fetch`, so even an enabled webhook plugin cannot send.
+External delivery (Telegram/APNs/webhook) stays frozen. The frozen desktop build does not bundle `plugins/`;
+enabling a plugin there fails closed at start-up.
+
 ```json
 {"plugins": {"enabled": ["jsonl_export@1.0.0"], "data_dir": "data/plugins",
              "config": {"jsonl_export": {"dir": "export"}}}}
 ```
 
-Wiring (integrator): `host = PluginHost(Registry().discover(), enabled=..., config=..., data_dir=...)`;
+Wiring (integrator): `host = PluginHost(Registry().discover(), enabled=..., config=..., data_dir=..., event_log=...)`;
 `mgr.signal_listeners.append(host.on_signal)`; call `host.on_event(ev)` for candle events;
 `host.stop()` on shutdown. Rollback: remove the `id@version` entry and restart; each manifest's
 `rollback` field states what stays on disk.

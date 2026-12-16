@@ -21,7 +21,8 @@ _ENV = re.compile(r'^[A-Z][A-Z0-9_]{2,63}$')
 _ENTRY = re.compile(r'^plugins\.builtin\.([a-z0-9_]+)(\.[a-z0-9_]+)*:([A-Za-z_][A-Za-z0-9_]*)$')
 _REQUIRED = ('id', 'version', 'contract_version', 'category', 'entrypoint', 'license', 'capabilities',
              'permissions', 'budget', 'tests', 'rollback')
-_ALLOWED = set(_REQUIRED) | {'description', 'subscribes', 'config_schema'}
+ISOLATION_MODES = ('inprocess', 'process')
+_ALLOWED = set(_REQUIRED) | {'description', 'subscribes', 'config_schema', 'isolation'}
 
 
 class PluginError(Exception):
@@ -88,6 +89,15 @@ def validate_manifest(m) -> list[str]:
                 v = b.get(k)
                 if isinstance(v, bool) or not isinstance(v, (int, float)) or not (lo < v <= hi if lo == 0 else lo <= v <= hi):
                     e.append(f'budget.{k} out of range')
+    iso = m.get('isolation', 'inprocess')
+    if iso not in ISOLATION_MODES:
+        e.append('isolation must be one of ' + ', '.join(ISOLATION_MODES))
+    elif iso == 'process' and isinstance(p, dict):
+        # a child process gets no secrets and no network capability: asking for them is a manifest error
+        if p.get('secrets'):
+            e.append('isolation=process: permissions.secrets must be empty (no secrets are passed to a child process)')
+        if isinstance(p.get('network'), dict) and p['network'].get('hosts'):
+            e.append('isolation=process: permissions.network.hosts must be empty (no network capability in a child process)')
     cs = m.get('config_schema')
     if cs is not None:
         if not isinstance(cs, dict):

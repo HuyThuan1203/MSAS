@@ -465,7 +465,7 @@ def start_services(cfg: dict, notifications: bool = True) -> None:
         plug=cfg.get('plugins') or {}
         if plug.get('enabled'):
             from plugins.runtime import PluginHost  # a bad id@version raises here: fail closed
-            LIVE.plugin_host=PluginHost(enabled=plug['enabled'],config=plug.get('config'),data_dir=LIVE.root/'plugins')
+            LIVE.plugin_host=PluginHost(enabled=plug['enabled'],config=plug.get('config'),data_dir=LIVE.root/'plugins',event_log=LIVE.event_log)   # no fetch transport: plugins cannot send anything
             LIVE.signal_listeners.append(LIVE.plugin_host.on_signal)
             print('Plugins ON: %s'%(', '.join(LIVE.plugin_host.slots) or 'none accepted'),flush=True)
     except BaseException:
