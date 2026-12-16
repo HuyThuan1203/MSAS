@@ -581,5 +581,34 @@ class TestT36Parity(Base):
             self.shot(name)
 
 
+class TestOfflineBuild(unittest.TestCase):
+    """The single-file offline build (built into memory, dist/ untouched) contains a working Help with diagrams and makes no request."""
+
+    def test_standalone_help_opens_and_draws_without_network(self):
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import build_standalone as B
+        html = B.build()
+        self.assertIn('MSASHelp', html)
+        self.assertIn('.mh-drawer{', html)
+        self.assertNotIn('src="/help', html)
+        ctx = BROWSER.new_context(viewport={'width': 1280, 'height': 720}, reduced_motion='reduce')
+        self.addCleanup(ctx.close)
+        page = ctx.new_page()
+        errs, reqs = [], []
+        page.on('pageerror', lambda e: errs.append(str(e)))
+        page.on('request', lambda r: reqs.append(r.url))
+        page.set_content(html, wait_until='load', timeout=30000)
+        page.wait_for_function('document.querySelector("#progressCount").textContent.includes("40")', timeout=12000)
+        page.click('#helpData')
+        page.wait_for_selector('#helpDrawer:not([hidden])')
+        self.assertEqual(page.evaluate("document.querySelectorAll('#helpDrawer .mh-topic').length"), 13)
+        page.click('#helpDrawer [data-topic="H12"]')
+        page.wait_for_selector('#helpDrawer canvas.mh-canvas')
+        self.assertEqual(page.evaluate("MSASHelp.diagramModel().fixtureId"), 'h12-fvg-strong-up')
+        self.assertTrue(page.evaluate("!!document.querySelector('.mh-warn-exp')"))
+        self.assertEqual([r for r in reqs if not r.startswith(('data:', 'about:', 'blob:'))], [])
+        self.assertEqual(errs, [])
+
+
 if __name__ == '__main__':
     unittest.main()

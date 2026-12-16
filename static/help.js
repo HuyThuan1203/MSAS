@@ -367,7 +367,7 @@ function figControls(loc){
  const arrow=(x1,y1,x2,y2)=>svgEl('path',{d:`M${x1} ${y1}L${x2} ${y2}`,stroke:'#a3202f','stroke-width':2,'marker-start':'url(#mhA)','marker-end':'url(#mhA)',fill:'none'});
  s.append(svgEl('defs',{},svgEl('marker',{id:'mhA',viewBox:'0 0 8 8',refX:4,refY:4,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'},svgEl('path',{d:'M0 0L8 4L0 8z',fill:'#a3202f'}))));
  s.append(arrow(60,30,180,30),svgText(120,24,vi?'kéo ngang = thời gian':'drag = time',{a:'middle',s:8.5}),arrow(30,50,30,150),svgText(34,158,vi?'kéo dọc = giá (Y thủ công)':'drag = price (Y manual)',{s:8.5}),arrow(210,90,270,140),svgText(236,128,vi?'chéo = cả hai':'diagonal = both',{s:8.5}));
- s.append(svgText(150,172,vi?'con lăn = thu phóng 8-200 nến':'wheel = zoom 8–200 candles',{a:'middle',s:8.5}),arrow(350,40,350,150),svgText(350,166,vi?'kéo trục giá':'drag price axis',{a:'middle',s:8.5}),svgText(350,176,vi?'nhấp đúp = Auto Scale':'double-click = Auto Scale',{a:'middle',s:7.5}));
+ s.append(svgText(150,172,vi?'con lăn = thu phóng 8-200 nến':'wheel = zoom 8–200 candles',{a:'middle',s:8.5}),arrow(350,40,350,150),svgText(350,166,vi?'kéo trục giá':'drag price axis',{a:'middle',s:8.5}),svgText(350,176,vi?'nhấp đúp = Auto':'dbl-click = Auto',{a:'middle',s:7.5}));
  s.append(svgEl('rect',{x:10,y:188,width:120,height:22,rx:4,fill:'#17303d'}),svgText(70,203,'Auto Scale · R',{a:'middle',f:'#e6f5fa',s:9}),svgEl('rect',{x:140,y:188,width:130,height:22,rx:4,fill:'#17303d'}),svgText(205,203,'Go to Live · End',{a:'middle',f:'#e6f5fa',s:9}));
  return s;
 }
