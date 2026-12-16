@@ -52,7 +52,7 @@ def tearDownModule():
 STATE_JS = """(()=>{const v=MSASStudio.viewport();const q=id=>document.getElementById(id);
  return {vp:v,cur:MSASStudio.snapshot().current,mode:q('modeBadge').textContent,tf:q('canvasTimeframe').textContent,ds:q('datasetSelect').value,
   ym:!q('yManual').hidden,lang:document.documentElement.lang,scrub:q('scrubber').value,prog:q('progressCount').textContent,
-  layers:['toggleInside','toggleS','toggleC','toggleB','toggleRaw'].map(i=>q(i).getAttribute('aria-pressed')),speed:q('speed').value,
+  layers:['toggleInside','toggleReversal','toggleRaw'].map(i=>q(i).getAttribute('aria-pressed')),speed:q('speed').value,
   prefs:Object.keys(localStorage).sort().map(k=>k+'='+localStorage.getItem(k))};})()"""
 
 
@@ -351,6 +351,8 @@ class TestT33Language(Base):
         v0 = L.vp(page)
         live.advance(3)
         page.wait_for_function("n=>MSASStudio.viewport().head===n", arg=head0 + 3)
+        # the follow window is repainted on the next animation frame: wait for it instead of racing the head counter
+        page.wait_for_function("n=>MSASStudio.viewport().first===n", arg=v0['first'] + 3)
         v1 = L.vp(page)
         self.assertTrue(v1['following'] and v0['following'])
         self.assertEqual(v1['first'], v0['first'] + 3, 'window follows the new candles, no reset')

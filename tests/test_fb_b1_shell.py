@@ -138,7 +138,8 @@ class TestLayout(unittest.TestCase):
         try:
             page.click('#helpData')
             page.wait_for_timeout(250)
-            self.assertTrue(page.evaluate("!!document.querySelector('dialog[open]')"), 'Help opens')
+            page.wait_for_selector('#helpDrawer:not([hidden])')
+            self.assertTrue(page.evaluate("MSASHelp.isOpen()"), 'Help opens (drawer, not the old static dialog)')
             # the chart canvas keeps its solid background: sample a pixel that is not covered by a dialog
             has = page.evaluate("getComputedStyle(document.getElementById('chartBox')).filter+'|'+getComputedStyle(document.getElementById('chartBox')).opacity")
             self.assertEqual(has, 'none|1', 'Help must not dim or filter the chart')
@@ -157,6 +158,8 @@ class TestLiveHeader(unittest.TestCase):
             with self.subTest(viewport=f'{w}x{h}'):
                 ctx, page = open_live(BROWSER, live.base, w, h)
                 try:
+                    # a loaded machine can answer before the first layout settles (seen once: 685 px): wait for it, do not race it
+                    page.wait_for_function("document.getElementById('topbar').getBoundingClientRect().height<=60", timeout=10000)
                     b = page.evaluate(BOXES, SELS)
                     self.assertFalse(b['hscroll'])
                     self.assertAlmostEqual(b['top']['h'], 48, delta=1)

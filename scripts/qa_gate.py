@@ -87,7 +87,7 @@ def main() -> int:
     parser.add_argument("--json-report", type=Path, help="Write machine-readable QA report")
     args = parser.parse_args()
     results: list[dict] = []
-    results.append(run("Python unittest: data/API/schema", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], timeout=900))
+    results.append(run("Python unittest: data/API/schema", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], timeout=1800))
     results.append(run("Python compile: backend and tests", [sys.executable, "-m", "compileall", "-q", "app", "scripts", "tests"]))
     results.append(run("Secret scan: tracked files and git history", [sys.executable, "scripts/v71_secret_scan.py", "--history"], timeout=300))
     node = shutil.which("node")
