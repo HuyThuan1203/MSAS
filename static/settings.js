@@ -71,15 +71,37 @@ function load(storage){
   return {explicit:{...LEGACY_DEFAULTS},status:'legacy-kept',version:1,write:serialize(LEGACY_DEFAULTS)};
  return {...r,write:null};
 }
-return {KEY,SEEN,SCHEMA,DEFAULTS,LEGACY_DEFAULTS,KEYS,parse,serialize,effective,load,hasLegacyTraces};
+const DELAYED_MS=5000;                    // live + age above this => DELAYED (client side)
+const STALE_MS=60000;                     // live + age at/above this => STALE (client side)
+/* The badge shows what the gateway REALLY reports and never more than it can prove. LIVE needs ALL of: the feed status is exactly
+ * `live`, the source age is known and <= DELAYED_MS, the closed history is not a cached copy and has no unresolved hole.
+ *   cached                      -> CACHED        (provider unreachable: stored closed history, not live; the detail line keeps the provider error)
+ *   live, age unknown           -> AGE UNKNOWN   (status says live but nothing proves it)
+ *   live, age >= STALE_MS       -> STALE; age > DELAYED_MS -> DELAYED
+ *   live, structure uncertain   -> UNCERTAIN     (the stream is current, the history has a hole: transport and continuity are separate facts)
+ *   any other status            -> shown as is (gap, reconnecting, backfilling, stale, error, source_changed, offline, market_closed ...)
+ * MARKET CLOSED is shown only when the gateway itself reports `market_closed` (a known calendar); it is never inferred here. */
+function classifyLive(view){
+ let s=String(view?.status||'offline');
+ const f=Number(view?.freshness_ms),known=view?.freshness_ms!=null&&Number.isFinite(f)&&f>=0;
+ if(view?.cached)return 'cached';
+ if(s==='live'){
+  if(!known)return 'unverified';
+  if(f>=STALE_MS)return 'stale';
+  if(f>DELAYED_MS)return 'delayed';
+  if(view.continuity==='uncertain')return 'uncertain';
+ }
+ return s;
+}
+return {KEY,SEEN,SCHEMA,DEFAULTS,LEGACY_DEFAULTS,KEYS,parse,serialize,effective,load,hasLegacyTraces,DELAYED_MS,STALE_MS,classifyLive};
 });
 
 (function(){
 'use strict';
 if(typeof document==='undefined')return;     // Node: only MSASPrefsCore is wanted
 const Core=window.MSASPrefsCore;
-const {KEY,SEEN,DEFAULTS,LEGACY_DEFAULTS}=Core;
-const DELAYED_MS=5000;                    // live + freshness above this => DELAYED (client side)
+const {KEY,SEEN,DEFAULTS,LEGACY_DEFAULTS,DELAYED_MS,STALE_MS}=Core;
+const classify=Core.classifyLive;
 const $=id=>document.getElementById(id);
 const I=window.MSASI18N;
 const lang=()=>document.documentElement.lang==='vi'?'vi':'en';
@@ -146,7 +168,7 @@ function buildPresets(sec){
 function syncPresets(){for(const b of document.querySelectorAll('#settingsDialog [data-preset]'))b.setAttribute('aria-pressed',String(b.dataset.preset===presetOf()));}
 function buildSource(sec){
  const dl=document.createElement('dl');dl.className='set-info';
- for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh']]){
+ for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh'],['continuity','srcContinuity']]){
   const dt=document.createElement('dt');dt.dataset.i18n=key;dt.textContent=t(key);
   const dd=document.createElement('dd');dd.id='srcInfo_'+id;dd.className='mono';dd.textContent='—';dl.append(dt,dd);
  }
@@ -181,6 +203,7 @@ function build(){
  const x=document.createElement('button');x.type='button';x.id='settingsClose';x.className='delete-btn';x.textContent='×';x.dataset.i18nAria='settingsClose';x.setAttribute('aria-label',t('settingsClose'));
  x.addEventListener('click',close);head.append(h,x);
  const note=span('settingsNote','set-note');
+ const about=document.createElement('p');about.id='settingsAbout';about.className='set-about mono';
  const body=document.createElement('div');body.className='set-body';
  for(const g of GROUPS){
   const d=document.createElement('details');d.className='set-group';d.dataset.group=g.id;d.open=g.open;
@@ -194,16 +217,37 @@ function build(){
  const r=document.createElement('button');r.type='button';r.id='settingsReset';r.className='upload-btn';r.dataset.i18n='settingsReset';r.textContent=t('settingsReset');r.addEventListener('click',reset);
  const c=document.createElement('button');c.type='button';c.id='settingsDone';c.className='modal-primary';c.dataset.i18n='settingsClose';c.textContent=t('settingsClose');c.addEventListener('click',close);
  foot.append(r,c);
- dialog.append(head,note,body,foot);document.body.append(dialog);
+ dialog.append(head,note,about,body,foot);document.body.append(dialog);
  // Backdrop click closes; Esc closes natively. Focus returns to the opener.
  dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
  dialog.addEventListener('close',()=>{opener?.focus?.();opener=null;});
  $('openSettings')?.addEventListener('click',open);
 }
+// About / build line: version from /api/health (the VERSION file); `build` ({commit, arch, built}) is shown when the server sends it.
+let health=null,healthAt=0;
+function aboutParts(){
+ const meta=document.querySelector('meta[name="msas-version"]')?.content||'';
+ return {version:health?.version||meta||'',schema:health?.schema_version||'',
+  mode:window.MSASOfflineAPI?'aboutStandalone':window.MSASNativeBridge?'aboutDesktop':'aboutServer',build:health&&typeof health.build==='object'?health.build:null};
+}
+function renderAbout(){
+ const e=$('settingsAbout');if(!e)return;
+ const a=aboutParts(),bits=[t('aboutApp',{version:a.version||t('aboutUnknown')}),t(a.mode)];
+ if(a.schema)bits.push(t('aboutSchema',{schema:a.schema}));
+ if(a.build?.commit)bits.push(t('aboutCommit',{commit:String(a.build.commit).slice(0,12)}));
+ if(a.build?.arch)bits.push(String(a.build.arch));
+ e.textContent=bits.join(' · ');e.dataset.version=a.version;e.title=a.build?JSON.stringify(a.build):'';
+}
+async function loadHealth(){
+ if(window.MSASOfflineAPI||(health&&Date.now()-healthAt<60000))return;
+ healthAt=Date.now();
+ try{const r=await fetch('/api/health',{cache:'no-store'});if(r.ok)health=await r.json();}catch(_){}
+ renderAbout();
+}
 function open(){
  if(dialog.open)return;
  opener=document.activeElement instanceof HTMLElement?document.activeElement:$('openSettings');
- applyDom();syncExternal();refreshSource();dialog.showModal();
+ applyDom();syncExternal();refreshSource();renderAbout();loadHealth();dialog.showModal();
  dialog.querySelector('#settingsClose').focus();
 }
 function close(){if(dialog?.open)dialog.close();}
@@ -216,20 +260,13 @@ function relabel(){
  for(const e of dialog.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
  for(const e of dialog.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
  $('settingsClose').setAttribute('aria-label',t('settingsClose'));
- syncExternal();refreshSource();renderBadge();
+ syncExternal();refreshSource();renderBadge();renderAbout();
 }
 
 /* ---- live status badge ------------------------------------------------ */
 let injected=null;                         // test hook / explicit view: {status,transport,freshness_ms,detail}
 let server=null,fetchedKey='',inflight=false,tick=0;
 function liveKey(){return window.MSASLive?.status().key||'';}
-function classify(view){
- let s=String(view?.status||'offline');
- const f=Number(view?.freshness_ms);
- // LIVE only when the feed says live AND data is fresh enough.
- if(s==='live'&&view.freshness_ms!=null&&Number.isFinite(f)&&f>DELAYED_MS)s='delayed';
- return s;
-}
 function stateLabel(s){
  const key='live_'+s;const v=t(key);
  return v===key?String(s).toUpperCase():v;
@@ -247,20 +284,40 @@ function currentView(){
  let status=c.blocked?'gap':c.status;
  // A not-live server state also forbids LIVE.
  if(status==='live'&&server&&server.status&&server.status!=='live')status=server.status;
- return {status,transport:server?.transport,freshness_ms:server?.freshness_ms,detail:c.detail||server?.detail||''};
+ // The status poll is the fresher source; until it answers (or when it fails) the snapshot flags the controller holds are used.
+ const st=server?.structure;
+ const uncertain=server?st?.continuity==='uncertain':!!c.uncertain;
+ const gaps=server?Number(st?.unresolved_gaps??server.gaps??0):Number(c.gaps||0);
+ const cached=server?!!server.cached:!!c.cached;
+ return {status,transport:server?.transport,freshness_ms:server?.freshness_ms,detail:c.detail||server?.detail||'',
+  cached,continuity:uncertain?'uncertain':'continuous',gaps};
+}
+function contText(view){
+ if(view.continuity!=='uncertain')return '';
+ return view.gaps>0?t('contGaps',{count:view.gaps}):t('contUncertain');
 }
 function renderBadge(){
  const badge=$('feedState');if(!badge)return;
  const view=currentView();
  badge.hidden=!view;if(!view)return;
  const s=classify(view);
- const label=stateLabel(s),age=ageText(view.freshness_ms),tr=view.transport==='ws'?'WS':view.transport==='rest'?'REST':'';
+ const label=stateLabel(s),age=ageText(view.freshness_ms),tr=view.transport==='ws'?'WS':view.transport==='rest'?'REST':'',cont=contText(view);
  badge.dataset.status=s;
+ badge.dataset.continuity=view.continuity==='uncertain'?'uncertain':'continuous';
+ badge.dataset.cached=view.cached?'1':'0';
  badge.querySelector('b').textContent=label;
  badge.querySelector('em').textContent=[age,tr].filter(Boolean).join(' · ');
- badge.title=[label,age?t('freshAge',{age}):t('freshUnknown'),view.detail].filter(Boolean).join('\n');
+ const u=badge.querySelector('u');if(u)u.textContent=cont;
+ // Three distinct facts in the tooltip: the feed (state, source age, transport), the structure (continuity), the cache.
+ badge.title=[label,
+  t('tipFeed',{age:age?t('freshAge',{age}):t('freshUnknown'),transport:transportText(view.transport)}),
+  t('tipStructure',{state:view.continuity==='uncertain'?t('contUncertainLong',{count:view.gaps||0}):t('contContinuous')}),
+  view.cached?t('tipCached'):'',view.detail].filter(Boolean).join('\n');
  badge.dataset.freshness=view.freshness_ms==null?'':String(view.freshness_ms);
+ window.MSASLive?.refresh?.();                      // the source-bar pill and the mode badge follow the same truth
 }
+function liveState(){const v=currentView();return v?classify(v):null;}
+function liveLabel(){const s=liveState();return s?stateLabel(s):null;}
 function transportText(v){return v==='ws'?t('transportWs'):v==='rest'?t('transportRest'):t('srcNone');}
 function refreshSource(){
  if(!dialog)return;
@@ -269,6 +326,7 @@ function refreshSource(){
  set('transport',view?transportText(view.transport):t('transportReplay'));
  set('status',view?stateLabel(classify(view)):t('transportReplay'));
  set('fresh',view&&view.freshness_ms!=null?ageText(view.freshness_ms):'');
+ set('continuity',view?(view.continuity==='uncertain'?t('contUncertainLong',{count:view.gaps||0}):t('contContinuous')):'');
 }
 async function poll(){
  const key=liveKey();
@@ -294,6 +352,6 @@ build();applyDom();
 window.MSASSettings={
  version:Core.SCHEMA,key:KEY,defaults:DEFAULTS,legacyDefaults:LEGACY_DEFAULTS,layers,get:k=>layers[k],set,reset,preset,open,close,relabel,
  explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,
- onChange:f=>listeners.push(f),setLiveStatus,classify,delayedMs:DELAYED_MS
+ onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,delayedMs:DELAYED_MS,staleMs:STALE_MS
 };
 })();

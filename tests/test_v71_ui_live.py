@@ -39,16 +39,19 @@ def tearDownModule():
 class Live:
     """In-process gateway with a fake exchange, served over real HTTP. ``step(i)`` closes candle i-1 and polls."""
 
-    def __init__(self, count=60, **rt):
+    def __init__(self, count=60, root=None, down=False, **rt):
         import server
         from test_live_gateway import FakeExchange, M1, T0, manager
         self.server, self.M1, self.T0 = server, M1, T0
-        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.tmp = None if root else tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.root = root or self.tmp.name
         self.fx = FakeExchange()
         for i in range(count):
             self.add(i)
+        if down:                                   # the venue is unreachable while the app starts
+            self.fx.down = {'api.binance.com': 0}
         self.prev = server.LIVE
-        server.LIVE = manager(self.tmp.name, self.fx, **rt)
+        server.LIVE = manager(self.root, self.fx, **rt)
         self.manager = server.LIVE
         self.series = server.LIVE.subscribe('binance', 'BTCUSDT', 'M1')
         self.n = count
@@ -77,7 +80,8 @@ class Live:
         self.http.shutdown()
         self.manager.stop()
         self.server.LIVE = self.prev
-        self.tmp.cleanup()
+        if self.tmp:
+            self.tmp.cleanup()
 
 
 def open_live(browser, base, w=1440, h=900, locale='en-US'):
@@ -162,6 +166,170 @@ class TestLiveViewport(unittest.TestCase):
         frames = len(page.evaluate('MSASStudio.perf(true)'))
         self.assertLessEqual(frames, 3, f'300 forming-candle updates in one task caused {frames} frames')
         self.assertGreaterEqual(frames, 1)
+
+
+BADGE = """(()=>{const b=document.getElementById('feedState'),p=document.getElementById('liveStatus'),n=document.getElementById('liveNotice');
+  return {hidden:b.hidden,status:b.dataset.status,label:b.querySelector('b').textContent,age:b.querySelector('em').textContent,
+   cont:b.querySelector('u').textContent,title:b.title,pill:p?p.textContent:'',pillStatus:p?p.dataset.status:'',
+   mode:document.getElementById('modeBadge').textContent,notice:n.hidden?'':n.textContent,noticeKind:n.dataset.kind,
+   cached:b.dataset.cached,continuity:b.dataset.continuity};})()"""
+
+
+class TestBadge(unittest.TestCase):
+    """The badge against the real gateway: states come from /api/live/status, SSE feed.status and the snapshot flags."""
+
+    def setUp(self):
+        self.live = Live(60)
+        self.addCleanup(self.live.stop)
+        self.open()
+
+    def open(self, live=None, locale='en-US'):
+        live = live or self.live
+        ctx, self.page = open_live(BROWSER, live.base, locale=locale)
+        self.addCleanup(ctx.close)
+
+    def tearDown(self):
+        self.assertEqual(self.page.errs, [], 'console / page errors')
+
+    def badge(self):
+        return self.page.evaluate(BADGE)
+
+    def wait_state(self, state, timeout=20000):
+        self.page.wait_for_function("s=>document.getElementById('feedState').dataset.status===s&&!document.getElementById('feedState').hidden", arg=state, timeout=timeout)
+        return self.badge()
+
+    def never_live(self, b):
+        self.assertNotIn('LIVE', b['label'].split(), b)
+        self.assertNotEqual(b['status'], 'live')
+        self.assertNotIn('LIVE', b['pill'].split(), b)
+        self.assertNotIn('LIVE', b['mode'].split(' · ')[-1].split(), b)
+
+    def test_live_then_delayed_then_live_with_age_and_transport(self):
+        self.live.series.step()
+        b = self.wait_state('live')
+        self.assertEqual(b['label'], 'LIVE')
+        self.assertRegex(b['age'], r'^\d\.\d s · REST$', 'source age and transport are shown as their own fact')
+        self.assertEqual((b['cont'], b['continuity'], b['cached']), ('', 'continuous', '0'))
+        self.assertEqual(b['pill'], 'LIVE')
+        self.assertIn('LIVE', b['mode'])
+        self.assertIn('Structure: continuous', b['title'])
+        # nothing arrives for more than 5 s: the page itself must stop saying LIVE (REAL clock, no injected state)
+        b = self.wait_state('delayed', 20000)
+        self.assertEqual(b['label'], 'DELAYED')
+        self.never_live(b)
+        self.live.series.step()
+        self.assertEqual(self.wait_state('live')['label'], 'LIVE')
+
+    def test_gap_while_repairing_is_never_live(self):
+        self.live.series.step()
+        self.wait_state('live')
+        n = self.live.n
+        self.live.add(n + 1)                 # candle n never arrives: a hole next to the live edge
+        self.live.fx.now = self.live.T0 + (n + 2) * self.live.M1 + 1
+        self.live.series.step()
+        self.page.wait_for_function("document.body.classList.contains('live-gap')")
+        b = self.wait_state('gap')
+        self.assertEqual(b['label'], 'GAP')
+        self.never_live(b)
+        self.assertEqual(b['noticeKind'], 'repair')
+        self.assertRegex(b['notice'], r'gap\(s\) in the history')
+
+    def test_reconnecting_then_recovered(self):
+        self.live.series.step()
+        self.wait_state('live')
+        self.live.fx.down = {'api.binance.com': 0}
+        for _ in range(2):                   # the first failure of a current live series is a quiet retry
+            self.live.series.next_due = 0
+            self.live.series.step()
+        b = self.wait_state('reconnecting')
+        self.assertEqual(b['label'], 'RECONNECTING')
+        self.never_live(b)
+        self.live.fx.down = {}
+        self.live.series.next_due = 0
+        self.live.series.step()
+        self.assertEqual(self.wait_state('live')['label'], 'LIVE')
+
+    def test_stale_status_from_the_gateway(self):
+        self.live.series.step()
+        self.wait_state('live')
+        self.live.series._set_status('stale', 'Waiting for a finalized provider candle')
+        b = self.wait_state('stale')
+        self.assertEqual(b['label'], 'STALE')
+        self.never_live(b)
+        self.assertIn('Waiting for a finalized provider candle', b['title'])
+
+    def test_permanent_hole_is_structurally_uncertain_and_never_live(self):
+        self.live.series.step()
+        self.wait_state('live')
+        n = self.live.n
+        self.live.add(n + 1)                 # the venue never has candle n
+        self.live.fx.now = self.live.T0 + (n + 2) * self.live.M1 + 1
+        for _ in range(self.live.series.GAP_ANSWERS):
+            self.live.series._repair_due = 0
+            self.live.series.step()
+        self.page.wait_for_function("!document.body.classList.contains('live-gap')&&MSASStudio.viewport().head>=%d" % (self.page.evaluate('MSASStudio.viewport().head') + 1))
+        b = self.wait_state('uncertain')
+        self.assertEqual(b['label'], 'UNCERTAIN')
+        self.never_live(b)
+        # three facts, three places: state, source age + transport, continuity (and the notice says what is missing)
+        self.assertRegex(b['age'], r'^\d\.\d s · REST$')
+        self.assertEqual(b['cont'], '1 gap(s)')
+        self.assertEqual(b['continuity'], 'uncertain')
+        self.assertIn('Feed: source age', b['title'])
+        self.assertIn('Structure: uncertain, 1 unresolved gap(s)', b['title'])
+        self.assertIn('gap(s): the exchange returned no candles there', b['notice'])
+        self.assertIn('uncertain', b['notice'])
+        self.assertEqual(b['pill'], 'UNCERTAIN')
+
+    def test_cached_offline_start_is_labelled_cached_in_the_real_browser(self):
+        self.live.series.step()
+        root = self.live.root
+        first = self.live
+        # restart the whole app on the same store while the venue is unreachable
+        first.http.shutdown()
+        first.manager.stop()
+        first.server.LIVE = first.prev
+        second = Live(60, root=root, down=True)
+        self.addCleanup(second.stop)
+        self.open(second)
+        b = self.wait_state('cached')
+        self.assertEqual(b['label'], 'CACHED')
+        self.never_live(b)
+        self.assertEqual(b['cached'], '1')
+        self.assertIn('cached, not live', b['notice'])
+        self.assertEqual(b['pill'], 'CACHED')
+        self.assertIn('not live', b['title'])
+        # the cached history is drawn, not a blank chart
+        self.assertGreaterEqual(self.page.evaluate('MSASStudio.viewport().rows'), 40)
+        self.assertGreater(self.page.evaluate("""()=>{const c=document.getElementById('chart'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();
+          for(let i=0;i<d.length;i+=4*97)s.add(d[i]<<16|d[i+1]<<8|d[i+2]);return s.size;}"""), 5)
+        # VI, same facts
+        self.page.select_option('#languageSelect', 'vi')
+        self.page.wait_for_function("document.documentElement.lang==='vi'")
+        b = self.badge()
+        self.assertEqual(b['label'], 'BỘ NHỚ ĐỆM')
+        self.assertIn('bộ nhớ đệm', b['notice'])
+        self.assertEqual(b['pill'], 'BỘ NHỚ ĐỆM')
+        # the venue returns: history is rebuilt and the page goes back to a live state (no fabricated candles)
+        second.fx.down = {}
+        second.add(60)
+        second.fx.now = second.T0 + 61 * second.M1 + 1
+        second.series.next_due = 0
+        second.series.step()
+        self.page.wait_for_function("document.getElementById('feedState').dataset.cached==='0'", timeout=20000)
+        self.assertNotEqual(self.badge()['status'], 'cached')
+
+    def test_vi_labels_for_real_states(self):
+        self.live.series.step()
+        self.wait_state('live')
+        self.page.select_option('#languageSelect', 'vi')
+        self.page.wait_for_function("document.documentElement.lang==='vi'")
+        self.assertEqual(self.badge()['label'], 'TRỰC TIẾP')
+        self.live.series._set_status('stale', 'x')
+        self.assertEqual(self.wait_state('stale')['label'], 'CHẬM')
+        self.live.series._set_status('reconnecting', 'x')
+        self.assertEqual(self.wait_state('reconnecting')['label'], 'ĐANG KẾT NỐI LẠI')
+        self.page.select_option('#languageSelect', 'en')
 
 
 if __name__ == '__main__':

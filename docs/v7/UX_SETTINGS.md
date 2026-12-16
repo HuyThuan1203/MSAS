@@ -52,13 +52,33 @@ choice is never mistaken for a default. Rules (pure code `MSASPrefsCore`, tested
 * Browser tests: `scripts/v7_ui_settings_e2e.py` section I (compact, every layer opt-in really appears, presets, C + B at 390 px) and J
   (seeded v1 / partial / v2 / newer / junk / six corrupt shapes / legacy upgrade).
 
-## Live status badge (`#feedState`, next to the last price)
-States: LIVE, DELAYED, GAP, RECONNECTING, MARKET CLOSED, OFFLINE, CONNECTING, BACKFILLING (+ STALE, ERROR, SOURCE CHANGED); EN and VI in `i18n.js`.
-Inputs: client feed status from `MSASLive` (fed by `feed.status` events) plus `/api/live/status` `transport` ('ws'|'rest')
-and `freshness_ms`, polled every second while a live series is open. Shows freshness age ("0.2 s") and transport (WS/REST).
-Rules: LIVE only when status is exactly `live` (a not-live server status also vetoes it); `live` with `freshness_ms > 5000`
-shows DELAYED (client side); missing freshness shows no age. Hidden for offline replay. Test hook (diagnostics mode only):
-`MSASStudio.setLiveStatus({status,transport,freshness_ms})`, `null` clears it.
+## Live status badge (`#feedState`, next to the last price; V7.1 I22)
+The badge, the source-bar pill (`#liveStatus`) and the mode badge use ONE classification (`MSASPrefsCore.classifyLive`, tested
+exhaustively in `tests/test_v71_ui_badge.js`). **LIVE is returned for exactly one combination**: feed status `live`, source age known
+and <= 5 s, not a cached copy, continuity not uncertain.
+| gateway state (real source) | badge EN / VI | LIVE allowed |
+|---|---|---|
+| `live`, age <= 5 s, continuous | LIVE / TRUC TIEP | yes |
+| `live`, age 5-60 s | DELAYED / TRE | no |
+| `live`, age >= 60 s | STALE / CHAM | no |
+| `live`, age unknown (poll not answered / failed) | AGE UNKNOWN / CHUA RO DO MOI | no |
+| `live`, `structure.continuity == uncertain` (hole the venue never filled) | UNCERTAIN / CHUA CHAC (+ "N gap(s)" chip) | no |
+| `cached` (provider unreachable, stored closed history; gateway status is `error`) | CACHED / BO NHO DEM + chart notice | no |
+| pending repair (`gaps_pending`) | GAP / THIEU NEN | no |
+| `reconnecting`, `backfilling`, `syncing`, `connecting`, `source_changed`, `stale`, `error`, `offline` | as reported | no |
+| `market_closed` | MARKET CLOSED / THI TRUONG DONG: only when the gateway itself reports it (no calendar is known to the page, nothing is inferred) | no |
+(VI labels carry diacritics in `static/i18n.js`.) Three distinct facts, in three places: the state word, the source age and transport
+(`0.3 s · WS|REST`), and the continuity chip; the tooltip lists them on separate lines (`Feed: ...`, `Structure: ...`, cache note,
+gateway detail). Inputs: `MSASLive.status()` (SSE `feed.status`, `cached`, `uncertain`, `gaps`) and `/api/live/status` (`status`,
+`transport`, `freshness_ms`, `cached`, `structure`, `gaps`) polled every second; the poll wins when it answers. Hidden for offline replay.
+Test hook (diagnostics mode only): `MSASStudio.setLiveStatus({status,transport,freshness_ms,cached,continuity,gaps})`, `null` clears it.
+Real-gateway browser tests: `tests/test_v71_ui_live.py` `TestBadge` (live -> delayed by the real clock -> live, gap, reconnecting, stale,
+a permanent hole, cached start of the app with the venue down incl. the notice and a drawn chart, EN and VI).
+
+## About line
+The settings drawer shows `MSAS <version> · <mode> · schema <n>` (and `commit` / `arch` when the server sends them): `version` and
+`schema_version` come from `/api/health` (the VERSION file), the standalone page reads `<meta name="msas-version">`. `/api/health` has no
+`build` object yet: the page renders `build.commit` / `build.arch` as soon as the server adds them (request to the server lane).
 
 ## Follow-live
 Panning away from the newest candle never moves the view when candles close (live mode keeps `current`); a `LIVE ▸`
@@ -92,5 +112,8 @@ every toggle changes canvas drawing and not analysis/feed, persistence/reset/cor
 5000 ms threshold, follow-live no-jump, three viewports, no JS errors. Screenshots go to `$MSAS_E2E_SHOTS` or the system temp dir.
 
 ## Known gaps
-* `scripts/build_desktop_windows.py` stages an explicit file list; it must add `settings.js` (not an owned path of this lane). `studio.js` falls back to built-in defaults if `settings.js` is absent, so a stale stage degrades gracefully but has no drawer.
-* Live badge is verified with injected states and the replay-derived live payload, not against a running gateway with real `freshness_ms`.
+* `scripts/build_desktop_windows.py` stages an explicit file list (already includes `settings.js`); the page-side desktop bridge replaces
+  `getAnalysis` only and leaves the viewport / settings code untouched (`tests/test_v6_desktop_stage.py`).
+* Packaged WebView2 / WKWebView interaction (real touch, pinch, wheel in the shipped windows) is NOT verified here; only Chromium.
+* `/api/health` carries no commit / arch; the About line shows them once present.
+* A calendar for MARKET CLOSED is not available to the gateway; the state exists but is never produced today.

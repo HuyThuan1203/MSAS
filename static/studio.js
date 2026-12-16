@@ -193,7 +193,7 @@ function updateStructureSnapshot(){
 function updateTop(){
  const replay=current<candles.length-1;
  const provider=datasetDetails.meta?.provider||'';
- $('modeBadge').textContent=liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):t('live_'+(window.MSASLive?.status().status||'offline'))].join(' · '):'OFFLINE REPLAY';
+ $('modeBadge').textContent=liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):(window.MSASSettings?.liveLabel?.()||t('live_'+(window.MSASLive?.status().status||'offline')))].join(' · '):'OFFLINE REPLAY';
  window.MSASLive?.view(liveMode&&replay);
  const c=candles[current],delta=c.close-c.open,pct=c.open?delta/c.open*100:0;
  $('lastClose').textContent=number(c.close);$('lastDelta').textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';$('lastDelta').classList.toggle('negative',pct<0);

@@ -381,9 +381,17 @@ def section_language(browser, base):
     check("E.vi-groups", "lớp cấu trúc" in page.inner_text("#settingsDialog").lower() and "hiển thị biểu đồ" in page.inner_text("#settingsDialog").lower())
     check("E.vi-main-button", page.inner_text("#openSettings") == "Cài đặt")
     check("E.vi-persisted", page.evaluate("localStorage.getItem('msas-ui-language')") == "vi")
+    # About line: version from /api/health (VERSION file), mode, in both languages
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    page.wait_for_function("document.getElementById('settingsAbout').dataset.version")
+    vi_about = page.inner_text("#settingsAbout")
+    check("E.about-vi", f"MSAS {version}" in vi_about and "máy chủ cục bộ" in vi_about, vi_about)
     page.select_option("#prefLang", "en")
     page.wait_for_function("document.documentElement.lang==='en'")
     check("E.back-to-en", page.inner_text("#settingsTitle") == "Display settings")
+    en_about = page.inner_text("#settingsAbout")
+    check("E.about-version-and-mode-en", f"MSAS {version}" in en_about and "local server" in en_about and "schema" in en_about, en_about)
+    check("E.about-version-matches-health", page.evaluate("fetch('/api/health').then(r=>r.json()).then(h=>h.version)") == version)
     # EN and VI keys exist for every settings string
     missing = page.evaluate("""()=>{const en=MSASI18N.UI.en,vi=MSASI18N.UI.vi,m=[];
       for(const e of document.querySelectorAll('#settingsDialog [data-i18n],#openSettings,#feedState'))if(e.dataset.i18n&&!(e.dataset.i18n in en&&e.dataset.i18n in vi))m.push(e.dataset.i18n);
@@ -433,8 +441,23 @@ def section_status(browser, base):
             if b["label"] == "LIVE" or b["status"] == "live":
                 bad.append((status, fr))
     check("F.never-live-unless-status-live", not bad, str(bad))
+    # V7.1 I22: `live` without a known source age proves nothing -> not LIVE
     page.evaluate("v=>MSASStudio.setLiveStatus(v)", {"status": "live", "transport": "ws"})
-    check("F.live-without-freshness-shows-no-age", badge(page)["age"] in ("WS", ""), badge(page)["age"])
+    b = badge(page)
+    check("F.live-without-age-is-not-live", b["label"] == "AGE UNKNOWN" and b["status"] == "unverified" and b["age"] == "WS", str(b))
+    page.evaluate("v=>MSASStudio.setLiveStatus(v)", {"status": "live", "transport": "ws", "freshness_ms": 60000})
+    b = badge(page)
+    check("F.age-60s-is-stale", b["label"] == "STALE" and b["status"] == "stale", str(b))
+    page.evaluate("v=>MSASStudio.setLiveStatus(v)", {"status": "live", "transport": "rest", "freshness_ms": 300, "cached": True})
+    b = badge(page)
+    check("F.cached-is-cached-not-live", b["label"] == "CACHED" and b["status"] == "cached" and "not live" in b["title"], str(b))
+    page.evaluate("v=>MSASStudio.setLiveStatus(v)", {"status": "live", "transport": "ws", "freshness_ms": 300, "continuity": "uncertain", "gaps": 2})
+    b = badge(page)
+    u = page.evaluate("document.querySelector('#feedState u').textContent")
+    check("F.uncertain-structure-is-not-live", b["label"] == "UNCERTAIN" and b["status"] == "uncertain" and b["age"] == "0.3 s · WS" and u == "2 gap(s)", str(b) + u)
+    check("F.facts-are-separate-in-tooltip", "Feed: source age 0.3 s ago, transport WebSocket" in b["title"] and "Structure: uncertain, 2 unresolved gap(s)" in b["title"], b["title"])
+    page.evaluate("v=>MSASStudio.setLiveStatus(v)", {"status": "delayed", "transport": "ws", "freshness_ms": 9000, "continuity": "uncertain", "gaps": 1})
+    check("F.delayed-and-uncertain-both-visible", badge(page)["label"] == "DELAYED" and page.evaluate("document.querySelector('#feedState u').textContent") == "1 gap(s)")
     # VI strings
     page.select_option("#languageSelect", "vi")
     page.wait_for_function("document.documentElement.lang==='vi'")
@@ -519,13 +542,18 @@ def section_viewports(browser, base):
         bucket: list[str] = []
         ctx, page = open_page(browser, base, w, h, bucket)
         tag = f"{w}x{h}"
-        page.evaluate("v=>MSASStudio.setLiveStatus(v)", {"status": "live", "transport": "ws", "freshness_ms": 200})
+        # widest badge: state + age + transport + continuity chip
+        page.evaluate("v=>MSASStudio.setLiveStatus(v)", {"status": "live", "transport": "ws", "freshness_ms": 200, "continuity": "uncertain", "gaps": 12})
         goto(page, "xauusd-sample", 37)
         page.wait_for_timeout(100)
         no_scroll = page.evaluate("document.documentElement.scrollWidth<=window.innerWidth+1&&document.body.scrollWidth<=window.innerWidth+1")
         check(f"H.{tag}.no-horizontal-scroll-closed", no_scroll, str(page.evaluate("[document.documentElement.scrollWidth,innerWidth]")), page)
         check(f"H.{tag}.settings-button-in-view", page.evaluate("(()=>{const r=document.getElementById('openSettings').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&r.left>=-1})()"), "", page)
         check(f"H.{tag}.badge-in-view", page.evaluate("(()=>{const r=document.getElementById('feedState').getBoundingClientRect();return r.width>0&&r.right<=innerWidth+1&&r.left>=-1})()"), "", page)
+        overlap = page.evaluate("""(()=>{const b=document.getElementById('feedState').getBoundingClientRect();
+          return ['datasetSelect','openSettings','uploadData','languageSelect','lastClose'].filter(id=>{const r=document.getElementById(id).getBoundingClientRect();
+            return r.width>0&&!(r.right<=b.left+.5||r.left>=b.right-.5||r.bottom<=b.top+.5||r.top>=b.bottom-.5);});})()""")
+        check(f"H.{tag}.badge-does-not-cover-controls", overlap == [], str(overlap), page)
         page.screenshot(path=str(SHOTS / f"chart-{tag}.png"))
         open_settings(page)
         page.evaluate("document.querySelectorAll('#settingsDialog details').forEach(d=>d.open=true)")
@@ -606,8 +634,11 @@ def section_compact(browser, base):
     close_settings(page)
     check("I.opt-in.toolbar-and-panels", page.is_visible("#drawTools") and page.is_visible("#internalStrip") and page.is_visible("#structureSnapshot"))
     # the preset buttons: Full analysis == every legacy layer, Compact returns
+    goto(page, "xauusd-sample", 37)
+    sig, fb = analysis_blob(page), feed_blob(page)
     open_settings(page)
     page.click("#preset_full")
+    check("I.presets-never-touch-analysis-or-feed", analysis_blob(page) == sig and feed_blob(page) == fb)
     check("I.preset-full", page.evaluate("MSASSettings.layers") == LEGACY_FULL and page.evaluate("MSASSettings.view()") == "full")
     page.click("#preset_compact")
     check("I.preset-compact", page.evaluate("MSASSettings.layers") == COMPACT and page.get_attribute("#preset_compact", "aria-pressed") == "true")

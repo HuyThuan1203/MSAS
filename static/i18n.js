@@ -70,6 +70,11 @@ Object.assign(UI.en,{
  langLabel:'Language',themeNote:'Chart colours are fixed: solid canvas, no grid.',exportJson:'Export analysis JSON',
  live_delayed:'DELAYED',live_market_closed:'MARKET CLOSED',followLive:'LIVE ▸',followLatest:'Latest ▸',followTitle:'Return to the newest candle and follow it',
  freshAge:'{age} ago',freshUnknown:'age n/a',
+ live_cached:'CACHED',live_uncertain:'UNCERTAIN',live_unverified:'AGE UNKNOWN',
+ contGaps:'{count} gap(s)',contUncertain:'gaps',contUncertainLong:'uncertain, {count} unresolved gap(s)',contContinuous:'continuous',
+ tipFeed:'Feed: source age {age}, transport {transport}',tipStructure:'Structure: {state}',tipCached:'Cached: provider unreachable, showing stored closed history (not live).',
+ srcContinuity:'Structural continuity',
+ aboutApp:'MSAS {version}',aboutUnknown:'version unknown',aboutSchema:'schema {schema}',aboutCommit:'commit {commit}',aboutStandalone:'standalone offline page',aboutDesktop:'desktop app',aboutServer:'local server',
  viewPreset:'View preset',presetCompact:'Compact view',presetFull:'Full analysis',
  presetNote:'Compact: Main trend, MH / ML and S+ alerts. Full analysis: every layer of the earlier default view. Switches below change single layers.'
 });
@@ -87,6 +92,11 @@ Object.assign(UI.vi,{
  langLabel:'Ngôn ngữ',themeNote:'Màu biểu đồ cố định: nền đặc, không lưới.',exportJson:'Xuất JSON phân tích',
  live_delayed:'TRỄ',live_market_closed:'THỊ TRƯỜNG ĐÓNG',followLive:'TRỰC TIẾP ▸',followLatest:'Mới nhất ▸',followTitle:'Quay về nến mới nhất và theo dõi',
  freshAge:'{age} trước',freshUnknown:'chưa có độ mới',
+ live_cached:'BỘ NHỚ ĐỆM',live_uncertain:'CHƯA CHẮC',live_unverified:'CHƯA RÕ ĐỘ MỚI',
+ contGaps:'thiếu {count} đoạn',contUncertain:'có đoạn thiếu',contUncertainLong:'chưa chắc chắn, {count} đoạn thiếu chưa bù',contContinuous:'liên tục',
+ tipFeed:'Nguồn: độ mới {age}, kênh {transport}',tipStructure:'Cấu trúc: {state}',tipCached:'Bộ nhớ đệm: không kết nối được nguồn, đang hiển thị lịch sử nến đã đóng được lưu (không trực tiếp).',
+ srcContinuity:'Tính liên tục cấu trúc',
+ aboutApp:'MSAS {version}',aboutUnknown:'chưa rõ phiên bản',aboutSchema:'lược đồ {schema}',aboutCommit:'commit {commit}',aboutStandalone:'trang độc lập ngoại tuyến',aboutDesktop:'ứng dụng máy tính',aboutServer:'máy chủ cục bộ',
  viewPreset:'Chế độ xem',presetCompact:'Xem gọn',presetFull:'Phân tích đầy đủ',
  presetNote:'Xem gọn: xu hướng Chính, MH / ML và cảnh báo S+. Phân tích đầy đủ: mọi lớp của chế độ mặc định cũ. Các công tắc bên dưới đổi từng lớp.'
 });

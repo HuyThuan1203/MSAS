@@ -105,8 +105,11 @@ function setStatus(s,d=''){
  const back=$('returnLive');
  if(back)back.hidden=!key||!replay||blocked;
  const display=blocked?'gap':replay&&status==='live'?'replay':status;
- pill.hidden=!key;pill.dataset.status=display;
- pill.textContent=(display==='replay'?t('replay'):t('live_'+display))+
+ // The words come from the same classification as the badge next to the price (settings.js): never LIVE for a stale,
+ // cached, delayed or structurally uncertain stream.
+ const truth=display==='replay'?null:window.MSASSettings?.liveState?.();
+ pill.hidden=!key;pill.dataset.status=truth||display;
+ pill.textContent=(display==='replay'?t('replay'):truth?(window.MSASSettings.liveLabel()):t('live_'+display))+
    (warmup?' · '+t('warmup'):'');
  if(key&&S()?.isLive()){
   const provider=(lineage||key).split(/[|:]/)[0];
@@ -282,5 +285,6 @@ const ready=(async()=>{
   return configuredKeys()[0]||null;
  }catch(_){return null;}
 })();
-window.MSASLive={view,ready,open,close,decorate,status:()=>({key,lineage,status,detail,generation:gen,blocked})};
+window.MSASLive={view,ready,open,close,decorate,refresh:()=>setStatus(status,detail),
+ status:()=>({key,lineage,status,detail,generation:gen,blocked,cached,uncertain,gaps:missing,warmup})};
 })();
