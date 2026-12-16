@@ -247,7 +247,9 @@ def section_layers(browser, base):
     mb, ma = run_toggle("internal", lambda c: count(c, r"^iS[HL]\b"), "internal")
     check("B.internal.drawn-in-full-view", mb >= 1 and ma == 0, f"{mb}->{ma}")
     goto(page, "xauusd-sample", 37)
-    run_toggle("swings", lambda c: sum(1 for x in c if x[0] == "arc"), "swings")
+    # UI-04: the Structure feature is gone: no setting for it, no zig-zag node markers or HH/HL/LH/LL/SH?/SL? labels, MH/ML stay
+    check("B.structure-removed.no-setting-row", page.evaluate("document.getElementById('pref_swings')")is None and "swings" not in page.evaluate("Object.keys(MSASSettings.layers)"))
+    check("B.structure-removed.no-pivot-labels", count(frame(page), r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and count(frame(page), r"^(MH|ML)\b") >= 2)
     mb, ma = run_toggle("major_reversal", lambda c: count(c, r"^MSS S\+"), "mss-s")
     check("B.mss-s.label-hidden", mb == 1 and ma == 0)
     mb, ma = run_toggle("cisd", lambda c: count(c, r"^CISD B"), "cisd-b")
@@ -286,17 +288,14 @@ def section_layers(browser, base):
     check("B.dom-layers.analysis-and-feed-unchanged", analysis_blob(page) == sig and feed_blob(page) == fb)
     set_pref(page, "drawTools", True); set_pref(page, "advancedPanels", True)
 
-    # legacy toolbar buttons are views of the same preferences
-    page.evaluate("document.getElementById('toggleStructure').click()")
-    check("B.legacy-structure-master", page.evaluate("['mhml','internal','swings'].every(k=>MSASSettings.get(k)===false)"))
-    page.evaluate("document.getElementById('toggleStructure').click()")
-    check("B.legacy-structure-master-on", page.evaluate("['mhml','internal','swings'].every(k=>MSASSettings.get(k)===true)"))
+    # the remaining toolbar buttons are views of the same preferences; the Structure master button no longer exists (UI-04)
+    check("B.structure-button-removed", page.evaluate("document.getElementById('toggleStructure')") is None)
     page.evaluate("document.getElementById('toggleS').click()")
     check("B.legacy-S-button-syncs-settings", page.evaluate("MSASSettings.get('major_reversal')===false&&document.getElementById('pref_major_reversal').checked===false"))
     page.evaluate("document.getElementById('toggleS').click()")
 
     # theme unchanged with everything off
-    for k in ["mhml", "internal", "swings", "major_reversal", "mss_weak", "cisd", "fvg", "inside", "priceLabels"]:
+    for k in ["mhml", "internal", "major_reversal", "mss_weak", "cisd", "fvg", "inside", "priceLabels"]:
         page.evaluate(f"MSASSettings.set('{k}',false)")
     frame(page)
     px = page.evaluate("(()=>{const c=document.getElementById('chart'),g=c.getContext('2d').getImageData(Math.round(c.width*.5),3,1,1).data;return [g[0],g[1],g[2]];})()")
@@ -570,10 +569,10 @@ def section_viewports(browser, base):
         ctx.close()
 
 
-LEGACY_FULL = {"mhml": True, "internal": True, "swings": True, "fvg": True, "fvgZones": False, "inside": True, "raw": False,
+LEGACY_FULL = {"mhml": True, "internal": True, "fvg": True, "fvgZones": False, "inside": True, "raw": False,
                "major_reversal": True, "mss_weak": True, "cisd": True, "volume": False, "priceLabels": True, "drawTools": True,
                "advancedPanels": True}
-COMPACT = {"mhml": True, "internal": False, "swings": False, "fvg": False, "fvgZones": False, "inside": False, "raw": False,
+COMPACT = {"mhml": True, "internal": False, "fvg": False, "fvgZones": False, "inside": False, "raw": False,
            "major_reversal": True, "mss_weak": True, "cisd": True, "volume": False, "priceLabels": True, "drawTools": False,
            "advancedPanels": False}
 
@@ -611,7 +610,7 @@ def section_compact(browser, base):
     check("I.critical-error-visible", page.is_visible("#errorbox") and "Critical data error" in page.inner_text("#errorbox"), "", page)
     page.evaluate("MSASStudio.setError('')")
     # every advanced layer is opt-in and appears when switched on
-    cases = [("internal", lambda c: count(c, r"^iS[HL]\b")), ("swings", lambda c: sum(1 for x in c if x[0] == "arc")),
+    cases = [("internal", lambda c: count(c, r"^iS[HL]\b")),
              ("inside", lambda c: count(c, r"^IB ")),
              ("fvg", lambda c: count(c, r"· FVG")), ("fvgZones", lambda c: count(c, r"^FVG[+−]$"))]
     set_pref(page, "internal", True)
@@ -712,7 +711,17 @@ def section_migration(browser, base):
     ctx, page = case("v2-draw-visible", json.dumps({"v": 2, "layers": {"drawTools": True}}), expect={**COMPACT, "drawTools": True}, status="ok", hidden=[False, True])
     ctx.close()
     # a newer schema is read best-effort
-    ctx, page = case("newer", json.dumps({"v": 9, "layers": {"swings": True, "future_key": 1}}), expect={**COMPACT, "swings": True}, status="newer")
+    ctx, page = case("newer", json.dumps({"v": 9, "layers": {"swings": True, "future_key": 1}}), expect=COMPACT, status="newer")
+    ctx.close()
+    # UI-04: a stored v1 Full profile that still carries the removed `swings` key loads, drops the key, keeps every other choice
+    # and draws no zig-zag / pivot labels (MH / ML stay)
+    raw = json.dumps({"v": 1, "layers": {**LEGACY_FULL, "swings": True}})
+    ctx, page = case("v1-full-with-removed-swings", raw, expect=LEGACY_FULL, status="migrated", hidden=[False, False])
+    cmds = goto(page, "xauusd-sample", 37)
+    check("J.v1-full-with-removed-swings.no-structure-drawn", count(cmds, r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and sum(1 for c in cmds if c[0] == "arc") <= 2 and count(cmds, r"^(MH|ML)\b") >= 2,
+          str([t for t in texts(cmds) if re.match(r"(SH|SL|HH|HL|LH|LL|MH|ML)", str(t))]))
+    set_pref(page, "raw", True)
+    check("J.v1-full-with-removed-swings.key-dropped-on-next-change", stored(page) == {"v": 2, "layers": {**LEGACY_FULL, "raw": True}}, str(stored(page)))
     ctx.close()
     # unknown keys and non-boolean values are ignored
     ctx, page = case("junk-values", json.dumps({"v": 2, "layers": {"mhml": "yes", "volume": 1, "bogus": True, "inside": True}}), expect={**COMPACT, "inside": True}, status="ok")

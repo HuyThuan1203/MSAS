@@ -11,8 +11,8 @@ constants, exactly what must be drawn:
 
   * MH/ML and iSH/iSL lines: stroke colour, start x at the pivot, y at the price, label text;
   * MH/ML pivot markers at the pivot candle;
-  * the swing polyline = analysis.confirmed (every vertex), swing markers for every
-    confirmed/pending swing in view (latest accepted pivots, no stale or future ones);
+  * NO swing polyline and NO swing markers / HH-HL-LH-LL labels (the Structure feature was removed from the chart, UI-04;
+    the engine still computes the swings: the cold analysis is compared in full);
   * MSS S+ / MSS C / CISD B labels: one per event with at<=i in view, anchored at the
     closed event candle, coincident labels never overlap, none from the future;
   * the studio's visible analysis object == cold analysis (no stale cache).
@@ -74,10 +74,8 @@ ORACLE = r"""i=>{
   lines.push({label:m[0],price:m[1].price,color:m[2],x1:Math.max(left,xAt(m[1].index)),x2:left+innerW,y});}
  const majors=L.mhml?[ex.majorHigh,ex.majorLow].filter(Boolean).filter(p=>p.index>=first&&p.index<first+count)
    .map(p=>({x:xAt(p.index),y:yAt(p.price),label:(p.type==='SH'?'MH':'ML')})):[];
- const poly=L.swings&&b.confirmed.length>1?b.confirmed.map(n=>[xAt(n.index),yAt(n.price)]):null;
- const ids=L.mhml?[ex.majorHigh?.id,ex.majorLow?.id]:[];
- const markers=L.swings?b.swings.filter(q=>q.index>=first&&q.index<first+count&&['confirmed','pending'].includes(q.structStatus)&&!ids.includes(q.id))
-   .map(q=>({x:xAt(q.index),y:yAt(q.price),r:q.structStatus==='confirmed'?4.3:3.4,text:q.structStatus==='confirmed'?(q.comp||q.type):q.type+'?'})):[];
+ const poly=null;   // UI-04: the zig-zag is no longer drawn
+ const markers=[];  // UI-04: no swing markers / pivot labels
  const K={major_reversal:'MSS S+',mss_weak:'MSS C',cisd:'CISD B'};
  const signals=b.advanced.events.filter(e=>K[e.kind]&&L[e.kind]&&e.at<=i&&e.at>=first&&e.at<first+count).map(e=>{
    const f=e.data?.fvg,up=e.data?.direction==='up',c=rows[e.at];
@@ -120,20 +118,15 @@ def check(o, i, where):
             bad.append(f'{m["label"]} pivot marker missing')
     if sum(1 for t in texts if ' · ' in t[1] and t[1].split(' · ')[0] in ('MH', 'ML')) != len(o['majors']):
         bad.append('MH/ML pivot marker label count')
-    poly = [s for s in strokes if s[1] == '#265dd4']
-    if o['poly'] is None:
-        if poly:
-            bad.append('swing polyline drawn without two confirmed pivots')
-    else:
-        pts = [[p[1], p[2]] for p in poly[0][3]] if len(poly) == 1 else None
-        if pts is None or len(pts) != len(o['poly']) or not all(near(a[0], b[0]) and near(a[1], b[1]) for a, b in zip(pts, o['poly'])):
-            bad.append(f'swing polyline != confirmed pivots ({len(o["poly"])} expected, got {None if pts is None else len(pts)})')
+    # UI-04: the Structure feature is gone: no zig-zag polyline, no swing node markers, no HH/HL/LH/LL/SH/SL labels.
+    if any(s[1] == '#265dd4' for s in strokes):
+        bad.append('swing polyline drawn (the Structure zig-zag was removed)')
     small = [a for a in arcs if near(a[3], 4.3) or near(a[3], 3.4)]
-    if len(small) != len(o['markers']) or not all(any(near(a[1], m['x']) and near(a[2], m['y']) and near(a[3], m['r']) for a in small) for m in o['markers']):
-        bad.append(f'swing markers {len(small)} != {len(o["markers"])} accepted/pending in view')
-    for m in o['markers']:
-        if not any(t[1] == m['text'] for t in texts):
-            bad.append(f'swing label {m["text"]} missing')
+    if small:
+        bad.append(f'{len(small)} swing node markers drawn (removed with the Structure feature)')
+    pivots = [t[1] for t in texts if t[1] in ('SH', 'SL', 'HH', 'HL', 'LH', 'LL', 'SH?', 'SL?')]
+    if pivots:
+        bad.append(f'pivot labels drawn {pivots}')
     sig_texts = [t for t in texts if t[1].startswith(('MSS S+', 'MSS C', 'CISD B'))]
     want = sorted(s['text'] for s in o['signals'])
     if sorted(t[1] for t in sig_texts) != want:
@@ -229,7 +222,7 @@ def main():
             page.add_init_script(TRACE)
             # The compact first-install view hides most layers; the parity oracle checks EVERY layer, so seed the full view
             # as an explicit (stored) user choice, exactly what a user of the Full analysis preset has.
-            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:2,layers:{mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true}}))")
+            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:2,layers:{mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true}}))")
             page.set_default_timeout(10000)
             page.goto(f'http://127.0.0.1:{http.server_port}/?diagnostics=1')
             page.wait_for_function("document.querySelector('#datasetSelect option') && window.MSASStudio?.snapshot")

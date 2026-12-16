@@ -21,7 +21,6 @@ alert (S+). Every advanced layer is opt-in. `LEGACY_DEFAULTS` is what V7 showed;
 | priceLabels | Axis values, last-price line/pill, level values | **on** | |
 | mss_weak / cisd | MSS C / CISD B labels | off | rendered when on, coincident C + B both |
 | internal | Internal levels iSH / iSL | off | |
-| swings | Swing points SH / SL and path | off | |
 | inside | Inside Bars | off | |
 | fvg | FVG strength suffix on MSS/CISD labels | off | |
 | fvgZones | FVG zones | off | |
@@ -33,8 +32,13 @@ Critical data errors (`#errorbox`), the live notice and the status badge are nev
 strip above the chart: the feed's snapshot table is part of the hidden panels (its cells stay in the DOM for audits); event
 narratives are event text and are not rewritten.
 
-The old overlay-bar buttons (Structure, Inside bar, S+, C, B, Candidates) remain and share state with the drawer
-(`Structure` is the master for mhml + internal + swings).
+The overlay-bar buttons (Inside bar, S+, C, B, Candidates) share state with the drawer. The former `Structure` master button and the
+`swings` layer (zig-zag polyline and HH / HL / LH / LL / SH? / SL? labels) were **removed** (feedback UI-04): the engine still computes
+the swings (`analysis.swings`, `analysis.confirmed`, JSON export), only the drawing and its controls are gone. MH / ML and the internal
+levels have their own switches (`mhml`, `internal`) and no longer depend on a master. A stored preference that still carries the old
+`swings` key (v1 Full profile, v2, newer schema) loads without error: unknown keys are ignored by `MSASPrefsCore`, every other choice is
+kept, and the key disappears from storage on the next change (`tests/test_v71_ui_settings.js`, `scripts/v7_ui_settings_e2e.py` case
+`v1-full-with-removed-swings`).
 
 ## Persistence, versioning and migration
 `localStorage["msas.prefs.v1"] = {"v":2,"layers":{...}}` (the key keeps its name: older builds and the first-paint script read it).

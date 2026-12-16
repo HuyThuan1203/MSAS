@@ -57,7 +57,7 @@ let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,las
 let cache=new Map(),hover=null,geo=null,transition=null;
 // Display preferences live in static/settings.js (localStorage msas.prefs.v1). They only change drawing.
 // Fallback keeps the page working if settings.js is not shipped (e.g. an older staged payload).
-const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true},cbs=[];
+const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true},cbs=[];
  return {layers:l,onChange:f=>cbs.push(f),set(k,v){l[k]=!!v;cbs.forEach(f=>f());},relabel(){},setLiveStatus(){}};})();
 const layers=P.layers;
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
@@ -365,22 +365,6 @@ function draw(now=performance.now()){
    ctx.fillText(label,left+innerW-5,yy+(m.label==='ML'?12:-6));ctx.restore();
   }
  }
- const accepted=analysis.confirmed;
- if(layers.swings&&accepted.length>1){
-  ctx.save();ctx.beginPath();ctx.rect(left,top,innerW,innerH);ctx.clip();
-  ctx.beginPath();let drawn=false;
-  for(let i=0;i<accepted.length;i++){
-   const node=accepted[i],x=xAt(node.index),y=yAt(node.price);
-   if(i===0){ctx.moveTo(x,y);drawn=true;continue;}
-   if(tr&&tr.added.has(node.id)){
-    const last=accepted[i-1],xx=lerp(xAt(last.index),x,k),yy=lerp(yAt(last.price),y,k);
-    ctx.lineTo(xx,yy);
-    if(k<1){drawn=true;break;}
-   }else ctx.lineTo(x,y);
-  }
-  if(drawn){ctx.strokeStyle='#265dd4';ctx.lineWidth=2.3;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();}
-  ctx.restore();
- }
  ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
  for(let i=first;i<=Math.min(current,first+count-1);i++){
   const c=candles[i],x=xAt(i),up=c.close>=c.open,style=up?THEME.candles.up:THEME.candles.down;
@@ -390,26 +374,10 @@ function draw(now=performance.now()){
   ctx.restore();
  }
  ctx.restore();
- if(layers.swings||layers.raw){
-  const labels=[];
+ if(layers.raw){
   for(const s of analysis.swings){if(s.index<first||s.index>=first+count)continue;
    const x=xAt(s.index),y=yAt(s.price);
-   if(layers.raw){ctx.save();ctx.strokeStyle=s.status==='inside_rejected'?'#ac4b47':PALETTE.raw;ctx.lineWidth=1.15;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();if(s.status!=='eligible'){ctx.beginPath();ctx.moveTo(x-3.5,y-3.5);ctx.lineTo(x+3.5,y+3.5);ctx.moveTo(x+3.5,y-3.5);ctx.lineTo(x-3.5,y+3.5);ctx.stroke();}ctx.restore();}
-   if(!layers.swings||!['confirmed','pending'].includes(s.structStatus))continue;
-   if(layers.mhml&&[analysis.advanced?.external.majorHigh?.id,analysis.advanced?.external.majorLow?.id].includes(s.id))continue;
-   const full=s.structStatus==='confirmed',col=!full?'#647a8a':s.type==='SH'?'#2859aa':'#0b7866';
-   ctx.save();const newAccepted=tr&&tr.added.has(s.id);if(newAccepted)ctx.globalAlpha=.3+.7*k;
-   ctx.fillStyle=full?col:THEME.background;ctx.strokeStyle=col;ctx.lineWidth=1.5;
-   ctx.beginPath();ctx.arc(x,y,full?4.3:3.4,0,Math.PI*2);ctx.fill();ctx.stroke();
-   const label=full?(s.comp||s.type):s.type+'?';ctx.font='bold 10px ui-sans-serif,sans-serif';
-   const ww=ctx.measureText(label).width+16,hh=20;
-   const posX=Math.max(left+ww/2,Math.min(left+innerW-ww/2,x));
-   let posY=Math.max(top+5,Math.min(bottom-hh-5,y+(s.type==='SH'?-34:16)));
-   for(let j=0;j<7;j++){if(!labels.some(b=>posX-ww/2<b.x+b.w+2&&posX+ww/2>b.x-2&&posY<b.y+b.h+3&&posY+hh>b.y-3))break;posY+=s.type==='SH'?-22:22;posY=Math.max(top+3,Math.min(bottom-hh-3,posY));}
-   labels.push({x:posX-ww/2,y:posY,w:ww,h:hh});
-   ctx.strokeStyle=col;ctx.globalAlpha*=.43;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(posX,posY+(s.type==='SH'?hh:0));ctx.stroke();ctx.globalAlpha=newAccepted?.3+.7*k:1;
-   ctx.fillStyle=full?'#edf4fb':'#f1f5f8';ctx.strokeStyle=col;ctx.lineWidth=.75;ctx.beginPath();ctx.roundRect(posX-ww/2,posY,ww,hh,5);ctx.fill();ctx.stroke();
-   ctx.textAlign='center';ctx.fillStyle=full?'#21364a':'#4c6373';ctx.fillText(label,posX,posY+14);ctx.restore();
+   ctx.save();ctx.strokeStyle=s.status==='inside_rejected'?'#ac4b47':PALETTE.raw;ctx.lineWidth=1.15;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();if(s.status!=='eligible'){ctx.beginPath();ctx.moveTo(x-3.5,y-3.5);ctx.lineTo(x+3.5,y+3.5);ctx.moveTo(x+3.5,y-3.5);ctx.lineTo(x-3.5,y+3.5);ctx.stroke();}ctx.restore();
   }
  }
  // Anchor labels exactly at the currently active Major pivot candles. A marker
@@ -639,15 +607,11 @@ $('next').addEventListener('click',()=>{stop();stepTo(current+1);});
 $('scrubber').addEventListener('input',e=>{stop();stepTo(Number(e.target.value),{animate:true});});
 $('speed').addEventListener('change',e=>{speed=Number(e.target.value)||1;acc=0;lastFrame=0;if(playing)schedule();});
 const LAYER_BUTTONS=[['toggleInside','inside'],['toggleRaw','raw'],['toggleS','major_reversal'],['toggleC','mss_weak'],['toggleB','cisd']];
-const structureOn=()=>layers.mhml||layers.internal||layers.swings;
 function syncLayerButtons(){
  for(const [id,property] of LAYER_BUTTONS)$(id).setAttribute('aria-pressed',String(!!layers[property]));
- $('toggleStructure').setAttribute('aria-pressed',String(structureOn()));
  if(analysis)updateFeed(false);schedule();
 }
 for(const [id,property] of LAYER_BUTTONS)$(id).addEventListener('click',()=>P.set(property,!layers[property]));
-// The legacy Structure button is the master for the three independent structure layers.
-$('toggleStructure').addEventListener('click',()=>{const v=!structureOn();for(const k of ['mhml','internal','swings'])P.set(k,v);});
 P.onChange(syncLayerButtons);syncLayerButtons();
 $('events').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 $('csvFile').addEventListener('change',evt=>{

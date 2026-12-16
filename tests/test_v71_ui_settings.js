@@ -9,15 +9,17 @@ const root=path.resolve(__dirname,'..');
 const Core=require('../static/settings.js');
 const I=require('../static/i18n.js');
 
-const COMPACT={mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:false,advancedPanels:false};
-const V7={mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true};
+const COMPACT={mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:false,advancedPanels:false};
+const V7={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true};
 assert.deepEqual({...Core.DEFAULTS},COMPACT,'first-install defaults are the compact view');
+// UI-04: the Structure feature (swings / zigzag / HH-HL-LH-LL) is gone from the schema; the engine still computes the swings.
+assert(!Core.KEYS.includes('swings')&&!('swings' in Core.DEFAULTS)&&!('swings' in Core.LEGACY_DEFAULTS),'the removed swings key is not part of the schema');
 assert.deepEqual({...Core.LEGACY_DEFAULTS},V7,'LEGACY_DEFAULTS is what V7 (schema 1) showed');
 assert.equal(Core.SCHEMA,2);
 assert.equal(Core.KEY,'msas.prefs.v1','the storage key never moves (older builds and the first-paint script read it)');
 assert(Object.isFrozen(Core.DEFAULTS)&&Object.isFrozen(Core.LEGACY_DEFAULTS));
 // compact: Main levels + S+ only; every advanced layer opt-in
-for(const k of ['internal','swings','inside','fvg','fvgZones','raw','volume','drawTools','advancedPanels'])assert.equal(Core.DEFAULTS[k],false,k+' must be opt-in');
+for(const k of ['internal','inside','fvg','fvgZones','raw','volume','drawTools','advancedPanels'])assert.equal(Core.DEFAULTS[k],false,k+' must be opt-in');
 // Repo rule (CLAUDE.md UI): MSS S+ / C and CISD B are shown on the closed-bar chart by default, never only in the feed.
 for(const k of ['major_reversal','mss_weak','cisd'])assert.equal(Core.DEFAULTS[k],true,k+' must be ON in the compact default');
 for(const k of ['mhml','major_reversal','priceLabels'])assert.equal(Core.DEFAULTS[k],true,k);
@@ -35,7 +37,10 @@ const cases=[
  ['v2 only explicit choices',JSON.stringify({v:2,layers:{internal:true}}),{...COMPACT,internal:true},'ok'],
  ['v2 empty',JSON.stringify({v:2,layers:{}}),COMPACT,'ok'],
  ['v2 junk ignored',JSON.stringify({v:2,layers:{mhml:'yes',volume:1,bogus:true,inside:true,raw:null}}),{...COMPACT,inside:true},'ok'],
- ['newer schema best-effort',JSON.stringify({v:7,layers:{swings:true,future:true}}),{...COMPACT,swings:true},'newer'],
+ ['newer schema best-effort, removed key dropped',JSON.stringify({v:7,layers:{swings:true,volume:true,future:true}}),{...COMPACT,volume:true},'newer'],
+ ['v1 Full profile that stored swings=true (the removed Structure key) loads; the key is dropped, every other choice kept',JSON.stringify({v:1,layers:{...V7,swings:true,volume:true,mhml:false}}),{...V7,volume:true,mhml:false},'migrated'],
+ ['v1 swings=false (user had hidden the zigzag) loads unchanged otherwise',JSON.stringify({v:1,layers:{...V7,swings:false}}),V7,'migrated'],
+ ['v2 stored swings choice is ignored, neighbours kept',JSON.stringify({v:2,layers:{swings:true,internal:true}}),{...COMPACT,internal:true},'ok'],
  ['not json','{not json',COMPACT,'corrupt'],
  ['json string',JSON.stringify('x'),COMPACT,'corrupt'],
  ['json null','null',COMPACT,'corrupt'],
@@ -54,6 +59,7 @@ assert.equal({}.mhml,undefined,'Object.prototype untouched');
 // serialize: only known boolean keys, always v2, never the effective defaults
 assert.equal(Core.serialize({}),'{"v":2,"layers":{}}');
 assert.equal(Core.serialize({volume:true,bogus:true,mhml:'x'}),'{"v":2,"layers":{"volume":true}}');
+assert.equal(Core.serialize({swings:true,volume:true}),'{"v":2,"layers":{"volume":true}}','a later change drops the removed key from storage');
 // a v1 -> v2 round trip keeps the visible view exactly
 for(const raw of [JSON.stringify({v:1,layers:V7}),JSON.stringify({v:1,layers:{...V7,swings:false}}),JSON.stringify({v:1,layers:{volume:true}})]){
  assert.deepEqual(eff(Core.serialize(Core.parse(raw).explicit)),eff(raw),'round trip changed the view');

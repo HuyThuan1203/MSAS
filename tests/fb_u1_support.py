@@ -17,8 +17,24 @@ import v71_ui_harness as H  # noqa: E402,F401
 BG = (198, 210, 223)          # #c6d2df, the solid chart canvas
 
 
+# Canvas call recorder for #chart: a frame starts at clearRect; records strokes (colour, width, path) and texts.
+TRACE = r"""
+window.__ops=[];
+(()=>{const P=CanvasRenderingContext2D.prototype,wrap=(n,f)=>{const o=P[n];P[n]=function(...a){if(this.canvas&&this.canvas.id==='chart')f(this,a);return o.apply(this,a);};};
+ let path=[];
+ wrap('clearRect',()=>{window.__ops=[];path=[];});
+ wrap('beginPath',()=>{path=[];});
+ wrap('moveTo',(c,a)=>path.push(['M',a[0],a[1]]));
+ wrap('lineTo',(c,a)=>path.push(['L',a[0],a[1]]));
+ wrap('stroke',c=>window.__ops.push(['stroke',String(c.strokeStyle),c.lineWidth,path.slice(),[...c.getLineDash()]]));
+ wrap('fillText',(c,a)=>window.__ops.push(['text',String(a[0]),a[1],a[2]]));
+ wrap('fillRect',(c,a)=>window.__ops.push(['rect',String(c.fillStyle),a[0],a[1],a[2],a[3],c.globalAlpha]));
+})();
+"""
+
+
 def open_page(browser, base, w=1440, h=900, dpr=1, path='/?diagnostics=1', storage=None, touch=False, locale='en-US',
-              wait_replay=True):
+              wait_replay=True, init=()):
     """Like H.open_page with a device scale factor. ``storage`` is a JS snippet run once before the page scripts."""
     ctx = browser.new_context(viewport={'width': w, 'height': h}, device_scale_factor=dpr, has_touch=touch,
                               reduced_motion='reduce', locale=locale)
@@ -27,6 +43,8 @@ def open_page(browser, base, w=1440, h=900, dpr=1, path='/?diagnostics=1', stora
     page.on('pageerror', lambda e: page.errs.append('pageerror: ' + str(e)))
     page.on('console', lambda m: page.errs.append('console: ' + m.text)
             if m.type == 'error' and 'favicon' not in m.text else None)
+    for script in init:
+        page.add_init_script(script)
     if storage:
         page.add_init_script("if(!sessionStorage.getItem('u1seed')){%s;sessionStorage.setItem('u1seed','1');}" % storage)
     page.goto(base + path, wait_until='networkidle')

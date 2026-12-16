@@ -29,17 +29,19 @@ const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=2;
 // First-install (compact) view: one chart, Main trend + MH/ML, and the MSS/CISD signals (S+, C, B) on the closed-bar chart.
 // Repo rule: MSS and CISD must be visible on the actual chart (coincident C+B never dropped); advanced layers stay opt-in.
 const DEFAULTS=Object.freeze({
- mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,
+ mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,
  major_reversal:true,mss_weak:true,cisd:true,
  volume:false,priceLabels:true,drawTools:false,advancedPanels:false
 });
 // What V7 (schema 1) showed by default; also the "Full analysis" preset.
 const LEGACY_DEFAULTS=Object.freeze({
- mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,
+ mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,
  major_reversal:true,mss_weak:true,cisd:true,
  volume:false,priceLabels:true,drawTools:true,advancedPanels:true
 });
 const KEYS=Object.keys(DEFAULTS);
+// A stored key outside KEYS (e.g. the removed Structure key `swings`) is ignored here, so it never reaches the live layers and
+// is dropped from storage on the next write; every other choice is read as before.
 const bools=src=>{const out={};if(src&&typeof src==='object'&&!Array.isArray(src))for(const k of KEYS)if(typeof src[k]==='boolean')out[k]=src[k];return out;};
 /** raw localStorage text -> {explicit, status:'none'|'ok'|'migrated'|'corrupt'|'newer', version} */
 function parse(raw){
@@ -146,7 +148,7 @@ const presetOf=()=>Object.keys(PRESETS).find(n=>Object.keys(DEFAULTS).every(k=>l
 const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
  {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
- {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['swings','lySwings'],['major_reversal','lyS'],['mss_weak','lyC'],['cisd','lyB'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
+ {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['major_reversal','lyS'],['mss_weak','lyC'],['cisd','lyB'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
  {id:'advanced',title:'gAdvanced',open:false,rows:[['raw','lyCandidates'],['advancedPanels','lyAdvPanels']],build:buildAdvanced}
