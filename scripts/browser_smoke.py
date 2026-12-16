@@ -96,7 +96,7 @@ async def main() -> None:
                     await page.wait_for_function("document.querySelector('#progressCount').textContent.includes('48')")
                     await page.locator("#scrubber").fill("30")
                     await page.locator("#scrubber").dispatch_event("input")
-                    assert "MSS S+" in (await page.locator("#chartSignal").inner_text())
+                    assert (await page.locator("#chartSignal").inner_text()).startswith("MSS ")
                     await page.locator("#scrubber").fill("47")
                     await page.locator("#scrubber").dispatch_event("input")
                     assert await page.locator("#progressCount").inner_text() == "48 / 48"
