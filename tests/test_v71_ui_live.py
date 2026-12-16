@@ -220,6 +220,17 @@ class TestBadge(unittest.TestCase):
         self.live.series.step()
         self.assertEqual(self.wait_state('live')['label'], 'LIVE')
 
+    def test_hung_status_endpoint_never_leaves_the_badge_on_live(self):
+        # G10 finding: the server stops answering (hang, not an error). The last good poll said "0.0 s old" and the
+        # old code kept showing it for ever. Age must keep running on the client and the poll must time out.
+        self.live.series.step()
+        self.wait_state('live')
+        self.page.route('**/api/live/status*', lambda route: None)     # request stays pending, never answered
+        self.page.wait_for_function("document.getElementById('feedState').dataset.status!=='live'", timeout=9000)
+        b = self.badge()
+        self.never_live(b)
+        self.assertIn(b['status'], ('delayed', 'stale', 'unverified'), b)
+
     def test_gap_while_repairing_is_never_live(self):
         self.live.series.step()
         self.wait_state('live')

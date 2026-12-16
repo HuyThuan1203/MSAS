@@ -266,7 +266,8 @@ function relabel(){
 
 /* ---- live status badge ------------------------------------------------ */
 let injected=null;                         // test hook / explicit view: {status,transport,freshness_ms,detail}
-let server=null,fetchedKey='',inflight=false,tick=0;
+let server=null,serverAt=0,fetchedKey='',inflight=false,tick=0;
+const POLL_TIMEOUT_MS=3000;
 function liveKey(){return window.MSASLive?.status().key||'';}
 function stateLabel(s){
  const key='live_'+s;const v=t(key);
@@ -290,7 +291,9 @@ function currentView(){
  const uncertain=server?st?.continuity==='uncertain':!!c.uncertain;
  const gaps=server?Number(st?.unresolved_gaps??server.gaps??0):Number(c.gaps||0);
  const cached=server?!!server.cached:!!c.cached;
- return {status,transport:server?.transport,freshness_ms:server?.freshness_ms,detail:c.detail||server?.detail||'',
+ // The reported age was true when the poll answered; it keeps growing while no newer poll arrives (a hung server must not read 0.0 s).
+  const fresh=server&&server.freshness_ms!=null&&Number.isFinite(Number(server.freshness_ms))?Number(server.freshness_ms)+Math.max(0,performance.now()-serverAt):server?.freshness_ms;
+ return {status,transport:server?.transport,freshness_ms:fresh,detail:c.detail||server?.detail||'',
   cached,continuity:uncertain?'uncertain':'continuous',gaps};
 }
 function contText(view){
@@ -334,8 +337,11 @@ async function poll(){
  if(!key||injected||inflight||window.MSASOfflineAPI){if(!key)server=null;return;}
  inflight=true;
  try{
-  const r=await fetch('/api/live/status?subscription_id='+encodeURIComponent(key),{cache:'no-store'});
-  if(r.ok&&liveKey()===key)server=await r.json();else server=null;
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),POLL_TIMEOUT_MS);   // a hung request must not freeze the badge
+  try{
+   const r=await fetch('/api/live/status?subscription_id='+encodeURIComponent(key),{cache:'no-store',signal:ac.signal});
+   if(r.ok&&liveKey()===key){server=await r.json();serverAt=performance.now();}else server=null;
+  }finally{clearTimeout(to);}
  }catch(_){server=null;}
  finally{inflight=false;}
 }
