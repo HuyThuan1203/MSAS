@@ -258,4 +258,7 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 @media (max-width:550px){.settings-drawer{width:100vw}}
 html[data-hide-draw] .draw-tools{display:none}
 html[data-hide-adv] .internal-strip,html[data-hide-adv] .snapshot-internal,html[data-hide-adv] .snapshot-internal+.snapshot-pivots{display:none}
+/* Compact view: the Main strip above the chart already states trend, MH and ML; the feed keeps only the event stream. */
+html[data-hide-adv] .structure-snapshot{display:none}
+.set-presets{gap:8px;flex-wrap:wrap;justify-content:flex-start}.set-presets .upload-btn[aria-pressed="true"]{background:#0f6b55;border-color:#2fb592;color:#fff}
 html[data-hide-adv] .structure-statusbar{grid-template-columns:1fr}

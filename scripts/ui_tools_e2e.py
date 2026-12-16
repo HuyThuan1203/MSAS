@@ -115,6 +115,8 @@ async def load(browser, base, w=1440, h=900, dsf=1, path="/?diagnostics=1", buck
     ctx = await browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=dsf, locale="en-US")
     page = await ctx.new_page()
     attach(page, bucket if bucket is not None else ERRORS)
+    # The drawing toolbar is an opt-in layer in the compact first-install view (V7.1 I20): these tests opt in.
+    await page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:2,layers:{drawTools:true}}))")
     await page.goto(base + path, wait_until="networkidle")
     await page.wait_for_function("document.querySelector('#progressCount').textContent.includes('40')")
     await page.wait_for_function("window.MSASDraw && MSASDraw.toCanvas({t:MSASStudio.snapshot().candles[0].time,d:0,p:1})")

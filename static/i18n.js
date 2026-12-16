@@ -69,7 +69,9 @@ Object.assign(UI.en,{
  lyCandidates:'Candidate swings (raw)',lyAdvPanels:'Internal structure panels',lyDiag:'Diagnostics mode',lyDiagOn:'On (?diagnostics=1)',lyDiagOff:'Off',
  langLabel:'Language',themeNote:'Chart colours are fixed: solid canvas, no grid.',exportJson:'Export analysis JSON',
  live_delayed:'DELAYED',live_market_closed:'MARKET CLOSED',followLive:'LIVE ▸',followLatest:'Latest ▸',followTitle:'Return to the newest candle and follow it',
- freshAge:'{age} ago',freshUnknown:'age n/a'
+ freshAge:'{age} ago',freshUnknown:'age n/a',
+ viewPreset:'View preset',presetCompact:'Compact view',presetFull:'Full analysis',
+ presetNote:'Compact: Main trend, MH / ML and S+ alerts. Full analysis: every layer of the earlier default view. Switches below change single layers.'
 });
 Object.assign(UI.vi,{
  settings:'Cài đặt',settingsTitle:'Cài đặt hiển thị',settingsClose:'Đóng',settingsReset:'Về mặc định',
@@ -84,7 +86,9 @@ Object.assign(UI.vi,{
  lyCandidates:'Swing ứng viên (thô)',lyAdvPanels:'Bảng cấu trúc phụ',lyDiag:'Chế độ chẩn đoán',lyDiagOn:'Bật (?diagnostics=1)',lyDiagOff:'Tắt',
  langLabel:'Ngôn ngữ',themeNote:'Màu biểu đồ cố định: nền đặc, không lưới.',exportJson:'Xuất JSON phân tích',
  live_delayed:'TRỄ',live_market_closed:'THỊ TRƯỜNG ĐÓNG',followLive:'TRỰC TIẾP ▸',followLatest:'Mới nhất ▸',followTitle:'Quay về nến mới nhất và theo dõi',
- freshAge:'{age} trước',freshUnknown:'chưa có độ mới'
+ freshAge:'{age} trước',freshUnknown:'chưa có độ mới',
+ viewPreset:'Chế độ xem',presetCompact:'Xem gọn',presetFull:'Phân tích đầy đủ',
+ presetNote:'Xem gọn: xu hướng Chính, MH / ML và cảnh báo S+. Phân tích đầy đủ: mọi lớp của chế độ mặc định cũ. Các công tắc bên dưới đổi từng lớp.'
 });
 const KIND={
  en:{major_established:'MAIN · ESTABLISHED',major_continuation:'MAIN · CONTINUATION',major_reversal:'MSS · S+ STRONG',major_updated:'MAIN · LEVELS UPDATED',internal_established:'INTERNAL · IDENTIFIED',internal_reversal:'INTERNAL · REVERSAL',internal_confirmed:'INTERNAL · CONFIRMED',mss_weak:'MSS · C WEAK',cisd:'CISD · B EARLY',start:'REPLAY STARTED',inside:'INSIDE BAR',breakout:'MOTHER RANGE BREAK',swing:'LOCAL SWING',replace:'SWING REPLACEMENT',pair:'OPPOSITE SWING',classification:'STRUCTURE',trend:'TREND CHANGE'},

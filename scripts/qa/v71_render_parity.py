@@ -227,6 +227,9 @@ def main():
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.add_init_script(TRACE)
+            # The compact first-install view hides most layers; the parity oracle checks EVERY layer, so seed the full view
+            # as an explicit (stored) user choice, exactly what a user of the Full analysis preset has.
+            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:2,layers:{mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true}}))")
             page.set_default_timeout(10000)
             page.goto(f'http://127.0.0.1:{http.server_port}/?diagnostics=1')
             page.wait_for_function("document.querySelector('#datasetSelect option') && window.MSASStudio?.snapshot")

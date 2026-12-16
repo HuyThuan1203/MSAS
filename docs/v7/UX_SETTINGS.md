@@ -11,29 +11,46 @@ Groups (progressive disclosure; only *Chart display* and *Structure layers* star
 Data source & instrument (read-only: dataset, provider, symbol, timeframe, transport, feed status, freshness),
 Chart display, Structure layers, Drawings & tools, Appearance & language, Advanced diagnostics. `Reset to defaults` in the footer.
 
-## Layers and defaults (`static/settings.js` `DEFAULTS`)
-| key | label | default | note |
+## Layers and defaults (`static/settings.js` `DEFAULTS`, V7.1 I20)
+First install = **compact view**: one large chart, the event stream, Main trend + MH / ML on the chart and the essential Main-change
+alert (S+). Every advanced layer is opt-in. `LEGACY_DEFAULTS` is what V7 showed; the drawer's *Full analysis* preset restores exactly that.
+| key | label | compact default | note |
 |---|---|---|---|
-| mhml | Main levels MH / ML (+ anchor markers) | on | as before |
-| internal | Internal levels iSH / iSL | on | as before |
-| swings | Swing points SH / SL and path | on | as before |
-| major_reversal / mss_weak / cisd | MSS S+ / MSS C / CISD B labels | on | coincident C + B both render |
-| fvg | FVG strength suffix on MSS/CISD labels | on | suffix already shown today |
-| fvgZones | FVG zones (gap boxes from the engine's causal FVG ledger) | **off** | new extra detail |
-| inside | Inside Bars | on | as before |
-| raw | Candidate swings | off | as before |
-| volume | Volume bars (bottom 16%, only if the data has volume) | **off** | new, never drawn before |
-| priceLabels | Axis values, last-price line/pill, level values | on | as before |
-| drawTools | Drawing toolbar | on | saved drawings stay |
-| advancedPanels | Internal-structure strip and feed internal rows | on | CSS hide only; Main strip stays |
+| mhml | Main levels MH / ML (+ anchor markers) | **on** | |
+| major_reversal | MSS S+ labels (Main change) | **on** | essential alert |
+| priceLabels | Axis values, last-price line/pill, level values | **on** | |
+| mss_weak / cisd | MSS C / CISD B labels | off | rendered when on, coincident C + B both |
+| internal | Internal levels iSH / iSL | off | |
+| swings | Swing points SH / SL and path | off | |
+| inside | Inside Bars | off | |
+| fvg | FVG strength suffix on MSS/CISD labels | off | |
+| fvgZones | FVG zones | off | |
+| raw | Candidate swings | off | |
+| volume | Volume bars (only if the data has volume) | off | |
+| drawTools | Drawing toolbar | off | saved drawings stay |
+| advancedPanels | Internal-structure strip and the feed's structure snapshot | off | CSS hide only; the Main strip stays |
+Critical data errors (`#errorbox`), the live notice and the status badge are never hidden by a layer. MH / ML prices live once in the
+strip above the chart: the feed's snapshot table is part of the hidden panels (its cells stay in the DOM for audits); event
+narratives are event text and are not rewritten.
 
 The old overlay-bar buttons (Structure, Inside bar, S+, C, B, Candidates) remain and share state with the drawer
 (`Structure` is the master for mhml + internal + swings).
 
-## Persistence and first paint
-`localStorage["msas.prefs.v1"] = {"v":1,"layers":{...}}`. Unknown or non-boolean keys are ignored; corrupt JSON falls
-back to defaults. `settings.js` reads it synchronously before `studio.js` draws; a small inline head script mirrors
-`drawTools` / `advancedPanels` onto `<html data-hide-draw|data-hide-adv>` before first paint (no flicker).
+## Persistence, versioning and migration
+`localStorage["msas.prefs.v1"] = {"v":2,"layers":{...}}` (the key keeps its name: older builds and the first-paint script read it).
+v2 stores **only the layers the user chose**; everything else follows `DEFAULTS`, so changing a default later never flips a choice and a
+choice is never mistaken for a default. Rules (pure code `MSASPrefsCore`, tested in Node by `tests/test_v71_ui_settings.js`):
+* v1 (`{v:1,layers:{14 keys}}`, or no `v`) = explicit choices on top of `LEGACY_DEFAULTS`: the same view as before. Not rewritten at load;
+  the next change writes v2.
+* No prefs, no `msas.prefs.seen` stamp, but older MSAS traces (`msas.feedCollapsed`, `msas-ui-language`, `msas.drawings.v1:*`): an
+  install that never opened Settings. It keeps its view (the legacy set is stored once). Only a clean profile starts compact; the
+  stamp `msas.prefs.seen` stops a second visit of a clean profile from being read as an upgrade.
+* Corrupt JSON, wrong shape, junk values: defaults, never an exception; the raw text is kept in `msas.prefs.v1.corrupt`; the next change
+  writes valid v2. A newer schema is read best-effort. Reset to defaults stores `{"v":2,"layers":{}}`.
+* An inline head script mirrors `drawTools` / `advancedPanels` onto `<html data-hide-draw|data-hide-adv>` before first paint with the same
+  rules (a test compares it with `MSASPrefsCore` on 23 storage states).
+* Browser tests: `scripts/v7_ui_settings_e2e.py` section I (compact, every layer opt-in really appears, presets, C + B at 390 px) and J
+  (seeded v1 / partial / v2 / newer / junk / six corrupt shapes / legacy upgrade).
 
 ## Live status badge (`#feedState`, next to the last price)
 States: LIVE, DELAYED, GAP, RECONNECTING, MARKET CLOSED, OFFLINE, CONNECTING, BACKFILLING (+ STALE, ERROR, SOURCE CHANGED); EN and VI in `i18n.js`.

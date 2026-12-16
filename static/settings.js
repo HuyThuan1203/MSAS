@@ -1,36 +1,104 @@
-/* MSAS display settings + live status badge (V7 G4A).
+/* MSAS display settings + live status badge (V7 G4A, V7.1 G6).
  *
  * Presentation only: preferences decide what the chart DRAWS (or which panel is
  * visible). They are never read by the engines, never change an analysis object,
  * the notification feed content or any alert subscription.
  *
- * Preferences persist in localStorage `msas.prefs.v1` ({v:1,layers:{...}}) and are
+ * Preferences persist in localStorage `msas.prefs.v1` as {v:2,layers:{...}} and are
  * read synchronously at load (before studio.js draws). A tiny inline script in
  * index.html mirrors the two CSS-driven switches onto <html> before first paint.
+ *
+ * V7.1 I20 (compact first-install view) and the migration rules:
+ *  - v2 stores ONLY the layers the user chose (explicit). Everything else follows DEFAULTS, so a later change of a default
+ *    never flips a choice the user made, and never flips one they did not make behind their back either (see legacy).
+ *  - v1 ({v:1,layers:{all 14 keys}}) is read as explicit choices on top of LEGACY_DEFAULTS (the view v1 showed), so an
+ *    existing user sees exactly what they saw. v1 is converted to v2 only when the user next changes something.
+ *  - No prefs and no "seen" stamp but older MSAS traces (feed / language / drawings keys): an upgrade of an install that
+ *    never opened Settings. It keeps the view it had (LEGACY_DEFAULTS is stored once). Only a clean browser profile starts compact.
+ *  - Corrupt / unreadable data falls back to DEFAULTS; the raw text is kept under `msas.prefs.v1.corrupt` (never lost silently).
+ *  - A newer schema (v > 2) is read best-effort (known boolean keys) and replaced by v2 on the next change.
+ * The pure part (MSASPrefsCore) is loadable in Node: tests/test_v71_ui_settings.js.
  */
-(function(){
+(function(root,factory){
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ root.MSASPrefsCore=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const KEY='msas.prefs.v1';
-const DELAYED_MS=5000;                    // live + freshness above this => DELAYED (client side)
+const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=2;
+// First-install (compact) view: one chart, Main trend + MH/ML, essential Main-change (S+) alerts.
 const DEFAULTS=Object.freeze({
+ mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,
+ major_reversal:true,mss_weak:false,cisd:false,
+ volume:false,priceLabels:true,drawTools:false,advancedPanels:false
+});
+// What V7 (schema 1) showed by default; also the "Full analysis" preset.
+const LEGACY_DEFAULTS=Object.freeze({
  mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,
  major_reversal:true,mss_weak:true,cisd:true,
  volume:false,priceLabels:true,drawTools:true,advancedPanels:true
 });
+const KEYS=Object.keys(DEFAULTS);
+const bools=src=>{const out={};if(src&&typeof src==='object'&&!Array.isArray(src))for(const k of KEYS)if(typeof src[k]==='boolean')out[k]=src[k];return out;};
+/** raw localStorage text -> {explicit, status:'none'|'ok'|'migrated'|'corrupt'|'newer', version} */
+function parse(raw){
+ if(raw===null||raw===undefined||raw==='')return {explicit:{},status:'none',version:0};
+ let obj;try{obj=JSON.parse(raw);}catch(_){return {explicit:{},status:'corrupt',version:0};}
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||!obj.layers||typeof obj.layers!=='object'||Array.isArray(obj.layers))
+  return {explicit:{},status:'corrupt',version:0};
+ const version=Number.isInteger(obj.v)&&obj.v>=1?obj.v:1;
+ if(version<SCHEMA)return {explicit:{...LEGACY_DEFAULTS,...bools(obj.layers)},status:'migrated',version};
+ return {explicit:bools(obj.layers),status:version===SCHEMA?'ok':'newer',version};
+}
+const serialize=explicit=>JSON.stringify({v:SCHEMA,layers:bools(explicit)});
+const effective=explicit=>({...DEFAULTS,...bools(explicit)});
+// Traces an older MSAS left in this browser profile (all written by V5-V7 on every load).
+const LEGACY_TRACES=['msas.feedCollapsed','msas-ui-language'];
+function hasLegacyTraces(storage){
+ try{
+  for(const k of LEGACY_TRACES)if(storage.getItem(k)!==null)return true;
+  for(let i=0;i<storage.length;i++)if(String(storage.key(i)).startsWith('msas.drawings.v1:'))return true;
+ }catch(_){}
+ return false;
+}
+/** Decide the starting preferences from a Storage-like object. Returns {explicit,status,write} where `write` is the
+ *  text to store once (legacy upgrade), or null. */
+function load(storage){
+ let raw=null,seen=null;
+ try{raw=storage.getItem(KEY);seen=storage.getItem(SEEN);}catch(_){return {explicit:{},status:'none',version:0,write:null};}
+ const r=parse(raw);
+ if(r.status==='none'&&seen===null&&hasLegacyTraces(storage))
+  return {explicit:{...LEGACY_DEFAULTS},status:'legacy-kept',version:1,write:serialize(LEGACY_DEFAULTS)};
+ return {...r,write:null};
+}
+return {KEY,SEEN,SCHEMA,DEFAULTS,LEGACY_DEFAULTS,KEYS,parse,serialize,effective,load,hasLegacyTraces};
+});
+
+(function(){
+'use strict';
+if(typeof document==='undefined')return;     // Node: only MSASPrefsCore is wanted
+const Core=window.MSASPrefsCore;
+const {KEY,SEEN,DEFAULTS,LEGACY_DEFAULTS}=Core;
+const DELAYED_MS=5000;                    // live + freshness above this => DELAYED (client side)
 const $=id=>document.getElementById(id);
 const I=window.MSASI18N;
 const lang=()=>document.documentElement.lang==='vi'?'vi':'en';
 const t=(k,p)=>I.text(k,lang(),p);
 
-const layers={...DEFAULTS};
+let explicit={},prefStatus='none';
 try{
- const saved=(JSON.parse(localStorage.getItem(KEY)||'{}')||{}).layers||{};
- for(const k of Object.keys(DEFAULTS))if(typeof saved[k]==='boolean')layers[k]=saved[k];
+ const r=Core.load(localStorage);
+ explicit=r.explicit;prefStatus=r.status;
+ if(r.write)localStorage.setItem(KEY,r.write);                       // an upgraded install keeps the view it had
+ else if(r.status==='corrupt'){const raw=localStorage.getItem(KEY);if(localStorage.getItem(KEY+'.corrupt')===null&&raw!==null)localStorage.setItem(KEY+'.corrupt',raw);}
+ if(localStorage.getItem(SEEN)===null)localStorage.setItem(SEEN,String(Core.SCHEMA));
 }catch(_){}
+const layers=Core.effective(explicit);
 const listeners=[];
-function persist(){try{localStorage.setItem(KEY,JSON.stringify({v:1,layers}));}catch(_){}}
+function persist(){try{localStorage.setItem(KEY,Core.serialize(explicit));}catch(_){}}
 function applyDom(){
  const d=document.documentElement;
+ syncPresets();
  d.toggleAttribute('data-hide-draw',!layers.drawTools);
  d.toggleAttribute('data-hide-adv',!layers.advancedPanels);
  for(const box of document.querySelectorAll('#settingsDialog [data-pref]'))box.checked=!!layers[box.dataset.pref];
@@ -38,15 +106,23 @@ function applyDom(){
 function notify(){applyDom();for(const f of listeners)try{f();}catch(e){console.error(e);}}
 function set(key,value){
  if(!(key in DEFAULTS))return;
- const v=!!value;if(layers[key]===v)return;
- layers[key]=v;persist();notify();
+ const v=!!value;if(layers[key]===v&&explicit[key]===v)return;
+ const changed=layers[key]!==v;
+ layers[key]=v;explicit[key]=v;persist();if(changed)notify();
 }
-function reset(){Object.assign(layers,DEFAULTS);persist();notify();}
+function reset(){explicit={};Object.assign(layers,DEFAULTS);persist();notify();}
+// A preset records an explicit choice for every layer.
+const PRESETS={compact:DEFAULTS,full:LEGACY_DEFAULTS};
+function preset(name){
+ const p=PRESETS[name];if(!p)return;
+ explicit={...p};Object.assign(layers,p);persist();notify();
+}
+const presetOf=()=>Object.keys(PRESETS).find(n=>Object.keys(DEFAULTS).every(k=>layers[k]===PRESETS[n][k]))||'';
 
 /* ---- settings drawer --------------------------------------------------- */
 const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
- {id:'chart',title:'gChart',open:true,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
+ {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
  {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['swings','lySwings'],['major_reversal','lyS'],['mss_weak','lyC'],['cisd','lyB'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
@@ -59,6 +135,15 @@ function row(pref,key){
  input.checked=!!layers[pref];input.addEventListener('change',()=>set(pref,input.checked));
  label.append(span(key),input);return label;
 }
+function buildPresets(sec){
+ const box=document.createElement('div');box.className='set-row set-presets';box.setAttribute('role','group');box.dataset.i18nAria='viewPreset';box.setAttribute('aria-label',t('viewPreset'));
+ for(const [name,key] of [['compact','presetCompact'],['full','presetFull']]){
+  const b=document.createElement('button');b.type='button';b.className='upload-btn';b.id='preset_'+name;b.dataset.preset=name;b.dataset.i18n=key;b.textContent=t(key);
+  b.addEventListener('click',()=>preset(name));box.append(b);
+ }
+ sec.append(box,span('presetNote','set-note'));
+}
+function syncPresets(){for(const b of document.querySelectorAll('#settingsDialog [data-preset]'))b.setAttribute('aria-pressed',String(b.dataset.preset===presetOf()));}
 function buildSource(sec){
  const dl=document.createElement('dl');dl.className='set-info';
  for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh']]){
@@ -100,6 +185,7 @@ function build(){
  for(const g of GROUPS){
   const d=document.createElement('details');d.className='set-group';d.dataset.group=g.id;d.open=g.open;
   const sum=document.createElement('summary');sum.dataset.i18n=g.title;sum.textContent=t(g.title);d.append(sum);
+  g.pre?.(d);
   for(const [p,k] of g.rows||[])d.append(row(p,k));
   if(g.note)d.append(span(g.note,'set-note'));
   g.build?.(d);body.append(d);
@@ -128,6 +214,7 @@ function syncExternal(){
 function relabel(){
  if(!dialog)return;
  for(const e of dialog.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
+ for(const e of dialog.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
  $('settingsClose').setAttribute('aria-label',t('settingsClose'));
  syncExternal();refreshSource();renderBadge();
 }
@@ -205,7 +292,8 @@ setInterval(()=>{
 
 build();applyDom();
 window.MSASSettings={
- version:1,key:KEY,defaults:DEFAULTS,layers,get:k=>layers[k],set,reset,open,close,relabel,
+ version:Core.SCHEMA,key:KEY,defaults:DEFAULTS,legacyDefaults:LEGACY_DEFAULTS,layers,get:k=>layers[k],set,reset,preset,open,close,relabel,
+ explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,
  onChange:f=>listeners.push(f),setLiveStatus,classify,delayedMs:DELAYED_MS
 };
 })();

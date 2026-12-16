@@ -87,13 +87,15 @@ def attach(page, bucket):
     page.on("console", on_console)
 
 
-def open_page(browser, base, w=1440, h=900, bucket=None, path="/?diagnostics=1", storage=None, locale="en-US"):
+def open_page(browser, base, w=1440, h=900, bucket=None, path="/?diagnostics=1", storage=None, locale="en-US", init=None):
     ctx = browser.new_context(viewport={"width": w, "height": h}, locale=locale, reduced_motion="reduce")
     page = ctx.new_page()
     attach(page, ERRORS if bucket is None else bucket)
     page.add_init_script(TRACE)
     if storage is not None:  # seed prefs before the page scripts run (only on first navigation of this context)
         page.add_init_script(f"if(!sessionStorage.getItem('seeded')){{localStorage.setItem('{PREFS}',{json.dumps(storage)});sessionStorage.setItem('seeded','1');}}")
+    if init:  # raw JS run once before the page scripts (seed any localStorage keys)
+        page.add_init_script("if(!sessionStorage.getItem('seeded2')){" + init + ";sessionStorage.setItem('seeded2','1');}")
     page.goto(base + path, wait_until="networkidle")
     page.wait_for_function("document.querySelector('#progressCount').textContent.includes('40')")
     page.wait_for_function("window.MSASSettings&&window.MSASStudio&&MSASStudio.snapshot")
@@ -207,16 +209,18 @@ def section_open_close(browser, base):
 
 
 def section_layers(browser, base):
+    # Layer toggles are checked on the FULL analysis view (the pre-V7.1 default): every layer starts on, so each switch
+    # has something to remove. The compact first-install defaults are section I.
     ctx, page = open_page(browser, base)
-    page.evaluate("MSASSettings.reset()")
+    page.evaluate("MSASSettings.preset('full')")
     cmds = goto(page, "xauusd-sample", 37)
     base_sig = analysis_blob(page)
     base_feed = feed_blob(page)
     check("B.xau37-has-mhml", count(cmds, r"^(MH|ML)\b") >= 2, f"{count(cmds, r'^(MH|ML)')} labels")
-    check("B.default-signals-and-fvg", count(cmds, r"^MSS S\+") == 1 and count(cmds, r"^CISD B") >= 1 and count(cmds, r"FVG[+−]") >= 1,
+    check("B.full-signals-and-fvg", count(cmds, r"^MSS S\+") == 1 and count(cmds, r"^CISD B") >= 1 and count(cmds, r"FVG[+−]") >= 1,
           str([t for t in texts(cmds) if 'MSS' in t or 'CISD' in t]))
-    check("B.default-prices", count(cmds, r"^\d{1,3}(,\d{3})+$") >= 4)
-    check("B.default-no-volume-no-fvgzones", not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds) and count(cmds, r"^FVG[+−]$") == 0)
+    check("B.full-prices", count(cmds, r"^\d{1,3}(,\d{3})+$") >= 4)
+    check("B.full-no-volume-no-fvgzones", not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds) and count(cmds, r"^FVG[+−]$") == 0)
 
     def run_toggle(key, metric, label):
         before = frame(page)
@@ -241,7 +245,7 @@ def section_layers(browser, base):
             break
     check("B.internal-found-index", count(frame(page), r"^iS[HL]\b") >= 1, f"index {idx}")
     mb, ma = run_toggle("internal", lambda c: count(c, r"^iS[HL]\b"), "internal")
-    check("B.internal.drawn-by-default", mb >= 1 and ma == 0, f"{mb}->{ma}")
+    check("B.internal.drawn-in-full-view", mb >= 1 and ma == 0, f"{mb}->{ma}")
     goto(page, "xauusd-sample", 37)
     run_toggle("swings", lambda c: sum(1 for x in c if x[0] == "arc"), "swings")
     mb, ma = run_toggle("major_reversal", lambda c: count(c, r"^MSS S\+"), "mss-s")
@@ -270,8 +274,8 @@ def section_layers(browser, base):
 
     # DOM-level layers: drawing toolbar + advanced panels
     close_settings(page)
-    check("B.drawtools.visible-by-default", page.is_visible("#drawTools"))
-    check("B.advpanels.visible-by-default", page.is_visible("#internalStrip") and page.is_visible("#structureSnapshot"))
+    check("B.drawtools.visible-in-full-view", page.is_visible("#drawTools"))
+    check("B.advpanels.visible-in-full-view", page.is_visible("#internalStrip") and page.is_visible("#structureSnapshot"))
     sig = analysis_blob(page); fb = feed_blob(page)
     set_pref(page, "drawTools", False)
     close_settings(page)
@@ -303,6 +307,7 @@ def section_layers(browser, base):
 
 def section_coincident(browser, base):
     ctx, page = open_page(browser, base)
+    page.evaluate("MSASSettings.preset('full')")   # C and B are opt-in layers in the compact view
     # REV1 C+B at one closed candle (same fixture as scripts/v6_browser_parity.py)
     rows = [(p - .5, p + 1, p - 1, p) for p in [105, 90, 120, 100, 160]]
     rows += [(115, 139, 114, 138), (138, 146, 137, 145), (142, 143, 117, 118), (118, 119, 98, 104)]
@@ -334,26 +339,28 @@ def section_coincident(browser, base):
 def section_persistence(browser, base):
     ctx, page = open_page(browser, base)
     page.evaluate("MSASSettings.reset()")
-    set_pref(page, "volume", True); set_pref(page, "mhml", False); set_pref(page, "drawTools", False)
+    set_pref(page, "volume", True); set_pref(page, "mhml", False); set_pref(page, "drawTools", True)
     s = stored(page)
-    check("D.stored-namespaced", s is not None and s.get("v") == 1 and s["layers"]["volume"] is True and s["layers"]["mhml"] is False, str(s))
+    check("D.stored-namespaced", s is not None and s.get("v") == 2 and s["layers"] == {"volume": True, "mhml": False, "drawTools": True}, str(s))
+    check("D.stores-only-explicit-choices", set(s["layers"]) == {"volume", "mhml", "drawTools"}, str(s))
     page.reload(wait_until="networkidle")
     page.wait_for_function("document.querySelector('#progressCount').textContent.includes('40')")
     page.wait_for_timeout(150)
-    check("D.survives-reload", page.evaluate("MSASSettings.get('volume')===true&&MSASSettings.get('mhml')===false&&MSASSettings.get('drawTools')===false"))
-    check("D.prepaint-attribute-before-parse-end", "data-hide-draw" in (page.evaluate("window.__prepaint||[]")), str(page.evaluate("window.__prepaint||[]")))
-    check("D.toolbar-still-hidden", not page.is_visible("#drawTools"))
+    check("D.survives-reload", page.evaluate("MSASSettings.get('volume')===true&&MSASSettings.get('mhml')===false&&MSASSettings.get('drawTools')===true"))
+    pre = page.evaluate("window.__prepaint||[]")
+    check("D.prepaint-attributes-follow-prefs", "data-hide-adv" in pre and "data-hide-draw" not in pre, str(pre))
+    check("D.toolbar-still-visible", page.is_visible("#drawTools"))
     cmds = goto(page, "btcusd-sample", 39)
     check("D.first-draw-uses-prefs", sum(1 for c in cmds if c[0] == "fillRect" and c[-1] == VOL_STYLE) >= 20 and count(cmds, r"^(MH|ML)\b") == 0)
     open_settings(page)
-    check("D.switches-reflect-prefs", page.evaluate("document.getElementById('pref_volume').checked===true&&document.getElementById('pref_mhml').checked===false&&document.getElementById('pref_drawTools').checked===false"))
+    check("D.switches-reflect-prefs", page.evaluate("document.getElementById('pref_volume').checked===true&&document.getElementById('pref_mhml').checked===false&&document.getElementById('pref_drawTools').checked===true"))
     page.click("#settingsReset")
     s = stored(page)
     defaults = page.evaluate("MSASSettings.defaults")
-    check("D.reset-restores-defaults", s["layers"] == defaults, str(s["layers"]), page)
-    check("D.reset-ui", page.evaluate("document.getElementById('pref_volume').checked===false&&document.getElementById('pref_mhml').checked===true") and page.evaluate("!document.documentElement.hasAttribute('data-hide-draw')"))
+    check("D.reset-restores-defaults", s == {"v": 2, "layers": {}} and page.evaluate("JSON.stringify(MSASSettings.layers)===JSON.stringify(MSASSettings.defaults)"), str(s), page)
+    check("D.reset-ui", page.evaluate("document.getElementById('pref_volume').checked===false&&document.getElementById('pref_mhml').checked===true") and page.evaluate("document.documentElement.hasAttribute('data-hide-draw')"))
     close_settings(page)
-    check("D.reset-toolbar-visible", page.is_visible("#drawTools"))
+    check("D.reset-toolbar-hidden-compact", not page.is_visible("#drawTools"))
     # corrupt storage never breaks the page
     page.evaluate(f"localStorage.setItem('{PREFS}','{{not json')")
     page.reload(wait_until="networkidle")
@@ -535,6 +542,175 @@ def section_viewports(browser, base):
         ctx.close()
 
 
+LEGACY_FULL = {"mhml": True, "internal": True, "swings": True, "fvg": True, "fvgZones": False, "inside": True, "raw": False,
+               "major_reversal": True, "mss_weak": True, "cisd": True, "volume": False, "priceLabels": True, "drawTools": True,
+               "advancedPanels": True}
+COMPACT = {"mhml": True, "internal": False, "swings": False, "fvg": False, "fvgZones": False, "inside": False, "raw": False,
+           "major_reversal": True, "mss_weak": False, "cisd": False, "volume": False, "priceLabels": True, "drawTools": False,
+           "advancedPanels": False}
+
+
+def layer_state(page):
+    return page.evaluate("JSON.stringify(MSASSettings.layers)"), page.evaluate("MSASSettings.status()")
+
+
+def section_compact(browser, base):
+    """I20: a clean profile starts in the compact view; advanced layers are opt-in and each one really appears."""
+    ctx, page = open_page(browser, base)
+    check("I.defaults-are-compact", page.evaluate("MSASSettings.layers") == COMPACT, str(page.evaluate("MSASSettings.layers")))
+    check("I.preset-compact-active", page.evaluate("MSASSettings.view()") == "compact" and page.evaluate("MSASSettings.status()") == "none")
+    check("I.nothing-stored-on-first-run", page.evaluate(f"localStorage.getItem('{PREFS}')") is None and page.evaluate("localStorage.getItem('msas.prefs.seen')") == "2")
+    cmds = goto(page, "xauusd-sample", 37)
+    check("I.chart-has-main-levels-and-s-plus", count(cmds, r"^(MH|ML)\b") >= 2 and count(cmds, r"^MSS S\+") == 1, str([t for t in texts(cmds) if re.match(r"(MH|ML|MSS)", str(t))]))
+    check("I.chart-has-no-advanced-layers", count(cmds, r"^(iSH|iSL)\b") == 0 and count(cmds, r"^CISD B") == 0 and count(cmds, r"^MSS C") == 0
+          and count(cmds, r"^IB ") == 0 and count(cmds, r"FVG") == 0 and not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds),
+          str([t for t in texts(cmds) if re.match(r"(iS|CISD|MSS C|IB|.*FVG)", str(t))]))
+    arcs = sum(1 for c in cmds if c[0] == "arc")
+    check("I.no-swing-markers-only-major-anchors", arcs == 2 + 1 or arcs <= 3, f"arcs={arcs}")  # MH/ML anchors (+ nothing else)
+    px = page.evaluate("(()=>{const c=document.getElementById('chart'),g=c.getContext('2d').getImageData(Math.round(c.width*.5),3,1,1).data;return [g[0],g[1],g[2]];})()")
+    check("I.theme-background-c6d2df", px == [0xC6, 0xD2, 0xDF], str(px))
+    check("I.drawing-toolbar-hidden", not page.is_visible("#drawTools"))
+    check("I.internal-strip-hidden-main-strip-visible", not page.is_visible("#internalStrip") and page.is_visible("#majorStrip"))
+    check("I.feed-snapshot-hidden", not page.is_visible("#structureSnapshot") and not page.is_visible(".snapshot-pivots"))
+    # no duplicated MH/ML prices in the visible side panel; the single visible home is the strip above the chart
+    prices = page.evaluate("[document.getElementById('majorHighValue').textContent,document.getElementById('majorLowValue').textContent]")
+    side = page.evaluate("document.getElementById('feedPanel').innerText")
+    numeric = [p for p in prices if re.match(r"[\d,]+\.\d+", p)]
+    homes = page.evaluate("""ps=>ps.map(p=>[...document.querySelectorAll('body *')].filter(e=>!e.children.length&&e.getClientRects().length&&e.textContent.trim()===p).map(e=>e.id||e.className))""", numeric)
+    check("I.mh-ml-prices-once-in-the-strip-not-in-the-feed-table", len(numeric) >= 1 and all(h in (["majorHighValue"], ["majorLowValue"]) for h in homes), f"{prices} {homes}")
+    # critical data errors are always visible, also with the feed collapsed
+    page.evaluate("MSASStudio.setError('Critical data error: test')")
+    check("I.critical-error-visible", page.is_visible("#errorbox") and "Critical data error" in page.inner_text("#errorbox"), "", page)
+    page.evaluate("MSASStudio.setError('')")
+    # every advanced layer is opt-in and appears when switched on
+    cases = [("internal", lambda c: count(c, r"^iS[HL]\b")), ("swings", lambda c: sum(1 for x in c if x[0] == "arc")),
+             ("inside", lambda c: count(c, r"^IB ")), ("cisd", lambda c: count(c, r"^CISD B")), ("mss_weak", lambda c: count(c, r"^MSS C")),
+             ("fvg", lambda c: count(c, r"· FVG")), ("fvgZones", lambda c: count(c, r"^FVG[+−]$"))]
+    set_pref(page, "internal", True)
+    for idx in range(20, 40):
+        if count(goto(page, "xauusd-sample", idx), r"^iS[HL]\b"):
+            break
+    set_pref(page, "internal", False)
+    for k, metric in cases:
+        goto(page, "xauusd-sample", idx if k == "internal" else 37)
+        mb = metric(frame(page))
+        set_pref(page, k, True)
+        ma = metric(frame(page))
+        check(f"I.opt-in.{k}", ma > mb, f"{mb}->{ma}", page)
+        set_pref(page, k, False)
+    cmds = goto(page, "btcusd-sample", 39)
+    set_pref(page, "volume", True)
+    check("I.opt-in.volume", sum(1 for c in frame(page) if c[0] == "fillRect" and c[-1] == VOL_STYLE) >= 20)
+    set_pref(page, "volume", False)
+    set_pref(page, "drawTools", True); set_pref(page, "advancedPanels", True)
+    close_settings(page)
+    check("I.opt-in.toolbar-and-panels", page.is_visible("#drawTools") and page.is_visible("#internalStrip") and page.is_visible("#structureSnapshot"))
+    # the preset buttons: Full analysis == every legacy layer, Compact returns
+    open_settings(page)
+    page.click("#preset_full")
+    check("I.preset-full", page.evaluate("MSASSettings.layers") == LEGACY_FULL and page.evaluate("MSASSettings.view()") == "full")
+    page.click("#preset_compact")
+    check("I.preset-compact", page.evaluate("MSASSettings.layers") == COMPACT and page.get_attribute("#preset_compact", "aria-pressed") == "true")
+    close_settings(page)
+    ctx.close()
+    # second visit of a clean profile stays compact (it is not mistaken for an upgrade)
+    ctx, page = open_page(browser, base)
+    page.reload(wait_until="networkidle")
+    page.wait_for_function("window.MSASSettings")
+    check("I.second-load-of-clean-profile-stays-compact", page.evaluate("MSASSettings.layers") == COMPACT and page.evaluate("MSASSettings.status()") == "none")
+    ctx.close()
+    # coincident C+B render when their layers are on, EN and VI, narrow viewport
+    ctx, page = open_page(browser, base, 390, 844)
+    rows = [(p - .5, p + 1, p - 1, p) for p in [105, 90, 120, 100, 160]]
+    rows += [(115, 139, 114, 138), (138, 146, 137, 145), (142, 143, 117, 118), (118, 119, 98, 104)]
+    payload = page.evaluate("""rows=>({candles:rows.map((r,i)=>({index:i,time:'2026-11-11 00:'+String(i).padStart(2,'0')+':00',source_time:'',open:r[0],high:r[1],low:r[2],close:r[3],volume:null})),
+      meta:{rows:rows.length,timeframe:'M1',interval_seconds:60,gaps:0,volume_present:false},warnings:[],
+      dataset:{id:'fixture-cb',name:'fixture',filename:'fixture.csv',builtin:true}})""", rows)
+    page.evaluate("p=>{MSASStudio.load(p);const s=document.getElementById('scrubber');s.value='8';s.dispatchEvent(new Event('input',{bubbles:true}));}", payload)
+    page.wait_for_function("MSASStudio.snapshot().current===8")
+    labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
+    check("I.compact-c-and-b-hidden-until-enabled", labels == [] or all(l.startswith("MSS S+") for l in labels), str(labels))
+    page.evaluate("MSASSettings.set('mss_weak',true);MSASSettings.set('cisd',true)")
+    cmds = frame(page)
+    labels = [t for t in texts(cmds) if t.startswith(("MSS C", "CISD B"))]
+    ys = [c[3] for c in cmds if c[0] == "fillText" and str(c[1]).startswith(("MSS C", "CISD B"))]
+    check("I.coincident-c-and-b-rendered-when-on-390", len(labels) == 2 and len(ys) == 2 and abs(ys[0] - ys[1]) >= 22, str(labels) + str(ys), page)
+    check("I.no-horizontal-scroll-390", page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+    page.screenshot(path=str(SHOTS / "compact-390.png"))
+    ctx.close()
+
+
+def section_migration(browser, base):
+    """I20: existing stored preferences are never changed silently; old and corrupt data are handled."""
+    def case(name, raw=None, init=None, expect=None, status=None, keeps_raw=True, hidden=None):
+        seed = init if init is not None else (f"localStorage.setItem('{PREFS}',{json.dumps(raw)})" if raw is not None else None)
+        bucket: list[str] = []
+        ctx, page = open_page(browser, base, bucket=bucket, init=seed)
+        layers, st = layer_state(page)
+        layers = json.loads(layers)
+        check(f"J.{name}.effective-layers", layers == expect, f"{layers}", page)
+        check(f"J.{name}.status", st == status, st)
+        if raw is not None and keeps_raw:
+            check(f"J.{name}.storage-untouched-by-load", page.evaluate(f"localStorage.getItem('{PREFS}')") == raw)
+        if hidden is not None:
+            check(f"J.{name}.first-paint-attrs", page.evaluate("[document.documentElement.hasAttribute('data-hide-draw'),document.documentElement.hasAttribute('data-hide-adv')]") == hidden,
+                  str(page.evaluate("[document.documentElement.hasAttribute('data-hide-draw'),document.documentElement.hasAttribute('data-hide-adv')]")))
+        check(f"J.{name}.page-works", not bucket and page.evaluate("MSASStudio.snapshot().current")>=0, "; ".join(bucket)[:200])
+        return ctx, page
+
+    # v1, the exact shape V7 wrote: all 14 keys, here with two user choices
+    v1 = {**LEGACY_FULL, "volume": True, "mhml": False}
+    raw = json.dumps({"v": 1, "layers": v1})
+    ctx, page = case("v1-full", raw, expect=v1, status="migrated", hidden=[False, False])
+    set_pref(page, "raw", True)
+    s = stored(page)
+    check("J.v1-full.converted-to-v2-on-next-change", s["v"] == 2 and s["layers"] == {**v1, "raw": True}, str(s))
+    ctx.close()
+    # v1 written by hand with a single key: it still means "the old defaults plus that key"
+    ctx, page = case("v1-partial", json.dumps({"v": 1, "layers": {"volume": True}}), expect={**LEGACY_FULL, "volume": True}, status="migrated", hidden=[False, False])
+    ctx.close()
+    # v1 without a version number
+    ctx, page = case("v-missing", json.dumps({"layers": {"internal": False}}), expect={**LEGACY_FULL, "internal": False}, status="migrated")
+    ctx.close()
+    # v2: only the explicit choices, the rest follows the (compact) defaults
+    ctx, page = case("v2-explicit", json.dumps({"v": 2, "layers": {"internal": True}}), expect={**COMPACT, "internal": True}, status="ok", hidden=[True, True])
+    ctx.close()
+    ctx, page = case("v2-draw-visible", json.dumps({"v": 2, "layers": {"drawTools": True}}), expect={**COMPACT, "drawTools": True}, status="ok", hidden=[False, True])
+    ctx.close()
+    # a newer schema is read best-effort
+    ctx, page = case("newer", json.dumps({"v": 9, "layers": {"swings": True, "future_key": 1}}), expect={**COMPACT, "swings": True}, status="newer")
+    ctx.close()
+    # unknown keys and non-boolean values are ignored
+    ctx, page = case("junk-values", json.dumps({"v": 2, "layers": {"mhml": "yes", "volume": 1, "bogus": True, "inside": True}}), expect={**COMPACT, "inside": True}, status="ok")
+    ctx.close()
+    # corrupt / hostile storage: defaults, the page still works, the raw text is kept aside
+    for name, raw in [("not-json", "{not json"), ("string", json.dumps("hello")), ("array", "[]"), ("null", "null"),
+                      ("layers-array", json.dumps({"v": 2, "layers": [1, 2]})), ("number", "5")]:
+        ctx, page = case("corrupt-" + name, raw, expect=COMPACT, status="corrupt", hidden=[True, True])
+        check(f"J.corrupt-{name}.raw-kept-aside", page.evaluate(f"localStorage.getItem('{PREFS}.corrupt')") == raw)
+        set_pref(page, "volume", True)
+        check(f"J.corrupt-{name}.next-change-writes-valid-v2", stored(page) == {"v": 2, "layers": {"volume": True}}, str(stored(page)))
+        ctx.close()
+    # an install that never opened Settings (no prefs, but older MSAS traces) keeps the view it had
+    ctx, page = case("legacy-upgrade", init="localStorage.setItem('msas.feedCollapsed','0')", expect=LEGACY_FULL, status="legacy-kept", hidden=[False, False])
+    check("J.legacy-upgrade.stored-once", stored(page) == {"v": 2, "layers": LEGACY_FULL}, str(stored(page)))
+    page.reload(wait_until="networkidle")
+    page.wait_for_function("window.MSASSettings")
+    check("J.legacy-upgrade.second-load-unchanged", layer_state(page)[0] == json.dumps(LEGACY_FULL, separators=(",", ":")) or json.loads(layer_state(page)[0]) == LEGACY_FULL)
+    ctx.close()
+    ctx, page = case("legacy-upgrade-drawings", init="localStorage.setItem('msas.drawings.v1:btcusd-sample','[]')", expect=LEGACY_FULL, status="legacy-kept")
+    ctx.close()
+    # explicit user choice of "compact" values after an upgrade is stored as such, and Reset means the compact defaults
+    ctx, page = case("legacy-then-reset", init="localStorage.setItem('msas-ui-language','en')", expect=LEGACY_FULL, status="legacy-kept")
+    open_settings(page)
+    page.click("#settingsReset")
+    check("J.reset-after-upgrade-is-compact", page.evaluate("MSASSettings.layers") == COMPACT)
+    ctx.close()
+    # the language choice survives and does not decide the view
+    ctx, page = case("clean-with-language-only-after-seen", init="localStorage.setItem('msas.prefs.seen','2');localStorage.setItem('msas-ui-language','vi')", expect=COMPACT, status="none")
+    ctx.close()
+
+
 def section_errors():
     check("Z.no-js-errors", not ERRORS, "; ".join(ERRORS)[:400])
 
@@ -564,7 +740,8 @@ def main() -> int:
             try:
                 only = os.environ.get("MSAS_ONLY", "")
                 for name, fn in [("A", section_open_close), ("B", section_layers), ("C", section_coincident), ("D", section_persistence),
-                                 ("E", section_language), ("F", section_status), ("G", section_follow), ("H", section_viewports)]:
+                                 ("E", section_language), ("F", section_status), ("G", section_follow), ("H", section_viewports),
+                                 ("I", section_compact), ("J", section_migration)]:
                     if only and name not in only:
                         continue
                     try:

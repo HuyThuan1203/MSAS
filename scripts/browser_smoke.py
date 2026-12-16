@@ -69,6 +69,9 @@ async def main() -> None:
                     assert await page.locator(".chart-heading h2").inner_text() == "Market structure"
                     assert await page.locator(".stream-top h2").inner_text() == "Notifications"
                     assert await page.locator("#datasetSelect option").count() >= 4
+                    # V7.1 I20: a clean profile starts in the compact view (Main strip + event stream; advanced layers opt-in)
+                    assert await page.locator("#majorStrip").is_visible() and not await page.locator("#internalStrip").is_visible()
+                    assert not await page.locator("#drawTools").is_visible() and not await page.locator("#structureSnapshot").is_visible()
                     pixel = await page.locator("#chart").evaluate("""canvas => {
                         const pixel = canvas.getContext('2d').getImageData(4,4,1,1).data;
                         return Array.from(pixel);

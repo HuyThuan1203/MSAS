@@ -135,6 +135,9 @@ def run(browser, sample, baseline):
             page = browser.new_page(viewport={'width':1500,'height':920}, reduced_motion='reduce')
             page.on('pageerror', lambda exc: errors.append(str(exc)))
             page.add_init_script(TRACE)
+            # This check compares EVERY on-chart layer with the cold engine (swings, C, B, FVG): seed the full view as a stored
+            # choice; the compact first-install view hides most of them (V7.1 I20).
+            page.add_init_script("localStorage.setItem('msas.prefs.v1',JSON.stringify({v:2,layers:{mhml:true,internal:true,swings:true,fvg:true,inside:true,major_reversal:true,mss_weak:true,cisd:true,advancedPanels:true}}))")
             page.set_default_timeout(5000)
             try:
                 page.goto(f'http://127.0.0.1:{http.server_port}/?diagnostics=1')
