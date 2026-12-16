@@ -327,6 +327,18 @@ class TestPriceAxis(Base):
         page.wait_for_timeout(150)
         self.assertEqual(domain(self.vp()), domain(v1), 'hover after a cancelled gesture moved the chart')
 
+    def test_t17_candles_are_clipped_to_the_plot_when_the_manual_range_pushes_them_out(self):
+        page = self.page
+        for dy in (380, -760):                     # content far below the plot, then far above it
+            self.drag_sampled(0, dy, steps=10)
+            U.park(page)
+            dark = page.evaluate("""()=>{const cv=document.getElementById('chart'),g=cv.getContext('2d'),v=MSASStudio.viewport(),dpr=cv.width/cv.getBoundingClientRect().width;
+              const rows=(y0,y1)=>{const D=g.getImageData(Math.round((v.left+10)*dpr),Math.round(y0*dpr),Math.round((v.innerW-20)*dpr),Math.max(1,Math.round((y1-y0)*dpr))).data;let n=0;
+               for(let k=0;k<D.length;k+=4)if(D[k]+D[k+1]+D[k+2]<24)n++;return n;};
+              return {above:rows(2,v.top-2),below:rows(v.bottom+3,v.bottom+22)};}""")
+            self.assertEqual(dark, {'above': 0, 'below': 0}, f'black candle pixels outside the plot after a {dy} px drag')
+        self.assertTrue(self.vp()['yManual'])
+
     def test_t25_resize_keeps_the_manual_price_range(self):
         page = self.page
         self.drag_sampled(0, 70)

@@ -338,6 +338,8 @@ function draw(now=performance.now()){
    ctx.strokeStyle='rgba(50,69,81,.5)';ctx.lineWidth=.8;ctx.setLineDash([3,6]);ctx.beginPath();ctx.moveTo(nextX,top);ctx.lineTo(nextX,bottom);ctx.stroke();ctx.setLineDash([]);
   }
  }
+ // Zones and volume are clipped to the plot: a manual price range can put them outside it.
+ ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
  if(layers.volume){
   let vmax=0;for(let i=first;i<first+count&&i<=current;i++)vmax=Math.max(vmax,Number(candles[i].volume)||0);
   if(vmax>0){
@@ -370,6 +372,7 @@ function draw(now=performance.now()){
    ctx.textAlign='left';ctx.font='bold 10px ui-monospace,monospace';ctx.fillStyle='#6b4c27';ctx.fillText('IB '+time(mother.time),x1+4,Math.max(top+12,y1-7));
   }
  }
+ ctx.restore();
  // Structural levels become visible only when the current CLOSED prefix knows them.
  // A horizontal segment starts at its historical pivot, not the chart's left edge.
  if((layers.mhml||layers.internal)&&analysis.advanced){
