@@ -20,7 +20,7 @@ const F={
  // bar 12: Low 96 < 98 but Open 105 / Close 99 stay above: wick-only C, Main stays UP.
  wickOnly:mk([...BASE,[109,110,104,105],[105,106,96,99],[99,103,98.5,102],[102,104,100,103]]),
  // bar 12 closes exactly 98 = ML: tolerance 0, nothing fires.
- equality:mk([...BASE,[109,110,104,105],[105,106,96,98],[98,101,98.2,100.5],[100.5,102,99,101]]),
+ equality:mk([...BASE,[109,110,104,105],[105,106,96,98],[98.3,101,98.2,100.5],[100.5,102,99,101]]),
  // Internal UP inside 98..118, protected internal low 103; bar 19 is a BULLISH candle
  // (gap-down open 101, close 102.5) closing below 103: internal_reversal only, no B / no S+.
  internalOnly:mk([...BASE,[109,109.5,100,101],[101,110,100.5,106],[106,111,105,109],[109,110,103.5,104],
@@ -35,6 +35,9 @@ const F={
  rollThenBreak:mk([...BASE,[109,110,104,105],[105,106,96,97],[97,120,97,119],[119,119.5,97.5,100],[100,119,97.2,98],[98,99,85,86],[86,87,84,85]]),
 };
 F.breakUp=mirror(F.breakDown);F.wickOnlyMirror=mirror(F.wickOnly);F.upDownUpMirror=mirror(F.upDownUp);
+for(const [k,rows] of Object.entries(F))rows.forEach((c,i)=>{ // fail fast on an impossible candle
+ if(!(c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)))throw Error(`fixture ${k}[${i}] is not valid OHLC`);
+});
 module.exports={...F,mk,bar,mirror,LABEL:'illustrative synthetic OHLC'};
 if(require.main===module){
  const E=require('../static/engine.js'),A=require('../static/advanced_engine.js');
