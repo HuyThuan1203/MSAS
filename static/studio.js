@@ -61,7 +61,8 @@ const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,swings:true,
  return {layers:l,onChange:f=>cbs.push(f),set(k,v){l[k]=!!v;cbs.forEach(f=>f());},relabel(){},setLiveStatus(){}};})();
 const layers=P.layers;
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
-let visibleBars=40,viewRight=null,dragStart=null,dragMoved=false;
+let zoomF=40,visibleBars=40,viewRight=null,gesture=null,dragMoved=false;
+const pointers=new Map();
 let feedSignature='',sourceMetaLine='';
 // Live mode: `candles` holds CLOSED candles only (engine input). The forming
 // candle lives in `livePartial` and is drawn as a ghost; it is never analysed.
@@ -93,6 +94,9 @@ function currentEventList(){
 let stream=null,headAnalysis=null;
 const diagnostics=new URLSearchParams(location.search).get('diagnostics')==='1';
 const trace=[];
+// Diagnostics only: per-frame draw cost and input-to-draw latency (event timestamp -> end of the frame that drew it).
+const perf=[];let inputTs=0;
+const noteInput=evt=>{if(diagnostics&&!inputTs)inputTs=evt.timeStamp;};
 function rebuildHead(){
  stream=null;headAnalysis=null;
  if(!liveMode)return;
@@ -112,7 +116,24 @@ function getAnalysis(i){
 }
 function setError(message){$('errorbox').textContent=message||'';$('errorbox').classList.toggle('show',!!message);}
 function inferFrame(){return datasetDetails?.meta?.timeframe||'OHLC';}
-function rangeFor(index){let lo=Infinity,hi=-Infinity;const from=Math.max(0,index-79);for(let i=from;i<=index;i++){lo=Math.min(lo,candles[i].low);hi=Math.max(hi,candles[i].high);}if(liveMode&&livePartial&&index===candles.length-1){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};}
+// The visible window: a constant number of slots (fixed candle width per zoom level), right edge = the newest
+// revealed candle unless the user panned (viewRight). One definition shared by draw() and the price scale.
+function viewSpan(index){
+ const count=Math.max(1,visibleBars);
+ const rightIndex=Math.min(index,viewRight===null?index:viewRight);
+ // Following the newest closed candle in live mode: keep one slot for the forming candle.
+ const ghost=liveMode&&!!livePartial&&index===candles.length-1&&rightIndex===index;
+ return {count,rightIndex,ghost,first:Math.max(0,rightIndex-count+1+(ghost?1:0))};
+}
+// Price scale: the visible candles, and at least the 80 candles before the right edge (the long-standing scale),
+// so panning or zooming out never leaves candles outside the plot.
+function rangeFor(index){
+ const sp=viewSpan(index),from=Math.max(0,Math.min(sp.first,sp.rightIndex-79));
+ let lo=Infinity,hi=-Infinity;
+ for(let i=from;i<=sp.rightIndex;i++){lo=Math.min(lo,candles[i].low);hi=Math.max(hi,candles[i].high);}
+ if(sp.ghost){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}
+ const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};
+}
 function scaleAt(now){if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
 function schedule(){if(request===null)request=requestAnimationFrame(tick);}
 function setPlaying(value){playing=!!value;lastFrame=0;acc=0;$('play').classList.toggle('running',playing);$('playText').textContent=t(playing?'pause':'play');$('playIcon').innerHTML=playing?PAUSE_ICON:PLAY_ICON;$('play').setAttribute('aria-label',t(playing?'pause':'play'));$('livePulse').classList.toggle('running',playing);if(playing)schedule();}
@@ -237,12 +258,8 @@ function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
  const {ctx,w,h}=measure();if(w<80||h<100)return;
  const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
- // Live mode keeps the slot width constant even while history is shorter than the window (no re-scaling on each close).
- const count=Math.max(1,liveMode?visibleBars:Math.min(candles.length+(livePartial?1:0),visibleBars));
- const rightIndex=Math.min(current,viewRight===null?current:viewRight);
- // Following the newest closed candle in live mode: keep one slot for the forming candle.
- const ghost=liveMode&&livePartial&&current===candles.length-1&&rightIndex===current;
- const first=Math.max(0,rightIndex-count+1+(ghost?1:0));
+ // The slot count only depends on the zoom level: the candle width never changes while history grows or is short.
+ const {count,ghost,first}=viewSpan(current);
  const step=innerW/count,barWidth=Math.max(1,step*.94);
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
@@ -473,7 +490,9 @@ function tick(now){
   while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true});}
   if(current>=candles.length-1){setPlaying(false);}
  }
+ const t0=diagnostics?performance.now():0;
  draw(now);
+ if(diagnostics){const t1=performance.now();perf.push({at:now,draw:t1-t0,lat:inputTs?t1-inputTs:null});inputTs=0;if(perf.length>2000)perf.shift();}
  const animating=transition&&now<transition.started+transition.duration;
  if(playing||animating)schedule();else transition=null;
 }
@@ -651,20 +670,75 @@ const chartBox=$('chartBox');
 chartBox.addEventListener('dragover',evt=>{if([...evt.dataTransfer?.types||[]].includes('Files')){evt.preventDefault();chartBox.classList.add('dropping');}});
 chartBox.addEventListener('dragleave',()=>chartBox.classList.remove('dropping'));
 chartBox.addEventListener('drop',evt=>{evt.preventDefault();chartBox.classList.remove('dropping');const file=evt.dataTransfer?.files?.[0];if(file)importFile(file);});
-$('chart').addEventListener('wheel',evt=>{
- if(!candles.length)return;
- evt.preventDefault();
- const change=evt.deltaY<0?-4:4;
- visibleBars=Math.max(8,Math.min(200,visibleBars+change));
- // Keep the inspected historical area when zooming, not future candles.
- if(viewRight!==null)viewRight=Math.min(current,Math.max(visibleBars-1,viewRight));
+// Zoom (wheel, pinch, keys) and pan (drag, touch, horizontal wheel). Pointer Events cover mouse, pen and touch.
+const MIN_BARS=8,MAX_BARS=200;
+const localX=clientX=>clientX-$('chart').getBoundingClientRect().left;
+// next = requested bar count (float). With the view panned into history the candle under the cursor stays put
+// (TradingView behaviour); otherwise the right edge (newest revealed candle) stays put.
+function setZoom(next,anchorX){
+ if(!geo||!candles.length)return;
+ const old=visibleBars;zoomF=Math.max(MIN_BARS,Math.min(MAX_BARS,next));
+ const nb=Math.round(zoomF);if(nb===old)return;
+ if(viewRight!==null&&anchorX!=null){
+  const x=Math.max(geo.left,Math.min(geo.left+geo.innerW,anchorX)),c=geo.first+(x-geo.left)/geo.step-.5;
+  visibleBars=nb;
+  const first=c-(x-geo.left)/(geo.innerW/nb)+.5,right=Math.round(first+nb-1);
+  viewRight=Math.max(Math.min(nb-1,current),Math.min(current,right));
+  if(viewRight>=current)viewRight=null;
+ }else{
+  visibleBars=nb;
+  if(viewRight!==null)viewRight=Math.max(Math.min(nb-1,current),viewRight);
+ }
  schedule();
+}
+// Move the right edge by `shift` slots: replay keeps the cursor and only moves the window; a live series moves
+// its (replay) cursor, so a pan never reveals candles that are not closed yet.
+function panTo(right){
+ if(liveMode){stop();stepTo(Math.max(0,right),{animate:false});return;}
+ viewRight=Math.max(Math.min(visibleBars-1,current),Math.min(current,right));
+ if(viewRight>=current)viewRight=null;
+ schedule();
+}
+$('chart').addEventListener('wheel',evt=>{
+ noteInput(evt);if(!candles.length||!geo)return;
+ evt.preventDefault();
+ const unit=evt.deltaMode===1?16:evt.deltaMode===2?400:1;
+ if(Math.abs(evt.deltaX)>Math.abs(evt.deltaY)&&!evt.ctrlKey){   // horizontal scroll pans
+  panTo((viewRight===null?current:viewRight)+Math.round(evt.deltaX*unit/geo.step));return;
+ }
+ const dy=Math.max(-400,Math.min(400,evt.deltaY*unit));
+ // Proportional zoom: one mouse notch (100 px) is about 20 %, a trackpad pinch (ctrl+wheel) is finer-grained.
+ setZoom(zoomF*Math.exp(dy*(evt.ctrlKey?.01:.002)),localX(evt.clientX));
 },{passive:false});
-$('chart').addEventListener('mousedown',evt=>{
- if(evt.button!==0||!geo)return;
- dragStart={x:evt.clientX,right:viewRight===null?current:viewRight};dragMoved=false;
+function panFrom(g,clientX){
+ if(!geo)return;
+ const shift=Math.round((g.x-clientX)/geo.step);
+ if(Math.abs(clientX-g.x)>4)dragMoved=true;
+ if(dragMoved)panTo(g.right+shift);
+}
+const pinchPair=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,mid:(a.x+b.x)/2};};
+$('chart').addEventListener('pointerdown',evt=>{
+ noteInput(evt);
+ if(!geo||(evt.pointerType==='mouse'&&evt.button!==0))return;
+ dragMoved=false;pointers.set(evt.pointerId,{x:evt.clientX,y:evt.clientY});
+ try{$('chart').setPointerCapture(evt.pointerId);}catch(_){}
+ if(pointers.size===1)gesture={mode:'pan',x:evt.clientX,right:viewRight===null?current:viewRight};
+ else if(pointers.size===2){gesture={mode:'pinch',dist:pinchPair().d,zoom:zoomF};dragMoved=true;hover=null;$('tooltip').classList.add('hidden');}
 });
-window.addEventListener('mouseup',()=>{dragStart=null;});
+$('chart').addEventListener('pointermove',evt=>{
+ const p=pointers.get(evt.pointerId);if(!p||!gesture)return;
+ noteInput(evt);p.x=evt.clientX;p.y=evt.clientY;
+ if(gesture.mode==='pinch'&&pointers.size>=2){const q=pinchPair();setZoom(gesture.zoom*gesture.dist/q.d,localX(q.mid));}
+ else if(gesture.mode==='pan'&&pointers.size===1)panFrom(gesture,evt.clientX);
+});
+function endPointer(evt){
+ if(!pointers.delete(evt.pointerId))return;
+ if(pointers.size===1){const [p]=[...pointers.values()];gesture={mode:'pan',x:p.x,right:viewRight===null?current:viewRight};}   // pinch -> pan without a jump
+ else if(!pointers.size)gesture=null;
+}
+$('chart').addEventListener('pointerup',endPointer);
+$('chart').addEventListener('pointercancel',endPointer);
+$('chart').addEventListener('lostpointercapture',endPointer);
 function returnLive(){
  viewRight=null;
  if(liveMode){stop();stepTo(candles.length-1,{animate:false});}
@@ -679,15 +753,8 @@ function syncFollow(){
  if(away!==followShown||$('followLive').textContent!==label){followShown=away;$('followLive').hidden=!away;$('followLive').textContent=label;$('followLive').title=t('followTitle');}
 }
 $('chart').addEventListener('mousemove',evt=>{
- if(dragStart&&geo){
-  const shift=Math.round((dragStart.x-evt.clientX)/geo.step);
-  if(Math.abs(evt.clientX-dragStart.x)>4)dragMoved=true;
-  if(dragMoved&&liveMode){
-   stop();stepTo(Math.max(0,dragStart.right+shift),{animate:false});return;
-  }
-  if(dragMoved){viewRight=Math.max(visibleBars-1,Math.min(current,dragStart.right+shift));schedule();return;}
- }
- if(!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
+ noteInput(evt);
+ if(gesture||!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
  hover=idx<geo.first||idx>current||idx>=geo.first+geo.count?null:idx;
  if(hover===null)$('tooltip').classList.add('hidden');else updateTooltip(evt);
  updateTop();schedule();
@@ -718,7 +785,11 @@ try{setFeedCollapsed(localStorage.getItem('msas.feedCollapsed')==='1');}catch(_)
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
 document.addEventListener('keydown',evt=>{
  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(document.activeElement?.tagName))return;
- if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
+ if(evt.ctrlKey||evt.metaKey||evt.altKey){/* browser / tool shortcuts */}
+ else if(evt.key==='+'||evt.key==='='){evt.preventDefault();setZoom(zoomF/1.25,null);}
+ else if(evt.key==='-'||evt.key==='_'){evt.preventDefault();setZoom(zoomF*1.25,null);}
+ else if(evt.key==='End'){evt.preventDefault();returnLive();}
+ else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
 });
 $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // Narrow surface for static/live_controller.js. Live candles enter ONLY via
@@ -773,6 +844,9 @@ window.MSASStudio={
 if(diagnostics){
  window.MSASStudio.snapshot=()=>structuredClone({head:candles.length-1,current,analysis,headAnalysis,candles,trace,layers:{...layers}});
  window.MSASStudio.setLiveStatus=view=>P.setLiveStatus(view);   // test hook: display only
+ window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
+  visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1}:null;
+ window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};
  window.MSASStudio.record=(ev,ingest)=>{
   const entry={...ev,ingest,analysed:performance.now(),current,head:candles.length-1,
    external:structuredClone(headAnalysis?.advanced.external)};

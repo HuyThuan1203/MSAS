@@ -62,7 +62,7 @@ ORACLE = r"""i=>{
  const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
  const r=document.getElementById('chart').getBoundingClientRect(),w=r.width,h=r.height,L=S.layers;
  const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
- const count=Math.max(1,Math.min(S.candles.length,40)),first=Math.max(0,i-count+1),step=innerW/count;
+ const count=40,first=Math.max(0,i-count+1),step=innerW/count;   // the slot count is the zoom level (40 by default), never the history length
  const xAt=k=>left+(k-first+.5)*step;
  let lo=Infinity,hi=-Infinity;for(let k=Math.max(0,i-79);k<=i;k++){lo=Math.min(lo,rows[k].low);hi=Math.max(hi,rows[k].high);}
  const s=Math.max(1,hi-lo),min=lo-s*.14,max=hi+s*.14,yAt=v=>top+(max-v)/(max-min)*innerH;
