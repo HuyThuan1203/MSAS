@@ -38,7 +38,7 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .layer i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#59788b;margin-right:6px;vertical-align:1px}.layer[aria-pressed=true] i{background:#8daeff}.layer[data-color=gold][aria-pressed=true] i{background:var(--gold)}
 .error{display:none;margin:12px 24px 0;border-radius:8px;padding:9px 12px;border:1px solid #88505b;color:#ffc1c6;background:#38272f}.error.show{display:block}
 .graph{height:auto;flex:1;min-height:450px;position:relative;min-width:0;background:#c6d2df;overflow:hidden;user-select:none}
-.graph canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
+.graph canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}   /* the chart owns every gesture: drag pans X and Y, pinch zooms (UI-03) */
 .axis-legend{position:absolute;left:25px;bottom:12px;font:10px ui-monospace,monospace;letter-spacing:.035em;color:#647f90;pointer-events:none}
 .tooltip{position:absolute;min-width:180px;z-index:6;pointer-events:none;border:1px solid #41677a;border-radius:10px;padding:11px 12px;background:#152735f2;box-shadow:0 12px 28px #000b;color:#a6bfcb;font-size:11px}
 .tooltip.hidden{display:none}.tooltip header{font-weight:760;color:#ecf7ff;margin-bottom:8px}.tip-rows{display:grid;grid-template-columns:50px 1fr;gap:2px 12px}.tip-rows b{color:#edf6fa}
@@ -246,6 +246,8 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 .feed-state[data-status="market_closed"]{background:#3a4b57;color:#cfe0ea}
 .follow-live{position:absolute;z-index:5;right:104px;top:10px;height:26px;padding:0 10px;border:1px solid #0f6b55;border-radius:13px;background:#0f6b55;color:#fff;font-size:11px;font-weight:800;box-shadow:0 2px 10px #0006}
 .follow-live[hidden]{display:none}
+.y-manual{top:42px;background:#7b5a21;border-color:#a67c2e}.y-manual:hover{background:#8f6a28}
+.chart-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
 .follow-live:hover{background:#13866b}
 .settings-drawer{margin:0 0 0 auto;padding:0;height:100dvh;max-height:100dvh;width:min(420px,100vw);max-width:100vw;border:0;border-left:1px solid #446373;border-radius:0;background:#101d27;color:#e6f5fa;box-shadow:-18px 0 60px #000a;flex-direction:column}
 .settings-drawer[open]{display:flex}
@@ -302,7 +304,7 @@ html[data-hide-adv] .structure-statusbar{grid-template-columns:1fr}
 </div>
 <div class="quote"><span aria-live="polite" class="feed-state mono" data-status="offline" hidden id="feedState" role="status"><i></i><b></b><em></em><u></u></span><div class="last-price"><strong class="mono" id="lastClose">--</strong><span class="mono" id="lastDelta">--</span></div></div>
 </div>
-<div class="overlaybar"><div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div><div class="layers"><span data-i18n="indicators">INDICATORS</span><button aria-pressed="true" class="layer" id="toggleStructure" type="button"><i></i><span data-i18n="structure">Structure</span></button><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleS" type="button"><i></i>S+</button><button aria-pressed="true" class="layer" id="toggleC" type="button"><i></i>C</button><button aria-pressed="true" class="layer" id="toggleB" type="button"><i></i>B</button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div></div>
+<div class="overlaybar"><div class="ohlc mono"><span class="field"><em>O</em><b id="openVal">--</b></span><span class="field"><em>H</em><b id="highVal">--</b></span><span class="field"><em>L</em><b id="lowVal">--</b></span><span class="field"><em>C</em><b id="closeVal">--</b></span></div><div class="layers"><span data-i18n="indicators">INDICATORS</span><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleS" type="button"><i></i>S+</button><button aria-pressed="true" class="layer" id="toggleC" type="button"><i></i>C</button><button aria-pressed="true" class="layer" id="toggleB" type="button"><i></i>B</button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div><div class="chart-actions"><button aria-keyshortcuts="R" aria-pressed="true" class="layer" data-i18n="autoScale" data-i18n-aria="autoScaleTitle" data-i18n-title="autoScaleTitle" id="autoScale" title="Reset the price axis to automatic scaling (R, or double-click the price axis)." type="button">Auto Scale</button><button aria-keyshortcuts="End" class="layer" data-i18n="goLive" data-i18n-aria="goLiveTitle" data-i18n-title="goLiveTitle" id="goLive" title="Return the time window to the newest candle and follow it (End)." type="button">Go to Live</button></div></div>
 <div aria-label="Structure at the current closed candle" aria-live="polite" class="structure-statusbar" id="chartStructureSummary">
 <div class="structure-strip major-strip" data-trend="unknown" id="majorStrip">
 <span class="structure-kicker" data-i18n="majorLabel">MAIN / MAJOR</span>
@@ -644,6 +646,7 @@ Object.assign(UI.en,{
  lyCandidates:'Candidate swings (raw)',lyAdvPanels:'Internal structure panels',lyDiag:'Diagnostics mode',lyDiagOn:'On (?diagnostics=1)',lyDiagOff:'Off',
  langLabel:'Language',themeNote:'Chart colours are fixed: solid canvas, no grid.',exportJson:'Export analysis JSON',
  live_delayed:'DELAYED',live_market_closed:'MARKET CLOSED',followLive:'LIVE ▸',followLatest:'Latest ▸',followTitle:'Return to the newest candle and follow it',
+ autoScale:'Auto Scale',autoScaleTitle:'Reset the price axis to automatic scaling (R, or double-click the price axis). The time window is not changed.',goLive:'Go to Live',goLatest:'Go to Latest',goLiveTitle:'Return the time window to the newest candle and follow it (End). The price scale is not changed.',yManual:'Y: Manual · Reset Auto',yManualTitle:'The price scale is fixed manually. Click to return to automatic scaling.',
  freshAge:'{age} ago',freshUnknown:'age n/a',
  live_cached:'CACHED',live_uncertain:'UNCERTAIN',live_unverified:'AGE UNKNOWN',
  contGaps:'{count} gap(s)',contUncertain:'gaps',contUncertainLong:'uncertain, {count} unresolved gap(s)',contContinuous:'continuous',
@@ -666,6 +669,7 @@ Object.assign(UI.vi,{
  lyCandidates:'Swing ứng viên (thô)',lyAdvPanels:'Bảng cấu trúc phụ',lyDiag:'Chế độ chẩn đoán',lyDiagOn:'Bật (?diagnostics=1)',lyDiagOff:'Tắt',
  langLabel:'Ngôn ngữ',themeNote:'Màu biểu đồ cố định: nền đặc, không lưới.',exportJson:'Xuất JSON phân tích',
  live_delayed:'TRỄ',live_market_closed:'THỊ TRƯỜNG ĐÓNG',followLive:'TRỰC TIẾP ▸',followLatest:'Mới nhất ▸',followTitle:'Quay về nến mới nhất và theo dõi',
+ autoScale:'Tự động co giãn',autoScaleTitle:'Đặt lại trục giá về tự động co giãn (phím R, hoặc nhấp đúp trục giá). Không đổi cửa sổ thời gian.',goLive:'Về trực tiếp',goLatest:'Về nến mới nhất',goLiveTitle:'Đưa cửa sổ thời gian về nến mới nhất và theo dõi (phím End). Không đổi thang giá.',yManual:'Y: Thủ công · Đặt lại Tự động',yManualTitle:'Thang giá đang được cố định thủ công. Nhấp để quay về tự động co giãn.',
  freshAge:'{age} trước',freshUnknown:'chưa có độ mới',
  live_cached:'BỘ NHỚ ĐỆM',live_uncertain:'CHƯA CHẮC',live_unverified:'CHƯA RÕ ĐỘ MỚI',
  contGaps:'thiếu {count} đoạn',contUncertain:'có đoạn thiếu',contUncertainLong:'chưa chắc chắn, {count} đoạn thiếu chưa bù',contContinuous:'liên tục',
@@ -2141,17 +2145,19 @@ const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=2;
 // First-install (compact) view: one chart, Main trend + MH/ML, and the MSS/CISD signals (S+, C, B) on the closed-bar chart.
 // Repo rule: MSS and CISD must be visible on the actual chart (coincident C+B never dropped); advanced layers stay opt-in.
 const DEFAULTS=Object.freeze({
- mhml:true,internal:false,swings:false,fvg:false,fvgZones:false,inside:false,raw:false,
+ mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,
  major_reversal:true,mss_weak:true,cisd:true,
  volume:false,priceLabels:true,drawTools:false,advancedPanels:false
 });
 // What V7 (schema 1) showed by default; also the "Full analysis" preset.
 const LEGACY_DEFAULTS=Object.freeze({
- mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,
+ mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,
  major_reversal:true,mss_weak:true,cisd:true,
  volume:false,priceLabels:true,drawTools:true,advancedPanels:true
 });
 const KEYS=Object.keys(DEFAULTS);
+// A stored key outside KEYS (e.g. the removed Structure key `swings`) is ignored here, so it never reaches the live layers and
+// is dropped from storage on the next write; every other choice is read as before.
 const bools=src=>{const out={};if(src&&typeof src==='object'&&!Array.isArray(src))for(const k of KEYS)if(typeof src[k]==='boolean')out[k]=src[k];return out;};
 /** raw localStorage text -> {explicit, status:'none'|'ok'|'migrated'|'corrupt'|'newer', version} */
 function parse(raw){
@@ -2258,7 +2264,7 @@ const presetOf=()=>Object.keys(PRESETS).find(n=>Object.keys(DEFAULTS).every(k=>l
 const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
  {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
- {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['swings','lySwings'],['major_reversal','lyS'],['mss_weak','lyC'],['cisd','lyB'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
+ {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['major_reversal','lyS'],['mss_weak','lyC'],['cisd','lyB'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
  {id:'advanced',title:'gAdvanced',open:false,rows:[['raw','lyCandidates'],['advancedPanels','lyAdvPanels']],build:buildAdvanced}
@@ -2412,12 +2418,16 @@ function contText(view){
  if(view.continuity!=='uncertain')return '';
  return view.gaps>0?t('contGaps',{count:view.gaps}):t('contUncertain');
 }
+// The chart's last-price line shows the feed state (UI-02): repaint it when that state, or the age of a not-live feed, changes.
+let paintedState=null;
+function repaintChart(sig){if(sig!==paintedState){paintedState=sig;window.MSASStudio?.redraw?.();}}
 function renderBadge(){
  const badge=$('feedState');if(!badge)return;
  const view=currentView();
- badge.hidden=!view;if(!view)return;
+ badge.hidden=!view;if(!view){repaintChart('');return;}
  const s=classify(view);
  const label=stateLabel(s),age=ageText(view.freshness_ms),tr=view.transport==='ws'?'WS':view.transport==='rest'?'REST':'',cont=contText(view);
+ repaintChart(['live','uncertain','unverified'].includes(s)?s:s+'|'+age);
  badge.dataset.status=s;
  badge.dataset.continuity=view.continuity==='uncertain'?'uncertain':'continuous';
  badge.dataset.cached=view.cached?'1':'0';
@@ -2434,6 +2444,8 @@ function renderBadge(){
 }
 function liveState(){const v=currentView();return v?classify(v):null;}
 function liveLabel(){const s=liveState();return s?stateLabel(s):null;}
+// State, localized label and formatted age of the feed behind the chart (null for a replay): read by the last-price line (UI-02).
+function liveInfo(){const v=currentView();if(!v)return null;const s=classify(v);return {state:s,label:stateLabel(s),age:ageText(v.freshness_ms)};}
 function transportText(v){return v==='ws'?t('transportWs'):v==='rest'?t('transportRest'):t('srcNone');}
 function refreshSource(){
  if(!dialog)return;
@@ -2471,7 +2483,7 @@ build();applyDom();
 window.MSASSettings={
  version:Core.SCHEMA,key:KEY,defaults:DEFAULTS,legacyDefaults:LEGACY_DEFAULTS,layers,get:k=>layers[k],set,reset,preset,open,close,relabel,
  explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,
- onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,delayedMs:DELAYED_MS,staleMs:STALE_MS
+ onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,liveInfo,delayedMs:DELAYED_MS,staleMs:STALE_MS
 };
 })();
 
@@ -2535,11 +2547,13 @@ let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,las
 let cache=new Map(),hover=null,geo=null,transition=null;
 // Display preferences live in static/settings.js (localStorage msas.prefs.v1). They only change drawing.
 // Fallback keeps the page working if settings.js is not shipped (e.g. an older staged payload).
-const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,swings:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true},cbs=[];
+const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,major_reversal:true,mss_weak:true,cisd:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true},cbs=[];
  return {layers:l,onChange:f=>cbs.push(f),set(k,v){l[k]=!!v;cbs.forEach(f=>f());},relabel(){},setLiveStatus(){}};})();
 const layers=P.layers;
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
 let zoomF=40,visibleBars=40,viewRight=null,gesture=null,dragMoved=false;
+// Price viewport (UI-03): null = automatic scale (rangeFor); {min,max} = manual price range, kept inside one data context.
+let yManual=null,yContext='';
 const pointers=new Map();
 let feedSignature='',sourceMetaLine='';
 // Live mode: `candles` holds CLOSED candles only (engine input). The forming
@@ -2612,7 +2626,7 @@ function rangeFor(index){
  if(sp.ghost){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}
  const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};
 }
-function scaleAt(now){if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
+function scaleAt(now){if(yManual)return yManual;if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
 function schedule(){if(request===null)request=requestAnimationFrame(tick);}
 function setPlaying(value){playing=!!value;lastFrame=0;acc=0;$('play').classList.toggle('running',playing);$('playText').textContent=t(playing?'pause':'play');$('playIcon').innerHTML=playing?PAUSE_ICON:PLAY_ICON;$('play').setAttribute('aria-label',t(playing?'pause':'play'));$('livePulse').classList.toggle('running',playing);if(playing)schedule();}
 function stop(){setPlaying(false);}
@@ -2640,7 +2654,9 @@ function stepTo(index,{animate=true,flash=false}={}){
 }
 function structureDirection(trend,phase){
  let label=t(trend==='up'?'metaUp':trend==='down'?'metaDown':'metaUnknown');
- if(phase==='pending_confirmation'||phase?.startsWith('awaiting_major_'))label+=' · '+t('metaPending');
+ // `awaiting_major_*` only means the NEW MH/ML are not known yet; the direction itself was confirmed by the Close that broke the
+ // old level (LOG-02), so it is never labelled pending. Only an unconfirmed Internal direction keeps the wording.
+ if(phase==='pending_confirmation')label+=' · '+t('metaPending');
  return label;
 }
 function pivotValue(p){return p?pivotPrice(p.price):t('notConfirmed');}
@@ -2730,15 +2746,69 @@ function updateFeed(animate){
 function measure(){
  const canvas=$('chart'),r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=Math.max(0,r.width),h=Math.max(0,r.height);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
- const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);return {ctx,w,h};
+ const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);return {ctx,w,h,dpr};
+}
+// The quote behind the last-price line. LIVE at the head: the forming candle's latest price (display only, never analysed and never
+// part of `candles`), falling back to the last closed Close; REPLAY (or a live series viewed behind its head): the Close of the
+// cursor candle, never a later one. A feed that is not provably live is flagged STALE with its state and age; an error shows no line.
+function lastQuote(){
+ if(!candles.length)return null;
+ const c=candles[current];
+ let price=c.close,positive=c.close>=c.open,stale=null;
+ if(liveMode&&current===candles.length-1){
+  if(livePartial&&livePartial.time>c.time&&Number.isFinite(livePartial.close)){price=livePartial.close;positive=livePartial.close>=livePartial.open;}
+  const info=P.liveInfo?.();
+  if(info){
+   if(info.state==='error')return null;
+   if(!['live','uncertain','unverified'].includes(info.state))stale={label:info.label,age:info.age};
+  }
+ }
+ return {price,positive,stale};
+}
+const decimalsOf=v=>{const n=String(Number(Number(v).toPrecision(12)));if(/e/i.test(n))return 6;const i=n.indexOf('.');return i<0?0:Math.min(6,n.length-i-1);};
+// Label precision follows the data (at least 2 decimals, at most 6): 107.36 is never shown as 107.4.
+function priceLabel(price){
+ let d=decimalsOf(price);
+ for(let i=Math.max(0,current-49);i<=current;i++)d=Math.max(d,decimalsOf(candles[i].close));
+ d=Math.max(2,d);
+ return price.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+}
+// Candle geometry in DEVICE pixels: integer body width (same parity as the wick), a gap of at least one device pixel
+// once a slot is wide enough, and a wick that is the same on every candle at one zoom level (stable width and spacing).
+function candleGrid(step,dpr){
+ const slot=step*dpr,wick=Math.max(1,Math.round(dpr));
+ let body=Math.max(1,Math.round(slot*.8));
+ if(slot>=4)body=Math.min(body,Math.floor(slot)-1);
+ if(body<=wick)body=wick;else if((body-wick)%2)body-=1;
+ return {bodyDev:body,wickDev:wick};
+}
+// Wicks are drawn only OUTSIDE the body (upper and lower segment, opaque), so the body's own opacity can never show a
+// wick through it; then the body, then a one-device-pixel border. Every edge is on a whole device pixel.
+function drawCandle(ctx,dpr,cg,x,yHigh,yTop,yBottom,yLow,style){
+ const left=Math.round(x*dpr-cg.bodyDev/2),wl=left+(cg.bodyDev-cg.wickDev)/2;
+ const yt=Math.round(yTop*dpr),bh=Math.max(1,Math.round(yBottom*dpr)-yt),yh=Math.round(yHigh*dpr),yl=Math.round(yLow*dpr);
+ const R=(a,b,c,d)=>ctx.fillRect(a/dpr,b/dpr,c/dpr,d/dpr);
+ const paint=(color,alpha,fn)=>{ctx.save();ctx.globalAlpha*=alpha;ctx.fillStyle=color;fn();ctx.restore();};
+ paint(style.wick,style.wickOpacity,()=>{if(yh<yt)R(wl,yh,cg.wickDev,yt-yh);if(yl>yt+bh)R(wl,yt+bh,cg.wickDev,yl-yt-bh);});
+ paint(style.body,style.bodyOpacity,()=>R(left,yt,cg.bodyDev,bh));
+ paint(style.border,style.borderOpacity,()=>{
+  R(left,yt,cg.bodyDev,1);
+  if(bh>1)R(left,yt+bh-1,cg.bodyDev,1);
+  if(bh>2){R(left,yt+1,1,bh-2);if(cg.bodyDev>1)R(left+cg.bodyDev-1,yt+1,1,bh-2);}
+ });
+}
+// Clip to the plot rectangle on whole device pixels: a manual price range can put wicks and zones outside it.
+function clipPlot(ctx,left,top,innerW,innerH,dpr){
+ const a=Math.round(left*dpr)/dpr,b=Math.round(top*dpr)/dpr,c=Math.round((left+innerW)*dpr)/dpr,d=Math.round((top+innerH)*dpr)/dpr;
+ ctx.beginPath();ctx.rect(a,b,c-a,d-b);ctx.clip();
 }
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
- const {ctx,w,h}=measure();if(w<80||h<100)return;
+ const {ctx,w,h,dpr}=measure();if(w<80||h<100)return;
  const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=w<480?74:92,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  // The slot count only depends on the zoom level: the candle width never changes while history grows or is short.
  const {count,ghost,first}=viewSpan(current);
- const step=innerW/count,barWidth=Math.max(1,step*.94);
+ const step=innerW/count,cg=candleGrid(step,dpr),barWidth=cg.bodyDev/dpr;
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
@@ -2758,6 +2828,8 @@ function draw(now=performance.now()){
    ctx.strokeStyle='rgba(50,69,81,.5)';ctx.lineWidth=.8;ctx.setLineDash([3,6]);ctx.beginPath();ctx.moveTo(nextX,top);ctx.lineTo(nextX,bottom);ctx.stroke();ctx.setLineDash([]);
   }
  }
+ // Zones and volume are clipped to the plot: a manual price range can put them outside it.
+ ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
  if(layers.volume){
   let vmax=0;for(let i=first;i<first+count&&i<=current;i++)vmax=Math.max(vmax,Number(candles[i].volume)||0);
   if(vmax>0){
@@ -2790,6 +2862,7 @@ function draw(now=performance.now()){
    ctx.textAlign='left';ctx.font='bold 10px ui-monospace,monospace';ctx.fillStyle='#6b4c27';ctx.fillText('IB '+time(mother.time),x1+4,Math.max(top+12,y1-7));
   }
  }
+ ctx.restore();
  // Structural levels become visible only when the current CLOSED prefix knows them.
  // A horizontal segment starts at its historical pivot, not the chart's left edge.
  if((layers.mhml||layers.internal)&&analysis.advanced){
@@ -2814,55 +2887,19 @@ function draw(now=performance.now()){
    ctx.fillText(label,left+innerW-5,yy+(m.label==='ML'?12:-6));ctx.restore();
   }
  }
- const accepted=analysis.confirmed;
- if(layers.swings&&accepted.length>1){
-  ctx.save();ctx.beginPath();ctx.rect(left,top,innerW,innerH);ctx.clip();
-  ctx.beginPath();let drawn=false;
-  for(let i=0;i<accepted.length;i++){
-   const node=accepted[i],x=xAt(node.index),y=yAt(node.price);
-   if(i===0){ctx.moveTo(x,y);drawn=true;continue;}
-   if(tr&&tr.added.has(node.id)){
-    const last=accepted[i-1],xx=lerp(xAt(last.index),x,k),yy=lerp(yAt(last.price),y,k);
-    ctx.lineTo(xx,yy);
-    if(k<1){drawn=true;break;}
-   }else ctx.lineTo(x,y);
-  }
-  if(drawn){ctx.strokeStyle='#265dd4';ctx.lineWidth=2.3;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();}
-  ctx.restore();
- }
+ ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
  for(let i=first;i<=Math.min(current,first+count-1);i++){
   const c=candles[i],x=xAt(i),up=c.close>=c.open,style=up?THEME.candles.up:THEME.candles.down;
   const newest=tr&&i===tr.newest&&tr.previous!==tr.newest;
   ctx.save();if(newest){ctx.globalAlpha=.18+.82*k;ctx.translate(0,(1-k)*4);}
-  // Wick: opaque black regardless of candle direction (while fully revealed).
-  ctx.save();ctx.globalAlpha*=style.wickOpacity;ctx.strokeStyle=style.wick;
-  ctx.lineWidth=Math.max(1,Math.min(1.6,barWidth*.115));ctx.beginPath();ctx.moveTo(x,yAt(c.high));ctx.lineTo(x,yAt(c.low));ctx.stroke();ctx.restore();
-  const yt=yAt(Math.max(c.open,c.close)),yb=yAt(Math.min(c.open,c.close)),bodyHeight=Math.max(1.8,yb-yt);
-  ctx.save();ctx.globalAlpha*=style.bodyOpacity;ctx.fillStyle=style.body;ctx.fillRect(x-barWidth/2,yt,barWidth,bodyHeight);ctx.restore();
-  ctx.save();ctx.globalAlpha*=style.borderOpacity;ctx.strokeStyle=style.border;ctx.lineWidth=.95;
-  ctx.strokeRect(x-barWidth/2,yt,barWidth,bodyHeight);ctx.restore();
+  drawCandle(ctx,dpr,cg,x,yAt(c.high),yAt(Math.max(c.open,c.close)),yAt(Math.min(c.open,c.close)),yAt(c.low),style);
   ctx.restore();
  }
- if(layers.swings||layers.raw){
-  const labels=[];
+ ctx.restore();
+ if(layers.raw){
   for(const s of analysis.swings){if(s.index<first||s.index>=first+count)continue;
    const x=xAt(s.index),y=yAt(s.price);
-   if(layers.raw){ctx.save();ctx.strokeStyle=s.status==='inside_rejected'?'#ac4b47':PALETTE.raw;ctx.lineWidth=1.15;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();if(s.status!=='eligible'){ctx.beginPath();ctx.moveTo(x-3.5,y-3.5);ctx.lineTo(x+3.5,y+3.5);ctx.moveTo(x+3.5,y-3.5);ctx.lineTo(x-3.5,y+3.5);ctx.stroke();}ctx.restore();}
-   if(!layers.swings||!['confirmed','pending'].includes(s.structStatus))continue;
-   if(layers.mhml&&[analysis.advanced?.external.majorHigh?.id,analysis.advanced?.external.majorLow?.id].includes(s.id))continue;
-   const full=s.structStatus==='confirmed',col=!full?'#647a8a':s.type==='SH'?'#2859aa':'#0b7866';
-   ctx.save();const newAccepted=tr&&tr.added.has(s.id);if(newAccepted)ctx.globalAlpha=.3+.7*k;
-   ctx.fillStyle=full?col:THEME.background;ctx.strokeStyle=col;ctx.lineWidth=1.5;
-   ctx.beginPath();ctx.arc(x,y,full?4.3:3.4,0,Math.PI*2);ctx.fill();ctx.stroke();
-   const label=full?(s.comp||s.type):s.type+'?';ctx.font='bold 10px ui-sans-serif,sans-serif';
-   const ww=ctx.measureText(label).width+16,hh=20;
-   const posX=Math.max(left+ww/2,Math.min(left+innerW-ww/2,x));
-   let posY=Math.max(top+5,Math.min(bottom-hh-5,y+(s.type==='SH'?-34:16)));
-   for(let j=0;j<7;j++){if(!labels.some(b=>posX-ww/2<b.x+b.w+2&&posX+ww/2>b.x-2&&posY<b.y+b.h+3&&posY+hh>b.y-3))break;posY+=s.type==='SH'?-22:22;posY=Math.max(top+3,Math.min(bottom-hh-3,posY));}
-   labels.push({x:posX-ww/2,y:posY,w:ww,h:hh});
-   ctx.strokeStyle=col;ctx.globalAlpha*=.43;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(posX,posY+(s.type==='SH'?hh:0));ctx.stroke();ctx.globalAlpha=newAccepted?.3+.7*k:1;
-   ctx.fillStyle=full?'#edf4fb':'#f1f5f8';ctx.strokeStyle=col;ctx.lineWidth=.75;ctx.beginPath();ctx.roundRect(posX-ww/2,posY,ww,hh,5);ctx.fill();ctx.stroke();
-   ctx.textAlign='center';ctx.fillStyle=full?'#21364a':'#4c6373';ctx.fillText(label,posX,posY+14);ctx.restore();
+   ctx.save();ctx.strokeStyle=s.status==='inside_rejected'?'#ac4b47':PALETTE.raw;ctx.lineWidth=1.15;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.stroke();if(s.status!=='eligible'){ctx.beginPath();ctx.moveTo(x-3.5,y-3.5);ctx.lineTo(x+3.5,y+3.5);ctx.moveTo(x+3.5,y-3.5);ctx.lineTo(x-3.5,y+3.5);ctx.stroke();}ctx.restore();
   }
  }
  // Anchor labels exactly at the currently active Major pivot candles. A marker
@@ -2936,10 +2973,26 @@ function draw(now=performance.now()){
   ctx.globalAlpha=.85;ctx.fillStyle='#24465e';ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';
   ctx.fillText(t('forming'),Math.min(gx,left+innerW-22),Math.max(top+9,yAt(g.high)-6));ctx.restore();
  }
- const last=candles[current],x=xAt(current),valueY=yAt(last.close),positive=last.close>=last.open,col=positive?'#285c85':'#2c7b3f';
- if(layers.priceLabels){ctx.strokeStyle=col;ctx.lineWidth=.9;ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(x+barWidth/2+3,valueY);ctx.lineTo(left+innerW,valueY);ctx.stroke();ctx.setLineDash([]);
- const pillY=Math.max(top+10,Math.min(bottom-11,valueY));ctx.fillStyle=positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+3,pillY-12,right-8,24,5);ctx.fill();
- ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='bold 10px ui-monospace,monospace';ctx.fillText(last.close.toLocaleString('en-US',{maximumFractionDigits:1}),left+innerW+8,pillY+4);}
+ const last=candles[current],quote=lastQuote();
+ if(layers.priceLabels&&quote){
+  // ONE dashed line across the whole plot to the right axis + a price pill on the axis (UI-02). The price is display only.
+  const valueY=yAt(quote.price),on=valueY>=top&&valueY<=bottom,col=quote.stale?'#9a6d2a':quote.positive?'#285c85':'#2c7b3f';
+  if(on){
+   const ys=(Math.round(valueY*dpr-.5)+.5)/dpr;
+   ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1/dpr;ctx.setLineDash(quote.stale?[2,4]:[4,5]);
+   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(left+innerW,ys);ctx.stroke();ctx.restore();
+  }
+  const pillY=Math.max(top+10,Math.min(bottom-11,valueY));
+  ctx.fillStyle=quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+3,pillY-12,right-8,24,5);ctx.fill();
+  ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='bold 10px ui-monospace,monospace';
+  ctx.fillText((on?'':valueY<top?'▲ ':'▼ ')+priceLabel(quote.price),left+innerW+8,pillY+4,right-14);
+  if(quote.stale){   // not colour alone: the state and the age of the quote are written next to the price
+   const tagY=pillY>bottom-44?pillY-17:pillY+25;
+   ctx.fillStyle='#7b5a21';ctx.beginPath();ctx.roundRect(left+innerW+3,tagY-11,right-8,15,4);ctx.fill();
+   ctx.fillStyle='#ffffff';ctx.font='bold 9px ui-monospace,monospace';
+   ctx.fillText(quote.stale.label+(quote.stale.age?' · '+quote.stale.age:''),left+innerW+8,tagY,right-14);
+  }
+ }
  if(tr&&tr.flash&&tr.previous!==tr.newest){
   const xnow=xAt(current),glow=1-k;
   ctx.strokeStyle='rgba(26,111,87,'+(glow*.55)+')';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(xnow,yAt(last.close),7+(1-glow)*17,0,Math.PI*2);ctx.stroke();
@@ -2980,6 +3033,8 @@ function loadDataset(payload, initialIndex=0){
  for(const c of data){for(const k of ['open','high','low','close']){if(!Number.isFinite(c[k]))throw Error(t('invalidOHLC'));}}
  stop();candles=data;datasetDetails=payload;datasetId=payload.dataset.id;source=payload.dataset.filename;
  liveMode=!!payload.dataset.live;livePartial=liveMode?(payload.live?.partial||null):null;
+ // D09: a manual price range lives only inside one data context (dataset, timeframe, symbol, provider, live or replay).
+ {const key=contextKey();if(key!==yContext){yContext=key;yManual=null;}}
  viewRight=null;rebuildHead();
  if(liveMode){initialIndex=data.length-1;}
  else window.MSASLive?.close();
@@ -2989,7 +3044,7 @@ function loadDataset(payload, initialIndex=0){
  sourceMetaLine='';
  $('dataDetails').title=(payload.warnings||[]).join('\n');
  $('removeData').hidden=!!payload.dataset.builtin;
- setError('');
+ setError('');syncYUi();
  stepTo(Math.min(initialIndex,candles.length-1),{animate:false});
 }
 async function apiJSON(path,options){
@@ -3092,15 +3147,11 @@ $('next').addEventListener('click',()=>{stop();stepTo(current+1);});
 $('scrubber').addEventListener('input',e=>{stop();stepTo(Number(e.target.value),{animate:true});});
 $('speed').addEventListener('change',e=>{speed=Number(e.target.value)||1;acc=0;lastFrame=0;if(playing)schedule();});
 const LAYER_BUTTONS=[['toggleInside','inside'],['toggleRaw','raw'],['toggleS','major_reversal'],['toggleC','mss_weak'],['toggleB','cisd']];
-const structureOn=()=>layers.mhml||layers.internal||layers.swings;
 function syncLayerButtons(){
  for(const [id,property] of LAYER_BUTTONS)$(id).setAttribute('aria-pressed',String(!!layers[property]));
- $('toggleStructure').setAttribute('aria-pressed',String(structureOn()));
  if(analysis)updateFeed(false);schedule();
 }
 for(const [id,property] of LAYER_BUTTONS)$(id).addEventListener('click',()=>P.set(property,!layers[property]));
-// The legacy Structure button is the master for the three independent structure layers.
-$('toggleStructure').addEventListener('click',()=>{const v=!structureOn();for(const k of ['mhml','internal','swings'])P.set(k,v);});
 P.onChange(syncLayerButtons);syncLayerButtons();
 $('events').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 $('csvFile').addEventListener('change',evt=>{
@@ -3179,8 +3230,14 @@ function panTo(right){
 }
 $('chart').addEventListener('wheel',evt=>{
  noteInput(evt);if(!candles.length||!geo)return;
+
  evt.preventDefault();
  const unit=evt.deltaMode===1?16:evt.deltaMode===2?400:1;
+ if(inAxis(evt)){   // over the price axis the wheel scales the price range around the price under the pointer
+  const py=evt.clientY-$('chart').getBoundingClientRect().top,R=geo.max-geo.min,price=geo.max-(py-geo.top)/geo.innerH*R,frac=(price-geo.min)/R;
+  const R2=R*Math.exp(Math.max(-400,Math.min(400,evt.deltaY*unit))*(evt.ctrlKey?.01:.002));
+  setYRange(price-frac*R2,price-frac*R2+R2,autoSpan());return;
+ }
  if(Math.abs(evt.deltaX)>Math.abs(evt.deltaY)&&!evt.ctrlKey){   // horizontal scroll pans
   panTo((viewRight===null?current:viewRight)+Math.round(evt.deltaX*unit/geo.step));return;
  }
@@ -3188,56 +3245,101 @@ $('chart').addEventListener('wheel',evt=>{
  // Proportional zoom: one mouse notch (100 px) is about 20 %, a trackpad pinch (ctrl+wheel) is finer-grained.
  setZoom(zoomF*Math.exp(dy*(evt.ctrlKey?.01:.002)),localX(evt.clientX));
 },{passive:false});
-function panFrom(g,clientX){
- if(!geo)return;
- const shift=Math.round((g.x-clientX)/geo.step);
- if(Math.abs(clientX-g.x)>4)dragMoved=true;
- if(dragMoved)panTo(g.right+shift);
+// ---- price viewport: vertical pan, price-axis scaling, reset (UI-03) ---------------------------------------------------------------
+// A drag in the plot pans X and Y together, a drag on the price axis (or the wheel over it) scales the price range. Both switch the
+// chart to a MANUAL price range that survives live ticks, closed bars, overlay re-renders and resizes. Auto Scale / R / double-click on
+// the axis restore the automatic scale ONLY; Go to Live / End restore the time window ONLY. No drag ever moves the replay cursor.
+const contextKey=()=>[datasetId,datasetDetails?.meta?.timeframe||'',datasetDetails?.meta?.symbol||'',datasetDetails?.meta?.provider||'',liveMode?'live':'replay'].join('|');
+const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW&&x<=r.width;};
+const autoSpan=()=>{const a=rangeFor(current);return Math.max(1e-9,a.max-a.min);};
+function setYRange(lo,hi,auto){
+ const mid=(lo+hi)/2,span=Math.max(auto/400,Math.min(auto*400,hi-lo));
+ yManual={min:mid-span/2,max:mid+span/2};syncYUi();schedule();
 }
+function resetY(){yManual=null;transition=null;syncYUi();schedule();}
+const yBadge=document.createElement('button');
+yBadge.type='button';yBadge.id='yManual';yBadge.className='follow-live y-manual mono';yBadge.hidden=true;
+yBadge.dataset.i18n='yManual';yBadge.dataset.i18nTitle='yManualTitle';yBadge.dataset.i18nAria='yManualTitle';
+$('chartBox').appendChild(yBadge);yBadge.addEventListener('click',resetY);
+function syncYUi(){
+ const on=!!yManual;
+ if(yBadge.hidden===on)yBadge.hidden=!on;
+ $('autoScale').setAttribute('aria-pressed',String(!on));
+}
+const panGesture=(x,y)=>({mode:'pan',x,y,right:viewRight===null?current:viewRight,min:geo.min,max:geo.max,auto:autoSpan(),shift:0,yOn:false});
+function panFrom(g,clientX,clientY){
+ if(!geo)return;
+ if(Math.abs(clientX-g.x)>4||Math.abs(clientY-g.y)>4)dragMoved=true;
+ if(!dragMoved)return;
+ const shift=Math.round((g.x-clientX)/geo.step);
+ if(shift!==g.shift){g.shift=shift;panTo(g.right+shift);}          // time only; a pure vertical drag never reaches panTo / stepTo
+ if(Math.abs(clientY-g.y)>4)g.yOn=true;                              // latched: the price follows the pointer from the start point
+ if(g.yOn){const d=(clientY-g.y)/geo.innerH*(g.max-g.min);setYRange(g.min+d,g.max+d,g.auto);}
+}
+// Dragging the price axis down stretches the scale (taller candles), up compresses it; the centre price stays put.
+function scaleFrom(g,clientY){
+ const dy=clientY-g.y;if(!g.engaged&&Math.abs(dy)<1)return;
+ g.engaged=true;
+ const mid=(g.min+g.max)/2,half=(g.max-g.min)/2*Math.exp(-dy*.006);
+ setYRange(mid-half,mid+half,g.auto);
+}
+function setCursor(evt){$('chart').style.cursor=(gesture?gesture.mode==='yscale':inAxis(evt))?'ns-resize':'';}
 const pinchPair=()=>{const [a,b]=[...pointers.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y)||1,mid:(a.x+b.x)/2};};
 $('chart').addEventListener('pointerdown',evt=>{
  noteInput(evt);
  if(!geo||(evt.pointerType==='mouse'&&evt.button!==0))return;
  dragMoved=false;pointers.set(evt.pointerId,{x:evt.clientX,y:evt.clientY});
  try{$('chart').setPointerCapture(evt.pointerId);}catch(_){}
- if(pointers.size===1)gesture={mode:'pan',x:evt.clientX,right:viewRight===null?current:viewRight};
+ if(pointers.size===1){
+  if(inAxis(evt)){dragMoved=true;gesture={mode:'yscale',y:evt.clientY,min:geo.min,max:geo.max,auto:autoSpan(),engaged:false};}   // never a click-to-seek
+  else gesture=panGesture(evt.clientX,evt.clientY);
+ }
  else if(pointers.size===2){gesture={mode:'pinch',dist:pinchPair().d,zoom:zoomF};dragMoved=true;hover=null;$('tooltip').classList.add('hidden');}
+ setCursor(evt);
 });
 $('chart').addEventListener('pointermove',evt=>{
  const p=pointers.get(evt.pointerId);if(!p||!gesture)return;
+ if(evt.pointerType==='mouse'&&!evt.buttons){endPointer(evt);return;}   // a lost button-up (released outside the window) must not leave the chart captured
  noteInput(evt);p.x=evt.clientX;p.y=evt.clientY;
  if(gesture.mode==='pinch'&&pointers.size>=2){const q=pinchPair();setZoom(gesture.zoom*gesture.dist/q.d,localX(q.mid));}
- else if(gesture.mode==='pan'&&pointers.size===1)panFrom(gesture,evt.clientX);
+ else if(gesture.mode==='pan'&&pointers.size===1)panFrom(gesture,evt.clientX,evt.clientY);
+ else if(gesture.mode==='yscale'&&pointers.size===1)scaleFrom(gesture,evt.clientY);
 });
 function endPointer(evt){
  if(!pointers.delete(evt.pointerId))return;
- if(pointers.size===1){const [p]=[...pointers.values()];gesture={mode:'pan',x:p.x,right:viewRight===null?current:viewRight};}   // pinch -> pan without a jump
- else if(!pointers.size)gesture=null;
+ if(pointers.size===1){const [p]=[...pointers.values()];gesture=panGesture(p.x,p.y);}   // pinch -> pan without a jump
+ else if(!pointers.size){gesture=null;$('chart').style.cursor='';}
 }
 $('chart').addEventListener('pointerup',endPointer);
 $('chart').addEventListener('pointercancel',endPointer);
 $('chart').addEventListener('lostpointercapture',endPointer);
+window.addEventListener('blur',()=>{pointers.clear();gesture=null;$('chart').style.cursor='';});
 function returnLive(){
  viewRight=null;
  if(liveMode){stop();stepTo(candles.length-1,{animate:false});}
  else schedule();
 }
-$('chart').addEventListener('dblclick',returnLive);
+$('chart').addEventListener('dblclick',evt=>{if(inAxis(evt))resetY();else returnLive();});   // axis: Auto Scale; plot: Go to Live
 $('followLive').addEventListener('click',returnLive);
+$('autoScale').addEventListener('click',resetY);
+$('goLive').addEventListener('click',returnLive);
 let followShown=null;
 function syncFollow(){
  const away=liveMode?current<candles.length-1:viewRight!==null&&viewRight<current;
  const label=t(liveMode?'followLive':'followLatest');
  if(away!==followShown||$('followLive').textContent!==label){followShown=away;$('followLive').hidden=!away;$('followLive').textContent=label;$('followLive').title=t('followTitle');}
+ const key=liveMode?'goLive':'goLatest',b=$('goLive');
+ if(b.dataset.i18n!==key){b.dataset.i18n=key;b.textContent=t(key);}
+ b.setAttribute('aria-pressed',String(!away));
 }
 $('chart').addEventListener('mousemove',evt=>{
- noteInput(evt);
+ noteInput(evt);setCursor(evt);
  if(gesture||!geo)return;const r=$('chart').getBoundingClientRect(),idx=Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first;
  hover=idx<geo.first||idx>current||idx>=geo.first+geo.count?null:idx;
  if(hover===null)$('tooltip').classList.add('hidden');else updateTooltip(evt);
  updateTop();schedule();
 });
-$('chart').addEventListener('mouseleave',()=>{hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
+$('chart').addEventListener('mouseleave',()=>{if(!gesture)$('chart').style.cursor='';hover=null;$('tooltip').classList.add('hidden');updateTop();schedule();});
 $('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
 // The chart box changes size without a window resize (panel collapse, layout breakpoints).
@@ -3267,6 +3369,7 @@ document.addEventListener('keydown',evt=>{
  else if(evt.key==='+'||evt.key==='='){evt.preventDefault();setZoom(zoomF/1.25,null);}
  else if(evt.key==='-'||evt.key==='_'){evt.preventDefault();setZoom(zoomF*1.25,null);}
  else if(evt.key==='End'){evt.preventDefault();returnLive();}
+ else if(evt.key==='r'||evt.key==='R'){evt.preventDefault();resetY();}
  else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
 });
 $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
@@ -3274,7 +3377,7 @@ $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // appendClosed (one CLOSED candle at a time, exact next index). Cached analyses
 // of earlier prefixes are kept untouched: a new candle never changes the past.
 window.MSASStudio={
- returnLive,
+ returnLive,resetAutoScale:resetY,
  redraw(){schedule();},
  load(payload){
   const oldTime=liveMode&&current<candles.length-1&&(datasetDetails.meta.series_key||datasetDetails.meta.lineage_id)===(payload.meta.series_key||payload.meta.lineage_id)?
@@ -3323,7 +3426,7 @@ if(diagnostics){
  window.MSASStudio.snapshot=()=>structuredClone({head:candles.length-1,current,analysis,headAnalysis,candles,trace,layers:{...layers}});
  window.MSASStudio.setLiveStatus=view=>P.setLiveStatus(view);   // test hook: display only
  window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
-  visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1}:null;
+  visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1,yManual:!!yManual}:null;
  window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};
  window.MSASStudio.record=(ev,ingest)=>{
   const entry={...ev,ingest,analysed:performance.now(),current,head:candles.length-1,
