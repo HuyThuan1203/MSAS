@@ -144,6 +144,37 @@ def datasets():
 API_TOKEN=os.environ.get('MSAS_API_TOKEN','')
 _FAILS={}            # ip -> [count, window_start]
 FAIL_LIMIT,FAIL_WINDOW=10,60.0
+FAIL_TABLE_MAX=1024  # bounded: a scan from many addresses cannot grow the table without limit
+LOOPBACK_HOSTS=('127.0.0.1','localhost','[::1]')
+_SECRET_QS=re.compile(r'(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:token|key|secret|passw|signature|auth|credential)[A-Za-z0-9_.-]*=)[^&\s"]+')
+
+
+def _loopback_bind(host: str) -> bool:
+    return host in ('127.0.0.1','localhost','::1')
+
+
+def check_bind(host: str, token: str, env=None) -> None:
+    """Startup policy. Loopback needs nothing. A non-loopback bind needs MSAS_API_TOKEN, or the explicit
+    MSAS_ALLOW_INSECURE_BIND=1 (set by the Docker image, whose compose file publishes on 127.0.0.1 only)."""
+    env=os.environ if env is None else env
+    if not token and env.get('MSAS_REQUIRE_TOKEN')=='1':
+        raise SystemExit('MSAS_REQUIRE_TOKEN=1 but MSAS_API_TOKEN is not set; refusing to start.')
+    if not token and not _loopback_bind(host) and env.get('MSAS_ALLOW_INSECURE_BIND')!='1':
+        raise SystemExit(f'Refusing to listen on {host!r} without MSAS_API_TOKEN (anyone who can reach the port could use the API). '
+                         'Bind 127.0.0.1, set MSAS_API_TOKEN, or set MSAS_ALLOW_INSECURE_BIND=1 if the port is published to loopback only.')
+
+
+def _host_name(value: str):
+    """'Host' header -> lowercase host name without port, or None when malformed."""
+    v=(value or '').strip().lower()
+    if not v or any(c in v for c in ' /\\@?#%\x00'): return None
+    if v.startswith('['):
+        end=v.find(']')
+        name,rest=(v[:end+1],v[end+1:]) if end>0 else (None,'')
+    else:
+        name,_,port=v.partition(':');rest=':'+port if port else ''
+    if not name or (rest and not (rest[0]==':' and rest[1:].isdigit())): return None
+    return name
 
 
 def token_ok(value: str) -> bool:
@@ -152,6 +183,31 @@ def token_ok(value: str) -> bool:
 
 class Handler(BaseHTTPRequestHandler):
     server_version='MarketStructureStudio/5.0'
+    timeout=60   # socket timeout: a stalled or slow-loris client cannot hold a thread forever
+
+    def request_allowed(self, parsed) -> bool:
+        """DNS-rebinding and CSRF guard. Host must be a loopback name (or listed in MSAS_ALLOWED_HOSTS) whenever the
+        server is loopback-bound, tokenless, or the allow-list is set; for /api/* and every state-changing method a
+        browser Origin must equal Host and Sec-Fetch-Site must not be cross-site/same-site. Clients that send
+        neither header (curl, the Node tests, the desktop webview) are unaffected and still need the token."""
+        extra={h.strip().lower() for h in os.environ.get('MSAS_ALLOWED_HOSTS','').split(',') if h.strip()}
+        bound=self.server.server_address[0] if getattr(self,'server',None) else '127.0.0.1'
+        if _loopback_bind(bound) or not API_TOKEN or extra:
+            if _host_name(self.headers.get('Host')) not in set(LOOPBACK_HOSTS)|extra:
+                return self._forbidden('HOST_NOT_ALLOWED')
+        if parsed.path.startswith('/api/') or self.command not in ('GET','HEAD'):
+            origin=self.headers.get('Origin')
+            if origin is not None:
+                o=urlparse(origin)
+                if o.scheme not in ('http','https') or o.netloc.lower()!=(self.headers.get('Host') or '').strip().lower():
+                    return self._forbidden('ORIGIN_NOT_ALLOWED')
+            if self.headers.get('Sec-Fetch-Site') in ('cross-site','same-site'):
+                return self._forbidden('ORIGIN_NOT_ALLOWED')
+        return True
+
+    def _forbidden(self, code: str) -> bool:
+        self.reply_json(403,{'error':'Local same-origin requests only.','code':code})
+        return False
 
     def authorized(self, parsed) -> bool:
         """Every /api/* except /api/health needs the token when one is configured:
@@ -159,6 +215,9 @@ class Handler(BaseHTTPRequestHandler):
         if not API_TOKEN or not parsed.path.startswith('/api/') or parsed.path=='/api/health':
             return True
         ip=self.client_address[0];now=time.monotonic()
+        if len(_FAILS)>=FAIL_TABLE_MAX and ip not in _FAILS:
+            for k in [k for k,(c,t) in _FAILS.items() if now-t>FAIL_WINDOW] or [next(iter(_FAILS))]:
+                _FAILS.pop(k,None)
         count,start=_FAILS.get(ip,(0,now))
         if now-start>FAIL_WINDOW: count,start=0,now
         if count>=FAIL_LIMIT:
@@ -184,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         return True
     def log_message(self, fmt, *args):
-        line=re.sub(r'token=[^&\s"]+','token=***',fmt%args)     # never log the API token
+        line=_SECRET_QS.sub(r'\1***',fmt%args)     # never log the API token or any other credential-looking query value
         print('%s %s' % (self.address_string(),line),file=sys.stderr,flush=True)
 
     def reply_json(self, status: int, data):
@@ -198,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('X-Frame-Options','DENY')
+        self.send_header('Referrer-Policy','no-referrer')
         self.end_headers()
         self.wfile.write(payload)
 
@@ -280,6 +340,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed=urlparse(self.path);path=parsed.path
+        if not self.request_allowed(parsed): return
         if self.token_login(parsed) or not self.authorized(parsed): return
         try:
             if path.startswith('/api/live/') or path.startswith('/api/diagnostics/'):
@@ -323,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed=urlparse(self.path)
-        if not self.authorized(parsed): return
+        if not self.request_allowed(parsed) or not self.authorized(parsed): return
         if parsed.path=='/api/desktop/analyze':
             if DESKTOP_ENGINE is None:
                 return self.reply_json(404,{'error':'API không tồn tại.'})
@@ -382,7 +443,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_json(500,{'error':'Lỗi máy chủ trong quá trình nhập tệp.'})
 
     def do_DELETE(self):
-        if not self.authorized(urlparse(self.path)): return
+        if not self.request_allowed(urlparse(self.path)) or not self.authorized(urlparse(self.path)): return
         path=urlparse(self.path).path
         if path.startswith('/api/live/subscriptions/'):
             key=unquote(path.removeprefix('/api/live/subscriptions/'))
@@ -426,11 +487,9 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
     global LIVE, NOTIFIER
     if cfg is not None:
         configure(cfg)
-    loopback=HOST in ('127.0.0.1','localhost','::1')
-    if not API_TOKEN and os.environ.get('MSAS_REQUIRE_TOKEN')=='1':
-        raise SystemExit('MSAS_REQUIRE_TOKEN=1 but MSAS_API_TOKEN is not set; refusing to start.')
-    if not API_TOKEN and not loopback:
-        print(f'WARNING: listening on {HOST} without MSAS_API_TOKEN; anyone who can reach this port can use the API.',flush=True)
+    check_bind(HOST,API_TOKEN)
+    if not API_TOKEN and not _loopback_bind(HOST):
+        print(f'WARNING: listening on {HOST} without MSAS_API_TOKEN (MSAS_ALLOW_INSECURE_BIND=1); publish the port to loopback only.',flush=True)
     server=Server((HOST,PORT),Handler)
     url=f'http://{HOST}:{PORT}'
     print(f'Market Structure available at {url}',flush=True)

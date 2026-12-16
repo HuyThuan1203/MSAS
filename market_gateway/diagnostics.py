@@ -5,11 +5,37 @@ only through `Series.status_view()` (one short lock hold per series); the ring s
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 
 STATUSES = ('live', 'stale', 'gap', 'backfilling', 'reconnecting', 'error', 'source_changed', 'offline')
 _ESC = str.maketrans({'\\': '\\\\', '"': '\\"', '\n': '\\n'})
+
+
+_SECRET_VALUE = re.compile(r'(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:token|key|secret|passw|signature|auth|credential)[A-Za-z0-9_.-]*[=:]\s*)(?:Bearer\s+)?[^\s&"\',;]+')
+_BEARER = re.compile(r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}')
+_BOT_TOKEN = re.compile(r'(?:bot)?\d{6,}:[A-Za-z0-9_-]{20,}')
+_URL_CRED = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@')
+_SECRET_ENV = ('MSAS_API_TOKEN', 'MSAS_TELEGRAM_BOT_TOKEN', 'WEBHOOK_TOKEN')
+
+
+def redact(obj):
+    """Copy of JSON-like `obj` with credential-looking text masked: `token=...`, `Authorization`/Bearer values,
+    Telegram bot tokens, user:password@ in URLs, and the exact values of the known secret environment variables."""
+    exact = [v for v in (os.environ.get(k) for k in _SECRET_ENV) if v and len(v) >= 8]
+    if isinstance(obj, str):
+        for v in exact:
+            obj = obj.replace(v, '***')
+        obj = _URL_CRED.sub(r'\1***@', obj)
+        obj = _BEARER.sub('Bearer ***', obj)
+        obj = _SECRET_VALUE.sub(lambda m: m.group(1) + '***', obj)
+        return _BOT_TOKEN.sub('***', obj)
+    if isinstance(obj, dict):
+        return {k: redact(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [redact(v) for v in obj]
+    return obj
 
 
 def _lbl(**kv) -> str:
@@ -77,7 +103,7 @@ def snapshot(mgr, plugin_host=None) -> dict:
     out['process'] = {'rss_bytes': process_rss_bytes(), 'cpu_seconds': round(time.process_time(), 3)}
     if plugin_host is not None:
         out['plugins'] = _safe(plugin_host.health, [])
-    return out
+    return redact(out)
 
 
 def metrics(mgr, plugin_host=None) -> str:
