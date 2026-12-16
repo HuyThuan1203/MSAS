@@ -35,7 +35,7 @@ NODE_SUITES = (
     "tests/test_v71_ui_settings.js",
     "tests/test_v71_ui_badge.js",
     "tests/test_fb_projection.js", "tests/test_fb_projection_mutants.js", "tests/test_fb_engine_edges.js",
-    "tests/test_fb_help_catalog.js", "tests/test_fb_fvg_research.js", "tests/test_fb_b2_diagram.js",
+    "tests/test_fb_help_catalog.js", "tests/test_fb_fvg_research.js", "tests/test_fb_b2_diagram.js", "tests/test_fb_b1_labels.js",
     "tests/test_stream_causal.js",
     "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
 )
