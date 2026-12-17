@@ -340,9 +340,9 @@ body.feed-collapsed .feed-toggle{right:4px}body.feed-collapsed .feed-toggle svg{
  .layers{display:none;position:absolute;top:calc(100% + 4px);left:12px;z-index:30;flex-direction:column;align-items:stretch;gap:5px;padding:9px;background:#0f1c26;border:1px solid #3a5565;border-radius:10px;box-shadow:0 14px 40px #000a;min-width:190px}
  .layers-open .layers{display:flex}.layers .layers-kicker{display:inline-flex}
  .layer{justify-content:flex-start}
- /* One 48px row between 521 and 840px whatever the UI font is: on Linux the generic sans-serif is DejaVu Sans (~15% wider than Segoe UI), so the source chip
-    shrinks (ellipsis) instead of pushing the Help button onto a second row. At <=520px the wrapping rule below takes over again. */
- .topbar{flex-wrap:nowrap}.chip-source{flex:0 1 auto;min-width:0}.chip-source select{min-width:56px;max-width:150px;width:100%;text-overflow:ellipsis}
+ /* Idle top bar stays one 48px row at 521-840px whatever the UI font is: on Linux the generic sans-serif is DejaVu Sans (~15% wider than Segoe UI), so the source chip
+    gets a 132px flex-basis (ellipsis) and the Help button no longer wraps. The row still wraps when a wide live badge needs the room (E2E: badge never covers a control). */
+ .chip-source{flex:0 1 132px;min-width:0}.chip-source select{min-width:56px;max-width:150px;width:100%;text-overflow:ellipsis}
  .timeline{display:flex}.dock-kicker,.speedbox label,.readout .index{display:none}
  .controls.dock{padding:5px 10px}.infobar{gap:8px;padding:3px 10px}.ohlc{gap:8px;font-size:10px}
  .asof{padding:6px 12px}.live-hero{padding:10px 12px}
