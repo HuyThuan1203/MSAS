@@ -66,9 +66,9 @@ Open (owner decision pending):
   aligned with the one-slot rule. They are unchanged by this work. The in-app primary notification follows the slot
   (S+ and B, newest replaces older, C never); Telegram/APNs destinations still use their own kind opt-ins. Align them
   only after the owner decides.
-- **P-4** `CLAUDE.md` and `.claude/skills/msas-engineering/SKILL.md` still say "show both MSS and CISD / never drop
-  coincident C+B". Owner decision (b) says the single-slot rule wins for what is drawn and primary-notified. Those two
-  files were deliberately NOT edited; the owner updates them. The audit still keeps every event, C and coincident C+B included.
+- **P-4** (resolved in the release-remediation branch) `CLAUDE.md` and `.claude/skills/msas-engineering/SKILL.md` said
+  "show both MSS and CISD / never drop coincident C+B". Owner decision (b): the single-slot rule wins for what is drawn
+  and primary-notified. Both files now state it. The audit still keeps every event, C and coincident C+B included.
 
 ## 2. LOG-02 edge cases where a reversal waits (current rule, not changed)
 

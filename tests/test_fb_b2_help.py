@@ -417,7 +417,7 @@ DIAGRAM_JS = """(()=>{const m=MSASHelp.diagramModel(),c=document.querySelector('
  const covered=(x,y,withCandles)=>labelRects.concat(withCandles?candRects:[]).some(r=>x>=r.x-3&&x<=r.x+r.w+3&&y>=r.y-3&&y<=r.y+r.h+3);
  m.candles.forEach(cd=>{const r=m.rows?0:0;
   const left=Math.round(cd.x*dpr-m.geo.bodyDev/2),yt=Math.round(cd.yTop*dpr),yb=Math.round(cd.yBottom*dpr),yh=Math.round(cd.yHigh*dpr),yl=Math.round(cd.yLow*dpr);
-  const mx=left+Math.floor(m.geo.bodyDev/2),my=Math.floor((yt+yb)/2);
+  const mx=left+2; /* sample inside the body but off its centre column (the dotted known-at line and the wick run down the centre), on the interior row (the 1 px border is 60% black) farthest from every annotation dot (r 3.4 + 0.6 ring) and level line: in a narrow drawer (379 px) a body is only ~8 px tall and a dot on its close covers the centre */let my=Math.floor((yt+yb)/2),bestD=-1;for(let yy=yt+2;yy<=yb-2;yy++){const dmin=m.levels.reduce((a,l)=>mx>=l.x0*dpr-2&&mx<=l.x1*dpr+2?Math.min(a,Math.abs(yy-l.y*dpr)):a,m.dots.reduce((a,d)=>Math.min(a,Math.hypot(mx-d.x*dpr,yy-d.y*dpr)),1e9));if(dmin>bestD){bestD=dmin;my=yy;}}
   out.body.push({i:cd.i,up:cd.up,rgb:px(mx,my),h:yb-yt});
   const inZone=(x,y)=>m.zones.some(z=>x>=z.x0*dpr-2&&x<=z.x1*dpr+2&&y>=z.y0*dpr-3&&y<=z.y1*dpr+3);const wc=left+(m.geo.bodyDev-m.geo.wickDev)/2;if(yt-yh>=3&&!covered(cd.x,yh/dpr+1)&&!covered(cd.x,yh/dpr-2)&&!inZone(wc,yh-2)&&!inZone(wc,yh+1))out.wick.push({i:cd.i,top:px(wc,yh+1),aboveTop:px(wc,yh-2),yh});
  });

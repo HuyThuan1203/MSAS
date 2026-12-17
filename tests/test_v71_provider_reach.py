@@ -16,6 +16,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'tests'), str(ROOT / 'scripts')]
 import v71_provider_reach as R  # noqa: E402
 from market_gateway.adapters import BybitSpot  # noqa: E402
 from v71_provider_ws_harness import FakeVenue, text  # noqa: E402
+from test_v7_stream import frame  # noqa: E402
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -116,10 +117,32 @@ class TestWs(unittest.TestCase):
         r = R.probe_ws(v.url('/'), [], BybitSpot().ws_parse, first_frame_seconds=1.2)
         self.assertEqual((r['status'], r['data_frames']), ('connected_no_data', 0))
 
+    CLOSED = ('closed_by_venue', 'network_error', 'connection_reset')
+
     def test_connection_closed_by_venue(self):
-        v = self.venue([lambda conn, rec: conn.close()])
+        # Abrupt TCP EOF through the real client path. The harness sends the FIN with shutdown(): a bare close()
+        # from the script thread leaves the connection open on Linux while the reader thread blocks in recv(), and
+        # the client then (correctly) reports connected_no_data. That was a harness defect, not a client one.
+        v = self.venue([FakeVenue.drop])
         r = R.probe_ws(v.url('/'), [], BybitSpot().ws_parse, first_frame_seconds=2)
-        self.assertIn(r['status'], ('closed_by_venue', 'network_error', 'connection_reset'))
+        self.assertIn(r['status'], self.CLOSED)
+        self.assertEqual(r['data_frames'], 0)
+
+    def test_close_frame_is_closed_by_venue(self):
+        v = self.venue([lambda conn, rec: conn.sendall(frame(8, b'\x03\xe8bye'))])
+        r = R.probe_ws(v.url('/'), [], BybitSpot().ws_parse, first_frame_seconds=2)
+        self.assertEqual(r['status'], 'closed_by_venue')
+
+    def test_tcp_reset_is_not_reported_as_connected(self):
+        v = self.venue([FakeVenue.reset])
+        r = R.probe_ws(v.url('/'), [], BybitSpot().ws_parse, first_frame_seconds=2)
+        self.assertIn(r['status'], self.CLOSED)
+
+    def test_silent_open_connection_stays_connected_no_data_even_when_it_ends_later(self):
+        # negative control: a venue that never speaks and never closes inside the window must NOT be 'closed'
+        v = self.venue([FakeVenue.hold])
+        r = R.probe_ws(v.url('/'), [], BybitSpot().ws_parse, first_frame_seconds=1.2)
+        self.assertEqual(r['status'], 'connected_no_data')
 
 
 class TestPlanAndReport(unittest.TestCase):

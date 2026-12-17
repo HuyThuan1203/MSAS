@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import socket
+import struct
 import sys
 import threading
 import time
@@ -64,6 +65,21 @@ class FakeVenue:
     def hold(conn, rec):
         rec['closed'].wait(30)
 
+    @staticmethod
+    def drop(conn, rec):
+        """Abrupt TCP EOF (FIN, no WebSocket close frame). ``shutdown`` is what sends the FIN: on Linux a plain
+        ``close()`` from this thread does NOT, while the reader thread is blocked in ``recv`` on the same socket
+        (the kernel keeps the connection open until that call returns), so the client would see a silent open
+        connection instead of an EOF."""
+        conn.shutdown(socket.SHUT_RDWR)
+
+    @staticmethod
+    def reset(conn, rec):
+        """Abrupt TCP RST (SO_LINGER 0) instead of a FIN."""
+        conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack('ii', 1, 0))
+        conn.shutdown(socket.SHUT_RD)             # wakes the reader without sending anything; close() then resets
+        conn.close()
+
     def _one(self, conn, rec, script):
         with conn:
             raw = b''
@@ -87,6 +103,10 @@ class FakeVenue:
             threading.Thread(target=self._reader, args=(conn, rec), daemon=True).start()
             try:
                 script(conn, rec)
+            except OSError:
+                pass
+            try:                                  # deterministic end of connection: wakes the reader, sends the FIN
+                conn.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
             rec['closed'].set()

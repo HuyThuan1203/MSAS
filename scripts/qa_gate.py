@@ -41,12 +41,30 @@ NODE_SUITES = (
 )
 
 
+LOG_DIR = ROOT / "qa-artifacts" / "gate-logs"     # git-ignored; CI uploads it so a red job is diagnosable in full
+_LOG_SEQ = [0]
+
+
+def save_log(label: str, text: str) -> str | None:
+    """Full, untruncated output of one gate step (the console keeps only the tail)."""
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        _LOG_SEQ[0] += 1
+        slug = "".join(c if c.isalnum() else "-" for c in label)[:60].strip("-")
+        path = LOG_DIR / f"{_LOG_SEQ[0]:02d}-{slug}.log"
+        path.write_text(text, encoding="utf-8")
+        return path.relative_to(ROOT).as_posix()
+    except OSError:
+        return None
+
+
 def run(label: str, argv: list[str], timeout: int = 120) -> dict:
     started = time.monotonic()
     try:
         completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    timeout=timeout, check=False)
         detail = (completed.stdout + completed.stderr).strip()
+        log = save_log(label, f"$ {' '.join(argv)}\n[exit {completed.returncode}]\n--- stdout ---\n{completed.stdout}\n--- stderr ---\n{completed.stderr}")
         status = "PASS" if completed.returncode == 0 else "FAIL"
         # The tail alone can hide the one line that matters: always show (and report) the failing checks.
         failed = [line[:400] for line in detail.splitlines()
@@ -57,8 +75,12 @@ def run(label: str, argv: list[str], timeout: int = 120) -> dict:
             print("failing checks:", *failed, sep="\n  ")
         print(f"[{status}] {label} ({time.monotonic() - started:.2f}s)")
         result = {"name": label, "status": status, "exit_code": completed.returncode}
+        if log:
+            result["log"] = log
         if status == "FAIL":
             result.update(failed=failed, tail=detail[-2500:])
+            if log:
+                print(f"full log: {log}")
         return result
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"[FAIL] {label}: {exc}")
