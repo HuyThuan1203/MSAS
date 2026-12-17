@@ -28,6 +28,17 @@ something was not run it says so. Version source of truth: `VERSION` = `7.1.0-rc
 | I31 private service / restore | NOT verified |
 | I34 evidence fragmentation, CI artifact retention | NOT addressed: receipts live in untracked private folders; CI artifact retention is the repository default |
 
+## Post-merge CI (ccfb724) and the fix branch
+
+| Item | State |
+|---|---|
+| GitHub push runs 49860352695 and 49860323327 at `ccfb724` | FAILURE: `test-python` (3.10, 3.12) and `browser-e2e`. Other jobs (stress-qa, test-structure, test-windows-csv-checkout, docker-build incl. HTTP health) PASS. |
+| Local reproduction | Linux (Ubuntu 22.04, Python 3.10, Chromium 160): 5 of 672 tests fail on `ccfb724`; Windows 672/672. Causes and fixes: `CI_ROOT_CAUSE.md`. |
+| Fix branch `fix/v71-cross-platform-release` | Local gates at the fix commit: Windows browser gate 47/0/0 (675 tests), Windows stress gate 44/0/0, Linux browser gate 47/0/0, `offline_smoke` PASS, `dist/` reproducible. |
+| The 32 browser failures reported by CI | NOT reproduced locally; not shown fixed until GitHub Actions is green on the fix SHA. |
+| Python 3.12 on Linux, macOS runner, real Mac | NOT run locally. |
+| macOS build | Existing artifact (run 49738468046, commit `8ea429b`) is stale; none built from the fix SHA. |
+
 ## Facts the earlier text over-claimed or left out
 
 * CI actions are pinned by SHA except `ios.yml` (frozen workflow, one unpinned reference).

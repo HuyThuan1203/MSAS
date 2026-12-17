@@ -98,9 +98,11 @@ installer rebuilt from the final commit (the installer built earlier predates th
 
 ## 7. Release decision
 
-Candidate for owner review: merge to `main` is mechanically safe (fast-forward from the V7.1 base), the app is pure static plus the existing
+**Correction after the merge:** the GitHub push runs at `ccfb724` were RED (`test-python` 3.10/3.12 and `browser-e2e`; stress-qa, test-structure, test-windows-csv-checkout and docker-build PASS). The local Windows gates did not catch it because the failing tests are Linux-specific. See `CI_ROOT_CAUSE.md`. The candidate below is NOT release-ready until CI is green on the fix SHA.
+
+Candidate for owner review: merge to `main` was mechanically safe (fast-forward) (fast-forward from the V7.1 base), the app is pure static plus the existing
 server, and nothing in the engines or golden fixtures changed (`static/engine.js`, `static/advanced_engine.js`, `fixtures/` are byte-identical to base).
-Conditions that remain with the owner: update the CLAUDE.md / SKILL sentence (section 4), decide P-1/P-2/P-3 and FVG gates, rebuild and sign the
+Conditions that remain with the owner: (the CLAUDE.md / SKILL sentence is updated on the release-remediation branch) decide P-1/P-2/P-3 and FVG gates, rebuild and sign the
 desktop installers from the final commit before distributing them.
 
 ## 8. Changelog
