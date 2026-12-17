@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tests'), str(ROOT / 'scripts')]
 import v71_provider_reach as R  # noqa: E402
 from market_gateway.adapters import BybitSpot  # noqa: E402
-from v71_provider_ws_harness import FakeVenue, text  # noqa: E402
+from v71_provider_ws_harness import FakeVenue, text, wait_for  # noqa: E402
 from test_v7_stream import frame  # noqa: E402
 
 
@@ -100,17 +100,24 @@ class TestWs(unittest.TestCase):
             'start': 1_699_999_980_000, 'end': 1_700_000_039_999, 'interval': '1', 'open': '1', 'close': '1.5',
             'high': '2', 'low': '0.5', 'volume': '3', 'turnover': '1', 'confirm': False, 'timestamp': 1}]})
 
+        subscribe = '{"op":"subscribe","args":["kline.1.BTCUSDT"]}'
+
         def script(conn, rec):
+            # Model the venue protocol: ACK and kline follow an actual subscription.
+            # The harness reader runs on another thread; without this bounded wait,
+            # a fast probe can return before the reader records the sent message.
+            if not wait_for(lambda: rec['got'] == [subscribe], timeout=4):
+                return  # no ACK/data on a missing or incorrect subscription; assertions below fail
             text(conn, '{"success":true,"ret_msg":"subscribe","op":"subscribe"}')
             text(conn, 'garbage')
             text(conn, frame)
             rec['closed'].wait(3)
 
         v = self.venue([script])
-        r = R.probe_ws(v.url('/'), ['{"op":"subscribe","args":["kline.1.BTCUSDT"]}'], BybitSpot().ws_parse,
+        r = R.probe_ws(v.url('/'), [subscribe], BybitSpot().ws_parse,
                        first_frame_seconds=5)
         self.assertEqual((r['status'], r['frames'], r['data_frames'], r['unparsable_frames']), ('ok', 3, 1, 1))
-        self.assertEqual(v.conns[0]['got'], ['{"op":"subscribe","args":["kline.1.BTCUSDT"]}'])
+        self.assertEqual(v.conns[0]['got'], [subscribe])
 
     def test_connected_but_silent_is_not_reported_as_ok(self):
         v = self.venue([FakeVenue.hold])
