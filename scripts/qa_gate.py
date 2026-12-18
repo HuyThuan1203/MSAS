@@ -36,6 +36,9 @@ NODE_SUITES = (
     "tests/test_v71_ui_badge.js",
     "tests/test_fb_projection.js", "tests/test_fb_projection_mutants.js", "tests/test_fb_engine_edges.js",
     "tests/test_fb_help_catalog.js", "tests/test_fb_fvg_research.js", "tests/test_fb_b2_diagram.js", "tests/test_fb_b1_labels.js",
+    # Feedback 2 (Major slot = confirmed S+ only; FVG display eligibility): kit acceptance, extended REV/FVG, raw-chronology pin, 40 mutants
+    "tests/test_fb2_kit_acceptance.js", "tests/test_fb2_reversal_extended.js", "tests/test_fb2_fvg_extended.js",
+    "tests/test_fb2_engine_chronology.js", "tests/test_fb2_mutants.js", "tests/test_fb2_ui_wiring.js",
     "tests/test_stream_causal.js",
     "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
 )

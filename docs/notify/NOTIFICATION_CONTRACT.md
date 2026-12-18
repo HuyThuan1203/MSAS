@@ -25,7 +25,7 @@ of the candle on which the event is knowable, never the pivot centre).
 
 Not notified (stay on chart/JSON): raw Swings, Inside Bars, `major_established`, `major_continuation`,
 Internal events (`internal_*`; add only if the user asks), coincident events are **all** kept (C+B on one candle are two
-records, rulebook "never drop coincident C+B"). Whole Major/Internal selection is provisional until the user labels OHLC ground truth;
+records in the generator/audit; the in-app primary notification (Feedback 2) shows only a confirmed `S+`, B/C are audit-only there, see `docs/v7/FEEDBACK2_REQUIREMENT_TRACE.md`). Whole Major/Internal selection is provisional until the user labels OHLC ground truth;
 every record carries `provisional{signal_rule, levels, fvg, reasons}` so the bot can show a "provisional" tag.
 
 ## 2. Timing rules

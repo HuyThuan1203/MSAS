@@ -78,7 +78,8 @@ def x_of(v, i):
     return v['left'] + (i - v['first'] + .5) * v['step']
 
 
-WANT = lambda t: None if t < 12 else 'major_reversal:12:1' if t < 14 else 'cisd:14:2' if t < 15 else 'major_reversal:15:4' if t < 17 else 'cisd:17:5'
+# Feedback 2 (owner, slide 4; policy fb2-major-slot-v1) supersedes the old contract where a CISD B took the slot: B (14, 17) never replaces the S+.
+WANT = lambda t: None if t < 12 else 'major_reversal:12:1' if t < 15 else 'major_reversal:15:4'
 
 
 class Base(unittest.TestCase):
@@ -115,8 +116,10 @@ class TestSlot(Base):
         U.goto_index(page, 15)
         self.assertEqual([l['color'] for l in reversal_lines(page)], ['#047760'])
         self.assertEqual(reversal_texts(page)[0][:5], 'MSS ↑')
-        U.goto_index(page, 14)
-        self.assertEqual(reversal_texts(page)[0][:6], 'CISD ↑')
+        U.goto_index(page, 14)   # the B on 14 does NOT replace the S+ of 12: the same MSS ↓ annotation stays
+        self.assertEqual(reversal_texts(page)[0][:5], 'MSS ↓')
+        U.goto_index(page, 17)   # nor does the B on 17 replace the S+ of 15
+        self.assertEqual(reversal_texts(page)[0][:5], 'MSS ↑')
 
     def test_t01_c_never_occupies_the_slot_but_stays_in_the_audit(self):
         page = self.page
@@ -125,8 +128,7 @@ class TestSlot(Base):
                                                  [(115, 139, 114, 138), (138, 146, 137, 145), (142, 143, 117, 118), (118, 119, 98, 104)])]
         load(page, 'b1-cb', rows, 8)
         texts = reversal_texts(page)
-        self.assertEqual(len(texts), 1)
-        self.assertTrue(texts[0].startswith('CISD '), texts)
+        self.assertEqual(texts, [], 'a wick-only C and an early B are not a Major reversal: nothing is drawn (Feedback 2)')
         kinds = page.evaluate("MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.at===8).map(e=>e.kind).sort()")
         self.assertEqual(kinds, ['cisd', 'mss_weak'], 'C and B both stay in the audit')
 
@@ -217,7 +219,7 @@ class TestLine(Base, LineChecks):
         page = self.page
         open_xau(page)
         ann, v = self.check_line('initial')
-        self.assertEqual((ann['id'], ann['label'], ann['lineStartIndex']), ('cisd:42:10', 'B', 39))
+        self.assertEqual((ann['id'], ann['label'], ann['lineStartIndex']), ('major_reversal:37:7', 'S+', 31))
         self.assertFalse(ann['badge']['leader'], 'nothing in the way: the badge sits on its line')
         self.assertAlmostEqual(ann['badge']['cy'], y_of(v, ann['level']), places=6)
         # zoom in / out around the cursor

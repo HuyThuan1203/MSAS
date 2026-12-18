@@ -1,0 +1,100 @@
+{
+ "BTCUSD_M15_sample.csv": {
+  "prefixes": 40,
+  "advancedEvents": 8,
+  "rawFvgs": 16,
+  "swings": 17,
+  "sha256": "afcee9938c08a144cac567adf4bcb2c87aacaec9f318d244a848351b994277e7"
+ },
+ "XAUUSD_M15_10Hours.csv": {
+  "prefixes": 40,
+  "advancedEvents": 16,
+  "rawFvgs": 27,
+  "swings": 17,
+  "sha256": "0001ee5aee40d238ac934f76057ea2f38489b874ec70ce6d550b2edfcbc56ecc"
+ },
+ "normalized/BTCUSD_M15_12h_2025-06-18_UTC.json": {
+  "prefixes": 48,
+  "advancedEvents": 10,
+  "rawFvgs": 14,
+  "swings": 15,
+  "sha256": "1e62b6c0a649e6b14c8a34bd860993c994895b511a6635b9f0984cb681661be1"
+ },
+ "normalized/XAUUSD_M15_12h_2025-06-18_UTC.json": {
+  "prefixes": 48,
+  "advancedEvents": 12,
+  "rawFvgs": 8,
+  "swings": 19,
+  "sha256": "6ed0d227cf95d4a2049686c0b679f19cb23c376a6c91d9181be5473b5f1b3fc8"
+ },
+ "synthetic:breakDown": {
+  "prefixes": 16,
+  "advancedEvents": 2,
+  "rawFvgs": 10,
+  "swings": 4,
+  "sha256": "e8b5bab6d516fce6f6c232205e7dd847b2a4ec93464bf160c55ea3d45acc6eaf"
+ },
+ "synthetic:wickOnly": {
+  "prefixes": 15,
+  "advancedEvents": 2,
+  "rawFvgs": 8,
+  "swings": 4,
+  "sha256": "14bab7e618c8abd5a6cb9ac8045ec9f5cc804ddc1b2018df44515fea82d6d8fb"
+ },
+ "synthetic:equality": {
+  "prefixes": 15,
+  "advancedEvents": 1,
+  "rawFvgs": 8,
+  "swings": 4,
+  "sha256": "f38a31a0a6539c1a0e92638d3df66d64817aeacc39fea96afc52cf2174245132"
+ },
+ "synthetic:internalOnly": {
+  "prefixes": 21,
+  "advancedEvents": 3,
+  "rawFvgs": 9,
+  "swings": 9,
+  "sha256": "28c1f9d01ff30287ec51d3de3d8138679c2315f4528b0c670de64c4784f112b3"
+ },
+ "synthetic:upDownUp": {
+  "prefixes": 18,
+  "advancedEvents": 7,
+  "rawFvgs": 8,
+  "swings": 6,
+  "sha256": "3754b9e7dda474c4be19767bfd3dcdb84fb0834412e9e4aab06813a1ce0586b5"
+ },
+ "synthetic:whipsaw": {
+  "prefixes": 17,
+  "advancedEvents": 6,
+  "rawFvgs": 9,
+  "swings": 6,
+  "sha256": "4ab6ffbfa73fe5d1bc2bd577aac3170befe5a980694e3522bc7c98fe7408ad1a"
+ },
+ "synthetic:rollThenBreak": {
+  "prefixes": 18,
+  "advancedEvents": 6,
+  "rawFvgs": 8,
+  "swings": 6,
+  "sha256": "e7cc2bc4416f5aca72402942c7051401fde15ef158da7abe9867ad3f4563e202"
+ },
+ "synthetic:breakUp": {
+  "prefixes": 16,
+  "advancedEvents": 2,
+  "rawFvgs": 10,
+  "swings": 4,
+  "sha256": "61ee77c5a9ccae1c6d30e03ef2ed23cdd71f47be854acb4644250fa68c2d0d8c"
+ },
+ "synthetic:wickOnlyMirror": {
+  "prefixes": 15,
+  "advancedEvents": 2,
+  "rawFvgs": 8,
+  "swings": 4,
+  "sha256": "32e74198df2e02a6f06df3eabbe8c3f9fd107bb3eb1b370d7e6bb27b38e60ce7"
+ },
+ "synthetic:upDownUpMirror": {
+  "prefixes": 18,
+  "advancedEvents": 7,
+  "rawFvgs": 8,
+  "swings": 6,
+  "sha256": "170415a3e96a40bb1870fabc726aae16a070ad813d1f4a7d0654e85717957db2"
+ }
+}

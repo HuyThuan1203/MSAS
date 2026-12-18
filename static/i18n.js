@@ -106,7 +106,7 @@ Object.assign(UI.vi,{
 Object.assign(UI.en,{
  streamTitle:'Major event stream',activeBadge:'ACTIVE ON CHART',supersededBadge:'superseded on chart',
  historicalAudit:'Historical audit',auditCount:'{count} events',auditEmpty:'No events at or before this candle.',auditCap:'Showing the newest {shown} of {count}. The JSON export has every event.',
- noActiveTitle:'No active Major reversal',noActiveDetail:'No S+ (MSS) or B (CISD) has closed in this view yet. MH / ML stay on the chart.',
+ noActiveTitle:'No active Major reversal',noActiveDetail:'No confirmed S+ (MSS) has closed in this view yet. An early CISD B or a wick-only C is kept in the audit but is never a Major reversal. MH / ML stay on the chart.',
  thisCandle:'THIS CANDLE',alertLabel:'ALERT',railAria:'Major event stream',railNew:'New',
  announceReversal:'{word} {dir} at {time}',
  modeLive:'LIVE',modeReplay:'REPLAY',modeAria:'Data mode',modeLiveTitle:'Follow the live series (Go to Live). Needs a configured live feed.',modeReplayTitle:'Replay: step back from the newest candle. Offline datasets are always replays.',
@@ -117,10 +117,26 @@ Object.assign(UI.en,{
  railShortcut:'Event stream (E)',importShort:'Import',chartSource:'Data and instrument',
  sheetOpen:'Event stream: tap to expand',sheetClose:'Event stream: tap to collapse'
 });
+Object.assign(UI.en,{
+ fvgPanelTitle:'Eligible FVG',fvgEmpty:'No FVG passes the display policy at this candle.',
+ fvgSummary:'Raw {raw} · shown {shown} · hidden {hidden}',fvgKnown:'known at {time}',fvgMore:'(+{count} more FVG in the panel)',
+ fvgReason_FUTURE:'not closed yet',fvgReason_NO_CONFIRMED_PAIR:'no confirmed Major leg',fvgReason_OUTSIDE_MAJOR_LEG:'outside the Major leg',
+ fvgReason_OUTSIDE_MAJOR_PRICE:'outside the Major price band',fvgReason_WEAK:'weak',fvgReason_WRONG_LEG_DIRECTION:'against the Major leg',
+ fvgReason_INVALID_METRICS:'invalid metrics',fvgReason_GAP_TOO_SMALL:'gap too small',
+ fvgExplain:'Strong FVG {dir} at {time} — gap {gap}; gap / candle 2 range {gapRange2}% ≥ {min}% (proposed); candle 2 body {body2} > candle 3 body {body3}; candle 3 body {body3Ratio}% of its range ≥ {minBody}%; upper / lower wick {upper}% / {lower}%; direction aligned with the active Major leg {leg}.'
+});
+Object.assign(UI.vi,{
+ fvgPanelTitle:'FVG đủ điều kiện',fvgEmpty:'Không có FVG nào đạt chính sách hiển thị tại nến này.',
+ fvgSummary:'Thô {raw} · hiển thị {shown} · ẩn {hidden}',fvgKnown:'biết lúc {time}',fvgMore:'(+{count} FVG khác trong bảng)',
+ fvgReason_FUTURE:'chưa đóng',fvgReason_NO_CONFIRMED_PAIR:'chưa có chặng Major xác nhận',fvgReason_OUTSIDE_MAJOR_LEG:'ngoài chặng Major',
+ fvgReason_OUTSIDE_MAJOR_PRICE:'ngoài dải giá Major',fvgReason_WEAK:'yếu',fvgReason_WRONG_LEG_DIRECTION:'ngược chặng Major',
+ fvgReason_INVALID_METRICS:'số đo không hợp lệ',fvgReason_GAP_TOO_SMALL:'khoảng trống quá nhỏ',
+ fvgExplain:'FVG mạnh {dir} lúc {time} — khoảng trống {gap}; khoảng trống / biên độ nến 2 = {gapRange2}% ≥ {min}% (đề xuất); thân nến 2 {body2} > thân nến 3 {body3}; thân nến 3 chiếm {body3Ratio}% biên độ ≥ {minBody}%; râu trên / dưới {upper}% / {lower}%; cùng hướng với chặng Major đang hiệu lực {leg}.'
+});
 Object.assign(UI.vi,{
  streamTitle:'Dòng sự kiện chính',activeBadge:'ĐANG HIỆN TRÊN BIỂU ĐỒ',supersededBadge:'đã bị thay trên biểu đồ',
  historicalAudit:'Nhật ký lịch sử',auditCount:'{count} sự kiện',auditEmpty:'Chưa có sự kiện tại hoặc trước nến này.',auditCap:'Hiển thị {shown} sự kiện mới nhất trong {count}. File JSON có đầy đủ.',
- noActiveTitle:'Chưa có đảo chiều Major đang hiệu lực',noActiveDetail:'Chưa có S+ (MSS) hoặc B (CISD) nào đóng trong khung xem này. MH / ML vẫn hiển thị trên biểu đồ.',
+ noActiveTitle:'Chưa có đảo chiều Major đang hiệu lực',noActiveDetail:'Chưa có S+ (MSS) đã xác nhận nào đóng trong khung xem này. CISD B sớm hoặc C chỉ-râu chỉ nằm trong nhật ký, không bao giờ là đảo chiều Major. MH / ML vẫn hiển thị trên biểu đồ.',
  thisCandle:'NẾN NÀY',alertLabel:'CẢNH BÁO',railAria:'Dòng sự kiện chính',railNew:'Mới',
  announceReversal:'{word} {dir} lúc {time}',
  modeLive:'TRỰC TIẾP',modeReplay:'PHÁT LẠI',modeAria:'Chế độ dữ liệu',modeLiveTitle:'Theo dõi chuỗi trực tiếp (Về trực tiếp). Cần cấu hình nguồn trực tiếp.',modeReplayTitle:'Phát lại: lùi khỏi nến mới nhất. Bộ dữ liệu ngoại tuyến luôn là phát lại.',
@@ -144,8 +160,16 @@ function dir(d){return d==='up'?'UP':d==='down'?'DOWN':'UNKNOWN';}
 function eventLabel(kind,lang='en'){return (KIND[lang]||KIND.en)[kind]||'EVENT';}
 // REV2: FVG strength supports (never replaces) the S+/C/B label.
 // VI text comes from the engine audit; only EN appends the note here.
-function eventText(e,lang='en'){
+// opts.primary (hero / rail): the raw FVG sentence is dropped; only a projected-eligible FVG may be shown on a primary surface (Feedback 2).
+function eventText(e,lang='en',opts={}){
  const t=baseEventText(e,lang),f=e.data?.fvg;
+ if(opts.primary){
+  if(lang==='vi'&&f){ // the engine appended exactly this sentence to the VI audit detail (advanced_engine.js log())
+   const sfx=` FVG ${f.direction==='up'?'↑':'↓'} ${f.strength==='strong'?'mạnh':'yếu'} (nến thứ 3 đóng tại ${f.at}) bổ trợ độ mạnh đảo chiều.`;
+   if(t.detail.endsWith(sfx))return {title:t.title,detail:t.detail.slice(0,-sfx.length)};
+  }
+  return t;
+ }
  if(lang==='vi'||!f)return t;
  return {title:t.title,detail:t.detail+` ${f.strength==='strong'?'Strong':'Weak'} FVG ${f.direction==='up'?'↑':'↓'} (3rd candle closed at ${f.at}) supports the reversal strength.`};
 }

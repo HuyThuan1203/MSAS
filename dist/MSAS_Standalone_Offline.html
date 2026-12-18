@@ -586,6 +586,7 @@ html[data-hide-adv] .structure-statusbar{display:flex}
 <div class="snapshot-row snapshot-internal"><b data-i18n="internalLabel">INTERNAL</b><strong data-trend="unknown" id="feedInternalTrend">UNKNOWN</strong></div>
 <div class="snapshot-pivots"><div><span>iSH</span><b class="mono" id="feedInternalHigh">Not confirmed</b></div><div><span>iSL</span><b class="mono" id="feedInternalLow">Not confirmed</b></div></div>
 </div>
+<details class="audit" id="fvgSection"><summary><svg aria-hidden="true" class="ico ico-s"><use href="#i-chevron-right"/></svg><span data-i18n="fvgPanelTitle">Eligible FVG</span><em class="mono" id="fvgCount">0</em></summary><div class="audit-list" id="fvgList"></div></details>
 <details class="audit" id="auditSection"><summary><svg aria-hidden="true" class="ico ico-s"><use href="#i-chevron-right"/></svg><span data-i18n="historicalAudit">Historical audit</span><em class="mono" id="auditCount">0</em></summary><div class="audit-list" id="auditList"></div></details>
 </div>
 <div class="sr-only" id="railLive" role="status" aria-live="polite"></div>
@@ -928,7 +929,7 @@ Object.assign(UI.vi,{
 Object.assign(UI.en,{
  streamTitle:'Major event stream',activeBadge:'ACTIVE ON CHART',supersededBadge:'superseded on chart',
  historicalAudit:'Historical audit',auditCount:'{count} events',auditEmpty:'No events at or before this candle.',auditCap:'Showing the newest {shown} of {count}. The JSON export has every event.',
- noActiveTitle:'No active Major reversal',noActiveDetail:'No S+ (MSS) or B (CISD) has closed in this view yet. MH / ML stay on the chart.',
+ noActiveTitle:'No active Major reversal',noActiveDetail:'No confirmed S+ (MSS) has closed in this view yet. An early CISD B or a wick-only C is kept in the audit but is never a Major reversal. MH / ML stay on the chart.',
  thisCandle:'THIS CANDLE',alertLabel:'ALERT',railAria:'Major event stream',railNew:'New',
  announceReversal:'{word} {dir} at {time}',
  modeLive:'LIVE',modeReplay:'REPLAY',modeAria:'Data mode',modeLiveTitle:'Follow the live series (Go to Live). Needs a configured live feed.',modeReplayTitle:'Replay: step back from the newest candle. Offline datasets are always replays.',
@@ -939,10 +940,26 @@ Object.assign(UI.en,{
  railShortcut:'Event stream (E)',importShort:'Import',chartSource:'Data and instrument',
  sheetOpen:'Event stream: tap to expand',sheetClose:'Event stream: tap to collapse'
 });
+Object.assign(UI.en,{
+ fvgPanelTitle:'Eligible FVG',fvgEmpty:'No FVG passes the display policy at this candle.',
+ fvgSummary:'Raw {raw} · shown {shown} · hidden {hidden}',fvgKnown:'known at {time}',fvgMore:'(+{count} more FVG in the panel)',
+ fvgReason_FUTURE:'not closed yet',fvgReason_NO_CONFIRMED_PAIR:'no confirmed Major leg',fvgReason_OUTSIDE_MAJOR_LEG:'outside the Major leg',
+ fvgReason_OUTSIDE_MAJOR_PRICE:'outside the Major price band',fvgReason_WEAK:'weak',fvgReason_WRONG_LEG_DIRECTION:'against the Major leg',
+ fvgReason_INVALID_METRICS:'invalid metrics',fvgReason_GAP_TOO_SMALL:'gap too small',
+ fvgExplain:'Strong FVG {dir} at {time} — gap {gap}; gap / candle 2 range {gapRange2}% ≥ {min}% (proposed); candle 2 body {body2} > candle 3 body {body3}; candle 3 body {body3Ratio}% of its range ≥ {minBody}%; upper / lower wick {upper}% / {lower}%; direction aligned with the active Major leg {leg}.'
+});
+Object.assign(UI.vi,{
+ fvgPanelTitle:'FVG đủ điều kiện',fvgEmpty:'Không có FVG nào đạt chính sách hiển thị tại nến này.',
+ fvgSummary:'Thô {raw} · hiển thị {shown} · ẩn {hidden}',fvgKnown:'biết lúc {time}',fvgMore:'(+{count} FVG khác trong bảng)',
+ fvgReason_FUTURE:'chưa đóng',fvgReason_NO_CONFIRMED_PAIR:'chưa có chặng Major xác nhận',fvgReason_OUTSIDE_MAJOR_LEG:'ngoài chặng Major',
+ fvgReason_OUTSIDE_MAJOR_PRICE:'ngoài dải giá Major',fvgReason_WEAK:'yếu',fvgReason_WRONG_LEG_DIRECTION:'ngược chặng Major',
+ fvgReason_INVALID_METRICS:'số đo không hợp lệ',fvgReason_GAP_TOO_SMALL:'khoảng trống quá nhỏ',
+ fvgExplain:'FVG mạnh {dir} lúc {time} — khoảng trống {gap}; khoảng trống / biên độ nến 2 = {gapRange2}% ≥ {min}% (đề xuất); thân nến 2 {body2} > thân nến 3 {body3}; thân nến 3 chiếm {body3Ratio}% biên độ ≥ {minBody}%; râu trên / dưới {upper}% / {lower}%; cùng hướng với chặng Major đang hiệu lực {leg}.'
+});
 Object.assign(UI.vi,{
  streamTitle:'Dòng sự kiện chính',activeBadge:'ĐANG HIỆN TRÊN BIỂU ĐỒ',supersededBadge:'đã bị thay trên biểu đồ',
  historicalAudit:'Nhật ký lịch sử',auditCount:'{count} sự kiện',auditEmpty:'Chưa có sự kiện tại hoặc trước nến này.',auditCap:'Hiển thị {shown} sự kiện mới nhất trong {count}. File JSON có đầy đủ.',
- noActiveTitle:'Chưa có đảo chiều Major đang hiệu lực',noActiveDetail:'Chưa có S+ (MSS) hoặc B (CISD) nào đóng trong khung xem này. MH / ML vẫn hiển thị trên biểu đồ.',
+ noActiveTitle:'Chưa có đảo chiều Major đang hiệu lực',noActiveDetail:'Chưa có S+ (MSS) đã xác nhận nào đóng trong khung xem này. CISD B sớm hoặc C chỉ-râu chỉ nằm trong nhật ký, không bao giờ là đảo chiều Major. MH / ML vẫn hiển thị trên biểu đồ.',
  thisCandle:'NẾN NÀY',alertLabel:'CẢNH BÁO',railAria:'Dòng sự kiện chính',railNew:'Mới',
  announceReversal:'{word} {dir} lúc {time}',
  modeLive:'TRỰC TIẾP',modeReplay:'PHÁT LẠI',modeAria:'Chế độ dữ liệu',modeLiveTitle:'Theo dõi chuỗi trực tiếp (Về trực tiếp). Cần cấu hình nguồn trực tiếp.',modeReplayTitle:'Phát lại: lùi khỏi nến mới nhất. Bộ dữ liệu ngoại tuyến luôn là phát lại.',
@@ -966,8 +983,16 @@ function dir(d){return d==='up'?'UP':d==='down'?'DOWN':'UNKNOWN';}
 function eventLabel(kind,lang='en'){return (KIND[lang]||KIND.en)[kind]||'EVENT';}
 // REV2: FVG strength supports (never replaces) the S+/C/B label.
 // VI text comes from the engine audit; only EN appends the note here.
-function eventText(e,lang='en'){
+// opts.primary (hero / rail): the raw FVG sentence is dropped; only a projected-eligible FVG may be shown on a primary surface (Feedback 2).
+function eventText(e,lang='en',opts={}){
  const t=baseEventText(e,lang),f=e.data?.fvg;
+ if(opts.primary){
+  if(lang==='vi'&&f){ // the engine appended exactly this sentence to the VI audit detail (advanced_engine.js log())
+   const sfx=` FVG ${f.direction==='up'?'↑':'↓'} ${f.strength==='strong'?'mạnh':'yếu'} (nến thứ 3 đóng tại ${f.at}) bổ trợ độ mạnh đảo chiều.`;
+   if(t.detail.endsWith(sfx))return {title:t.title,detail:t.detail.slice(0,-sfx.length)};
+  }
+  return t;
+ }
  if(lang==='vi'||!f)return t;
  return {title:t.title,detail:t.detail+` ${f.strength==='strong'?'Strong':'Weak'} FVG ${f.direction==='up'?'↑':'↓'} (3rd candle closed at ${f.at}) supports the reversal strength.`};
 }
@@ -1825,19 +1850,22 @@ return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,c
 
 
 </script><script data-module="reversal_projection.js">
-/* Active Major reversal projection (feedback V7 slide 2, LOG-01).
+/* Active Major reversal projection (feedback V7 slide 2 LOG-01; Feedback 2 slide 4 closes P-2).
  * Pure, dependency-free view selection over the APPEND-ONLY event list that
  * static/advanced_engine.js already emits. It never creates, edits or deletes
  * an event: the audit stream keeps every S+ / C / B / internal event. It only
- * answers "which ONE Major reversal annotation is active at this closed bar".
+ * answers "which ONE confirmed Major reversal annotation is active at this closed bar".
  *
- * Rule (owner decision 2026-12, see docs/v7/FEEDBACK_ENGINE_NOTES.md):
- *  - slot kinds: `major_reversal` (MSS S+) and `cisd` (CISD B); the newest one
- *    visible at the cursor is active, irrespective of direction;
- *  - `mss_weak` (C) and every internal-scope event never occupy the slot;
- *  - same closed bar: S+ wins over B (PROVISIONAL tie rule; the engine already
- *    suppresses C/B on an S+ bar, advanced_engine.js `advance`), then the
- *    higher engine sequence number from the deterministic id `kind:at:seq`;
+ * Rule (Feedback 2, policy fb2-major-slot-v1; docs/v7/FEEDBACK2_REQUIREMENT_TRACE.md):
+ *  - ONLY a confirmed S+ (`major_reversal`, layer external) can occupy the Major slot, and only
+ *    when its own payload proves the break: strict Close beyond the broken Major level, tolerance 0,
+ *    direction consistent with the broken pivot type (SH broken -> up, SL broken -> down), and, when
+ *    the caller passes the closed candles, the payload Close equals the candle's Close;
+ *  - `cisd` (B, early delivery shift, REV S5-S8: it carries a reference Open, never a Major level),
+ *    `mss_weak` (C, wick only) and every internal-scope event are AUDIT-ONLY: they never occupy the
+ *    slot, never supersede an S+, never raise the primary notification, even when they close on the
+ *    same candle as an internal reversal (this was defect P-2);
+ *  - the newest eligible S+ is active; an older eligible S+ stays active until a newer one qualifies;
  *  - duplicates (same id) count once, first delivery wins (reconnect safe).
  * Result for prefix n depends only on events with at < n (replay/rewind safe).
  */
@@ -1847,64 +1875,94 @@ return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,c
   root.MsasReversalProjection=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const VERSION='fb-1.0';
-// kind -> [label, priority on the same bar, field that carries the anchor level]
-const SLOT={major_reversal:['S+',2,'brokenLevel'],cisd:['B',1,'referenceOpen']};
-const TIE_RULE='same bar: S+ before B (provisional), then higher engine seq';
+const VERSION='fb-2.0';
+const POLICY_ID='fb2-major-slot-v1';
+const SLOT_KIND='major_reversal';
+const LABEL='S+';
+// Raw kinds that stay in the audit stream and can never become a Major annotation.
+const AUDIT_ONLY={cisd:'EARLY_DELIVERY_AUDIT_ONLY',mss_weak:'WICK_ATTEMPT_AUDIT_ONLY'};
+const TIE_RULE='only confirmed S+ events qualify; the newest qualified S+ is active (same bar: higher engine seq)';
 const PIVOT_ID=/^(SH|SL)-(\d+)$/; // engine.js: id = type + '-' + center index
 
 function scopeKey(scope){
   if(scope===null||scope===undefined)return null;
   if(typeof scope==='string')return scope;
-  return [scope.symbol,scope.timeframe,scope.dataset].map(v=>v===undefined||v===null?'':String(v)).join('|');
+  const part=v=>v===undefined||v===null?'':String(v);
+  // venue / lineage are optional: appended only when known, so a context without them keeps its old key.
+  const extra=[scope.venue,scope.lineage].filter(v=>v!==undefined&&v!==null&&v!=='').map(part);
+  return [scope.symbol,scope.timeframe,scope.dataset].map(part).concat(extra).join('|');
 }
 function seqOf(ev,pos){
   const n=Number(String(ev.id).split(':').pop());
   return Number.isInteger(n)?n:pos;
 }
+/** Why a `major_reversal` event is NOT a qualified Major slot occupant, or null when it is.
+ *  Judged from the event's own contemporaneous payload (never from the Major levels active now). */
+function evidenceFailure(ev,candles){
+  const d=ev.data;
+  if(ev.layer==='internal')return 'INTERNAL_LAYER';
+  if(ev.layer!=='external')return 'NOT_EXTERNAL';
+  if(d.label!==LABEL)return 'NOT_S_PLUS';
+  if(d.confirmed!==true)return 'NOT_CONFIRMED';
+  if(d.tolerance!==0)return 'NONZERO_TOLERANCE';
+  if(!Number.isFinite(d.close)||!Number.isFinite(d.brokenLevel))return 'MISSING_EVIDENCE';
+  const m=PIVOT_ID.exec(String(d.majorPivotId??''));
+  if(!m)return 'MISSING_EVIDENCE';
+  // Main DOWN->UP breaks the Major HIGH (an SH pivot); Main UP->DOWN breaks the Major LOW (an SL pivot).
+  if(m[1]!==(d.direction==='up'?'SH':'SL'))return 'WRONG_DIRECTION';
+  if(!(d.direction==='up'?d.close>d.brokenLevel:d.close<d.brokenLevel))return 'NOT_STRICT_CLOSE_BREAK';
+  const bar=Array.isArray(candles)?candles[ev.at]:null;
+  if(bar&&Number.isFinite(bar.close)&&bar.close!==d.close)return 'CLOSE_MISMATCH';
+  return null;
+}
 function anchorOf(ev){
-  const [label,,field]=SLOT[ev.kind],d=ev.data,raw=d[field];
-  let lineStartIndex=null,pivotIndex=null;
-  if(ev.kind==='major_reversal'){
-    const m=PIVOT_ID.exec(String(d.majorPivotId??''));
-    if(m)pivotIndex=lineStartIndex=Number(m[2]);
-  }else if(Number.isInteger(d.referenceStartIndex))lineStartIndex=d.referenceStartIndex;
-  return {label,direction:d.direction,at:ev.at,knownAt:ev.at,
-    level:Number.isFinite(raw)?raw:null,levelSource:field,lineStartIndex,pivotIndex,
-    majorPivotId:ev.kind==='major_reversal'?(d.majorPivotId??null):null};
+  const d=ev.data,m=PIVOT_ID.exec(String(d.majorPivotId));
+  const pivotIndex=m?Number(m[2]):null;
+  return {label:LABEL,direction:d.direction,at:ev.at,knownAt:ev.at,
+    level:d.brokenLevel,levelSource:'brokenLevel',lineStartIndex:pivotIndex,pivotIndex,
+    majorPivotId:d.majorPivotId};
 }
 /** selectActiveReversal(events, visibleLen, opts?)
  *  events: engine event array (advanced events, or the stream's combined list).
  *  visibleLen: number of visible CLOSED bars; only events with at < visibleLen count.
- *  opts.scope: {symbol,timeframe,dataset} or string; an event that carries its own
+ *  opts.scope: {symbol,timeframe,dataset[,venue,lineage]} or string; an event that carries its own
  *    `scope` with a different key is excluded (engine events carry none: the caller
  *    passes only the current context's events).
- *  -> {version, scopeKey, cursor, active, anchor, superseded, reason, tieRule, counts}
+ *  opts.candles: optional closed candles; when given, an S+ payload Close must equal the candle Close.
+ *  -> {version, policy, scopeKey, cursor, active, anchor, superseded, rejected, reason, tieRule, counts}
+ *     rejected: [{id,kind,at,reason}] for S+ whose evidence fails and for B/C kept audit-only (never silent).
  */
 function selectActiveReversal(events,visibleLen,opts={}){
   if(!Array.isArray(events))throw TypeError('events must be an array');
   if(!Number.isInteger(visibleLen)||visibleLen<0)throw RangeError('visibleLen must be an integer >= 0');
   const key=scopeKey(opts.scope);
-  const seen=new Set(),pool=[];
-  const counts={eligible:0,duplicates:0,future:0,notSlot:0,otherScope:0,malformed:0};
+  const seen=new Set(),pool=[],rejected=[];
+  const counts={eligible:0,duplicates:0,future:0,notSlot:0,otherScope:0,malformed:0,auditOnly:0,rejected:0};
   events.forEach((ev,pos)=>{
     if(!ev||typeof ev!=='object'){counts.malformed++;return;}
-    if(!SLOT[ev.kind]||ev.layer==='internal'){counts.notSlot++;return;}
+    const audit=AUDIT_ONLY[ev.kind];
+    if(ev.kind!==SLOT_KIND&&!audit){counts.notSlot++;return;}
     const d=ev.data;
-    if(typeof ev.id!=='string'||!Number.isInteger(ev.at)||ev.at<0||!d||
-       (d.direction!=='up'&&d.direction!=='down')||(d.label!==undefined&&d.label!==SLOT[ev.kind][0])){counts.malformed++;return;}
+    if(typeof ev.id!=='string'||!Number.isInteger(ev.at)||ev.at<0||!d||typeof d!=='object'||
+       (d.direction!=='up'&&d.direction!=='down')){counts.malformed++;return;}
     if(ev.at>=visibleLen){counts.future++;return;}
     if(key!==null&&ev.scope!==undefined&&scopeKey(ev.scope)!==key){counts.otherScope++;return;}
     if(seen.has(ev.id)){counts.duplicates++;return;}
     seen.add(ev.id);
-    pool.push({ev,at:ev.at,prio:SLOT[ev.kind][1],seq:seqOf(ev,pos)});
+    const why=audit||evidenceFailure(ev,opts.candles);
+    if(why){
+      if(audit)counts.auditOnly++;else counts.rejected++;
+      rejected.push({id:ev.id,kind:ev.kind,at:ev.at,reason:why});
+      return;
+    }
+    pool.push({ev,at:ev.at,seq:seqOf(ev,pos)});
   });
   counts.eligible=pool.length;
-  pool.sort((a,b)=>a.at-b.at||a.prio-b.prio||a.seq-b.seq);
+  pool.sort((a,b)=>a.at-b.at||a.seq-b.seq);
   const top=pool.length?pool[pool.length-1]:null;
-  return {version:VERSION,scopeKey:key,cursor:visibleLen-1,
+  return {version:VERSION,policy:POLICY_ID,scopeKey:key,cursor:visibleLen-1,
     active:top?top.ev:null,anchor:top?anchorOf(top.ev):null,
-    superseded:pool.slice(0,-1).map(x=>x.ev.id),
+    superseded:pool.slice(0,-1).map(x=>x.ev.id),rejected,
     reason:top?'latest_eligible':'none',tieRule:TIE_RULE,counts};
 }
 /** primaryNotification(projection, state?) -> {notify, event, state}
@@ -1921,7 +1979,130 @@ function primaryNotification(projection,state={}){
   if(seen&&(a.at<seen.at||(a.at===seen.at&&a.id===seen.id)))return {notify:false,event:null,state:s};
   return {notify:true,event:a,state:{...s,[k]:{at:a.at,id:a.id}}};
 }
-return {VERSION,TIE_RULE,SLOT_KINDS:Object.keys(SLOT),scopeKey,selectActiveReversal,primaryNotification};
+return {VERSION,POLICY_ID,TIE_RULE,SLOT_KINDS:[SLOT_KIND],AUDIT_ONLY_KINDS:Object.keys(AUDIT_ONLY),scopeKey,selectActiveReversal,primaryNotification};
+});
+
+</script><script data-module="fvg_projection.js">
+/* FVG display eligibility (Feedback 2 slide 5). Pure, dependency-free VIEW projection.
+ *
+ * Raw detection and strength stay exactly as static/advanced_engine.js `classifyFVG` emits them
+ * (REV2 S3-S5, append-only ledger `advanced.fvgs`). This module never changes, adds or removes a raw FVG: it only
+ * decides which raw FVG may be SHOWN on a primary surface (chart zone, FVG badge, in-app FVG notification) at the
+ * closed-bar cursor, and records WHY with finite numbers (metrics) and a stable reason.
+ *
+ * Policy `feedback2_candidate_v1` is PROPOSED, not source- or owner-certified (docs/v7/FEEDBACK2_REQUIREMENT_TRACE.md):
+ *   eligible = raw strong
+ *              AND an active, ordered, confirmed Major leg is known at the cursor
+ *              AND the full triple [at-2, at] lies inside the leg index span (inclusive)
+ *              AND the full gap price band lies inside [Major Low, Major High]
+ *              AND the gap direction equals the Major leg direction
+ *              AND range(c2) > 0 AND gap / range(c2) >= minGapRange2 (0.10).
+ * Evaluated with unrounded prices; the only tolerance is a float-noise epsilon (epsilonRel 1e-9 of the price scale, optional epsilonAbs / tickSize per instrument; never a market band); no viewport/pixel input. Viewport, zoom, pan and the
+ * layer toggles are presentation AFTER eligibility and never change it. Fail closed: missing evidence -> not visible.
+ * Reason order when several apply (all are listed in `reasons`, the first is `reason`):
+ *   FUTURE, NO_CONFIRMED_PAIR, OUTSIDE_MAJOR_LEG, OUTSIDE_MAJOR_PRICE, WEAK, WRONG_LEG_DIRECTION, INVALID_METRICS,
+ *   GAP_TOO_SMALL, otherwise ELIGIBLE.
+ */
+(function(root,factory){
+  const api=factory();
+  if(typeof module==='object'&&module.exports)module.exports=api;
+  root.MsasFvgProjection=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const VERSION='fb2-fvg-1.0';
+const DEFAULT_POLICY=Object.freeze({id:'feedback2_candidate_v1',minGapRange2:0.1,minBodyRatio3:0.6,requireDirectionMatch:true,
+  fullTripleInLeg:true,fullPriceZoneInBand:true,provisional:true,
+  epsilonRel:1e-9,epsilonAbs:0,tickSize:null,   // float-noise tolerance only, see tol(); never widens a rule by a real tick
+  source:'Feedback 2 slide 5; 10% threshold, range2 denominator and same-direction rule APPROVED by the owner 2026-12-19; epsilon added the same day'});
+const finite=Number.isFinite;
+const bar=c=>c&&[c.open,c.high,c.low,c.close].every(finite)?c:null;
+/** Comparison tolerance for price decisions. Decimal prices are not exact in binary (0.3/3 === 0.0999...), so an exact-10% gap or a band
+    that touches ML/MH would flip on rounding. tol = max(epsilonAbs, tickSize*1e-3, epsilonRel*scale) with scale = the largest price
+    involved. It is float-noise sized (1e-9 relative by default), never a market tolerance; override per instrument via the policy. */
+const tol=(policy,scale)=>Math.max(policy.epsilonAbs||0,policy.tickSize>0?policy.tickSize*1e-3:0,(policy.epsilonRel||0)*Math.abs(scale));
+
+/** Role-effective time of a Major pivot at the cursor: the later of its structural confirmation and the candle where the
+ *  role ledger made it the active Major High/Low (a roll can happen long after the pivot itself was confirmed). */
+function roleAt(p,role,roleChanges,cursor){
+  let at=finite(p.confirmedAt)?p.confirmedAt:0;
+  if(Array.isArray(roleChanges))for(const r of roleChanges)
+    if(r&&r.pivot_id===p.id&&r.to===role&&finite(r.at)&&r.at<=cursor&&r.at>at)at=r.at;
+  return at;
+}
+/** The active ordered Major leg known at `cursor`, or null (unknown trend, pending/missing endpoint, wrong order, endpoint not yet known). */
+function legOf(ext,cursor,roleChanges){
+  if(!ext||(ext.trend!=='up'&&ext.trend!=='down'))return null;
+  const mh=ext.majorHigh,ml=ext.majorLow,ok=p=>p&&Number.isInteger(p.index)&&finite(p.price);
+  if(!ok(mh)||!ok(ml))return null;
+  const up=ext.trend==='up',start=up?ml:mh,end=up?mh:ml;
+  if(!(start.index<end.index))return null;                       // an UP leg runs ML -> MH, a DOWN leg MH -> ML
+  const knownAt=Math.max(roleAt(mh,'major_high',roleChanges,cursor),roleAt(ml,'major_low',roleChanges,cursor));
+  if(knownAt>cursor)return null;
+  return {id:`${ext.trend}:${start.id??start.index}>${end.id??end.index}`,direction:ext.trend,
+    startIndex:start.index,endIndex:end.index,high:mh.price,low:ml.price,knownAt};
+}
+/** Finite decision metrics from the three closed candles, or null when any of them is missing. */
+function metricsOf(f,candles){
+  const [c1,c2,c3]=[2,1,0].map(k=>bar(candles&&candles[f.at-k]));
+  if(!c1||!c2||!c3)return null;
+  const gap=f.top-f.bottom,range2=c2.high-c2.low,range3=c3.high-c3.low,body2=Math.abs(c2.close-c2.open),body3=Math.abs(c3.close-c3.open);
+  const ratio=(a,b)=>b>0&&finite(a)?a/b:null;               // never Infinity / NaN: a zero denominator is null
+  return {gap,range2,body2,range3,body3,
+    gapRange2:ratio(gap,range2),gapBody2:ratio(gap,body2),body2OverBody3:ratio(body2,body3),
+    body3Ratio:ratio(body3,range3),
+    upperWick3Ratio:ratio(c3.high-Math.max(c3.open,c3.close),range3),lowerWick3Ratio:ratio(Math.min(c3.open,c3.close)-c3.low,range3),
+    c2Direction:c2.close>c2.open?'up':c2.close<c2.open?'down':'flat',c3Direction:c3.close>c3.open?'up':c3.close<c3.open?'down':'flat'};
+}
+function decide(f,ctx){
+  const {policy,cursor,candles,leg,scopeKey}=ctx;
+  const c3=candles&&candles[f.at];
+  const id=`${scopeKey?scopeKey+'|':''}fvg:${f.direction}:${f.at-2}-${f.at}${c3&&c3.time?'@'+c3.time:''}`;
+  const d={id,at:f.at,direction:f.direction,strength:f.strength,eligible:false,reason:'',reasons:[],policyVersion:policy.id,
+    source:policy.source,activeLegId:leg?leg.id:null,c3KnownAt:f.at,eligibleAt:null,metrics:null,
+    thresholds:{minGapRange2:policy.minGapRange2,minBodyRatio3:policy.minBodyRatio3,epsilonRel:policy.epsilonRel,epsilonAbs:policy.epsilonAbs,tickSize:policy.tickSize}};
+  if(f.at>cursor){d.reasons.push('FUTURE');d.reason='FUTURE';return d;}
+  if(!leg){d.reasons.push('NO_CONFIRMED_PAIR');d.reason='NO_CONFIRMED_PAIR';return d;}
+  const m=d.metrics=metricsOf(f,candles),r=d.reasons,lo=Math.min(f.top,f.bottom),hi=Math.max(f.top,f.bottom);
+  if(policy.fullTripleInLeg&&!(f.at-2>=leg.startIndex&&f.at<=leg.endIndex))r.push('OUTSIDE_MAJOR_LEG');
+  const eb=tol(policy,Math.max(Math.abs(hi),Math.abs(lo),Math.abs(leg.high),Math.abs(leg.low)));
+  if(policy.fullPriceZoneInBand&&!(lo>=leg.low-eb&&hi<=leg.high+eb))r.push('OUTSIDE_MAJOR_PRICE');
+  if(f.strength!=='strong')r.push('WEAK');
+  if(policy.requireDirectionMatch&&f.direction!==leg.direction)r.push('WRONG_LEG_DIRECTION');
+  if(!m||!(m.range2>0)||m.gapRange2===null)r.push('INVALID_METRICS');
+  else if(!(m.gap>=policy.minGapRange2*m.range2-tol(policy,Math.max(Math.abs(f.top),Math.abs(f.bottom)))))r.push('GAP_TOO_SMALL');   // gap/range2>=min, tolerant of float noise
+  d.eligible=r.length===0;
+  d.reason=d.eligible?'ELIGIBLE':r[0];
+  if(d.eligible)d.eligibleAt=Math.max(f.at,leg.knownAt);
+  return d;
+}
+/** projectVisibleFvgs({fvgs,candles,external,cursor,policy,roleChanges,scopeKey}) -> {version,policy,cursor,leg,visible,decisions,counts}
+ *  fvgs: the raw `advanced.fvgs` ledger. candles: CLOSED candles (index = closed bar index). external: `advanced.external` AT the cursor
+ *  (the prefix state, never the live head when a past bar is shown). roleChanges: optional `advanced.roleChanges`. */
+function projectVisibleFvgs({fvgs,candles,external,cursor,policy,roleChanges,scopeKey=null}={}){
+  if(!Array.isArray(fvgs))throw TypeError('fvgs must be an array');
+  if(!Number.isInteger(cursor)||cursor<0)throw RangeError('cursor must be an integer >= 0');
+  const pol={...DEFAULT_POLICY,...(policy||{})};
+  const leg=legOf(external,cursor,roleChanges);
+  const decisions=fvgs.filter(f=>f&&Number.isInteger(f.at)&&finite(f.top)&&finite(f.bottom))
+    .map(f=>({f,d:decide(f,{policy:pol,cursor,candles,leg,scopeKey})}));
+  const visible=decisions.filter(x=>x.d.eligible).map(({f,d})=>({...f,id:d.id,legId:d.activeLegId,eligibleAt:d.eligibleAt,metrics:d.metrics}));
+  const counts={raw:decisions.length,visible:visible.length,hidden:decisions.length-visible.length};
+  for(const {d} of decisions)if(!d.eligible)counts[d.reason]=(counts[d.reason]||0)+1;
+  return {version:VERSION,policy:pol,scopeKey,cursor,leg,visible,decisions:decisions.map(x=>x.d),counts};
+}
+/** Zones that became eligible exactly at this closed bar and were never announced in this scope/leg/policy.
+ *  state: plain {[scopeKey]:{[legId|zoneId|policyId]:1}}; a new object is returned. Every currently visible zone is
+ *  remembered, so a rewind followed by a step forward never re-announces. Callers announce only on a +1 step. */
+function newlyEligible(projection,state={}){
+  const k=projection.scopeKey??'',seen={...(state&&state[k]||{})},fresh=[];
+  for(const v of projection.visible){
+    const key=`${v.legId}|${v.id}|${projection.policy.id}`;
+    if(!seen[key]&&v.eligibleAt===projection.cursor)fresh.push(v);
+    seen[key]=1;
+  }
+  return {fresh,state:{...state,[k]:seen}};
+}
+return {VERSION,DEFAULT_POLICY,legOf,metricsOf,projectVisibleFvgs,newlyEligible};
 });
 
 </script><script data-module="chart_labels.js">
@@ -2992,7 +3173,7 @@ window.MSASSettings={
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const VERSION='help-engine-1.0';
-const RULESET='engine V5.5 (USER 2026-11-21) + V5.6 FVG + reversal projection fb-1.0';
+const RULESET='engine V5.5 (USER 2026-11-21) + V5.6 FVG + reversal projection fb-2.0 + FVG display fb2-fvg-1.0';
 const LOCALES=['en','vi'];
 const SYNTHETIC={en:'illustrative synthetic OHLC',vi:'OHLC tổng hợp minh họa'};
 const NOT_DEFINED={en:'Not defined by the current MSAS rules',vi:'Chưa được định nghĩa trong quy tắc MSAS hiện tại'};
@@ -3081,8 +3262,8 @@ const EXPECTED={
  'h09-close-equal':[{check:'state',at:12,main:'up',majorHigh:118,majorLow:98},{check:'noEvent',kinds:['major_reversal','mss_weak']}],
  'h10-cisd-up':[{check:'event',kind:'cisd',at:14,data:{label:'B',direction:'up',mainTrend:'down',close:111,referenceOpen:105,referenceStartIndex:12}},
   {check:'state',at:14,main:'down'},
-  {check:'projection',at:13,active:'major_reversal:12:1'},{check:'projection',at:14,active:'cisd:14:2',superseded:['major_reversal:12:1']},
-  {check:'projection',at:17,active:'cisd:17:5',superseded:['major_reversal:12:1','cisd:14:2','major_reversal:15:4']},
+  {check:'projection',at:13,active:'major_reversal:12:1'},{check:'projection',at:14,active:'major_reversal:12:1',superseded:[]},
+  {check:'projection',at:17,active:'major_reversal:15:4',superseded:['major_reversal:12:1']},
   {check:'audit',kinds:['major_reversal','cisd'],count:4}],
  'h10-cisd-down':[{check:'event',kind:'cisd',at:14,data:{label:'B',direction:'down',mainTrend:'up',close:89,referenceOpen:95,referenceStartIndex:12}},
   {check:'state',at:14,main:'up'}],
@@ -3201,7 +3382,7 @@ const ARTICLES=[
   steps:[{title:'Candidate',text:'Accepted swings form a trend pair.'},{title:'Condition',text:'The pair sets MH/ML; later swings inside the range form Internal structure.'},{title:'Confirmation',text:'Roles change only at the candle that confirms the swing; a new pair is first tested by the NEXT candle.'}],
   output:'State Main/Internal trend, MH/ML/iSH/iSL with pivot id and price; events major_established, major_updated, internal_established, internal_reversal, internal_confirmed. Before initialization: UNKNOWN.',
   timing:'Role time = confirming candle; the pivot keeps its own earlier index.',
-  examples:{'h08-internal-only':'Accepted: Major UP 118/98 at 10, Internal UP at 18. Rejected as a Major reversal: Close 102.5 breaks the internal low 103 at 19 but stays above ML 98, Main stays UP and no MSS S+ occurs (a CISD B on that candle is a separate event, see the events article).'}},
+  examples:{'h08-internal-only':'Accepted: Major UP 118/98 at 10, Internal UP at 18. Rejected as a Major reversal: Close 102.5 breaks the internal low 103 at 19 but stays above ML 98, Main stays UP and no MSS S+ occurs (a CISD B on that candle is a separate audit-only event and never a Major reversal, see the events article).'}},
  vi:{title:'Cấu trúc Major và Internal',subtitle:'Hai cấp độ và hai xu hướng độc lập',
   confirms:'Cặp Major High / Major Low (MH/ML) với xu hướng Main, và các swing, xu hướng, mức bảo vệ Internal nằm trong biên Major.',
   notConfirms:'Phá Internal không bao giờ làm đổi xu hướng Main.',
@@ -3210,7 +3391,7 @@ const ARTICLES=[
   steps:[{title:'Ứng viên',text:'Các swing đã chấp nhận tạo thành cặp xu hướng.'},{title:'Điều kiện',text:'Cặp này xác lập MH/ML; các swing sau trong biên tạo cấu trúc Internal.'},{title:'Xác nhận',text:'Vai trò chỉ đổi tại nến xác nhận swing; cặp mới được kiểm tra lần đầu bởi nến KẾ TIẾP.'}],
   output:'Trạng thái xu hướng Main/Internal, MH/ML/iSH/iSL với mã pivot và giá; sự kiện major_established, major_updated, internal_established, internal_reversal, internal_confirmed. Trước khi khởi tạo: UNKNOWN.',
   timing:'Thời điểm vai trò = nến xác nhận; pivot giữ chỉ số riêng sớm hơn của nó.',
-  examples:{'h08-internal-only':'Chấp nhận: Major TĂNG 118/98 tại 10, Internal TĂNG tại 18. Không phải đảo chiều Major: Close 102.5 phá đáy Internal 103 tại 19 nhưng vẫn trên ML 98, Main vẫn TĂNG và không có MSS S+ (CISD B trên nến đó là sự kiện riêng, xem bài về sự kiện).'}}}},
+  examples:{'h08-internal-only':'Chấp nhận: Major TĂNG 118/98 tại 10, Internal TĂNG tại 18. Không phải đảo chiều Major: Close 102.5 phá đáy Internal 103 tại 19 nhưng vẫn trên ML 98, Main vẫn TĂNG và không có MSS S+ (CISD B trên nến đó là sự kiện riêng chỉ lưu nhật ký, không bao giờ là đảo chiều Major, xem bài về sự kiện).'}}}},
 {id:'H09',icon:'reversal',rule:{ids:['ADV:S3','ADV:S14','REV:S3','REV:S8'],docs:[D.rev,D.major,D.fb],status:'source'},
  examples:[ex('h09-break-down','accepted'),ex('h09-break-up','accepted'),ex('h09-wick-only','rejected'),ex('h09-close-equal','rejected')],
  text:{
@@ -3237,20 +3418,20 @@ const ARTICLES=[
  text:{
  en:{title:'CISD (B)',subtitle:'Change in state of delivery: an early warning, Main unchanged',
   confirms:'Price delivery turned against the Main trend: a candle against the trend closes beyond the Open of the first candle of the last old-direction candle group.',
-  notConfirms:'It does not reverse Main and creates no Major level.',
+  notConfirms:'It does not reverse Main, creates no Major level and is never shown as a Major reversal. A Close beyond the active Major is S+ (H11).',
   inputs:'Main trend before the candle; closed candles of the latest old-direction wave.',
   checks:['Reference: within the latest wave (bounded by the latest accepted opposite swing or the Major segment start), take the LAST contiguous group of candles moving with the old Main trend; use the Open of its FIRST candle.','Main DOWN: a bullish candle (Close > Open) with Close > reference Open. Main UP: a bearish candle with Close < reference Open. Tolerance 0.','At most one B per reference group; no B on a candle that already produced S+.','The exact wave boundary is a provisional policy; other wave segmentations: '+NOT_DEFINED.en+'.'],
-  steps:[{title:'Candidate',text:'Find the last old-direction candle group and its first Open.'},{title:'Condition',text:'A counter-trend candle closes beyond that Open.'},{title:'Confirmation',text:'Event B on that candle; Main is unchanged. B replaces any older active reversal annotation.'}],
-  output:'Event cisd (B) with referenceOpen, referenceStartIndex, mainTrend. The annotation line is anchored at referenceOpen from referenceStartIndex.',
+  steps:[{title:'Candidate',text:'Find the last old-direction candle group and its first Open.'},{title:'Condition',text:'A counter-trend candle closes beyond that Open.'},{title:'Confirmation',text:'Event B on that candle; Main is unchanged. B is an early warning kept in the audit: it never takes the Major slot and never replaces an S+.'}],
+  output:'Event cisd (B) with referenceOpen, referenceStartIndex, mainTrend. Audit only (Feedback 2): B has a reference Open, not a Major level, so it draws no Major annotation line and raises no primary notification.',
   timing:'Event at = known-at = the crossing candle.',
   examples:{'h10-cisd-up':'After S+ down at 12, candle 14 (bullish) closes 111 above Open 105 of candle 12: B up, Main stays DOWN.','h10-cisd-down':'Mirror: B down at 14 against reference Open 95.','h10-no-cisd':'Candle 14 is bullish but closes 104.5, below reference Open 105: no B.'}},
  vi:{title:'CISD (B)',subtitle:'Thay đổi trạng thái phân phối giá: cảnh báo sớm, Main không đổi',
   confirms:'Hành vi giá quay ngược xu hướng Main: một nến ngược xu hướng đóng cửa vượt Open của nến đầu tiên trong cụm nến cùng hướng cũ cuối cùng.',
-  notConfirms:'Không đảo Main và không tạo mức Major.',
+  notConfirms:'Không đảo Main, không tạo mức Major và không bao giờ hiển thị như đảo chiều Major. Close vượt Major đang hiệu lực là S+ (H11).',
   inputs:'Xu hướng Main trước nến đó; các nến đã đóng của sóng theo hướng cũ gần nhất.',
   checks:['Mốc tham chiếu: trong sóng gần nhất (giới hạn bởi swing ngược chiều đã chấp nhận gần nhất hoặc điểm bắt đầu đoạn Major), lấy cụm nến liên tiếp CUỐI CÙNG chạy theo xu hướng Main cũ; dùng Open của nến ĐẦU TIÊN trong cụm.','Main GIẢM: nến tăng (Close > Open) có Close > Open tham chiếu. Main TĂNG: nến giảm có Close < Open tham chiếu. Dung sai 0.','Tối đa một B cho mỗi cụm tham chiếu; không có B trên nến đã tạo S+.','Ranh giới sóng chính xác là chính sách tạm thời; các cách chia sóng khác: '+NOT_DEFINED.vi+'.'],
-  steps:[{title:'Ứng viên',text:'Tìm cụm nến theo hướng cũ cuối cùng và Open đầu tiên của nó.'},{title:'Điều kiện',text:'Một nến ngược xu hướng đóng cửa vượt Open đó.'},{title:'Xác nhận',text:'Sự kiện B tại nến đó; Main không đổi. B thay thế chú thích đảo chiều cũ hơn đang hoạt động.'}],
-  output:'Sự kiện cisd (B) với referenceOpen, referenceStartIndex, mainTrend. Đường chú thích neo tại referenceOpen từ referenceStartIndex.',
+  steps:[{title:'Ứng viên',text:'Tìm cụm nến theo hướng cũ cuối cùng và Open đầu tiên của nó.'},{title:'Điều kiện',text:'Một nến ngược xu hướng đóng cửa vượt Open đó.'},{title:'Xác nhận',text:'Sự kiện B tại nến đó; Main không đổi. B là cảnh báo sớm lưu trong nhật ký: không bao giờ chiếm vị trí Major và không thay thế S+.'}],
+  output:'Sự kiện cisd (B) với referenceOpen, referenceStartIndex, mainTrend. Chỉ lưu nhật ký (Feedback 2): B có Open tham chiếu chứ không phải mức Major nên không vẽ đường chú thích Major và không phát thông báo chính.',
   timing:'Thời điểm sự kiện = thời điểm biết = nến vượt mốc.',
   examples:{'h10-cisd-up':'Sau S+ giảm tại 12, nến 14 (tăng) đóng 111 trên Open 105 của nến 12: B tăng, Main vẫn GIẢM.','h10-cisd-down':'Đối xứng: B giảm tại 14 so với Open tham chiếu 95.','h10-no-cisd':'Nến 14 tăng nhưng đóng 104.5, dưới Open tham chiếu 105: không có B.'}}}},
 {id:'H11',icon:'mss',rule:{ids:['REV:S3','REV:S4','REV:S8'],docs:[D.rev],status:'source+provisional'},
@@ -3281,18 +3462,18 @@ const ARTICLES=[
   confirms:'A gap between candle 1 and candle 3 of three consecutive closed candles, and a strong/weak support label.',
   notConfirms:'An FVG never creates, upgrades or removes S+, C or B. It is not a trade signal. Mitigation/fill: '+NOT_DEFINED.en+'.',
   inputs:'Three consecutive closed candles without a missing interval.',
-  checks:['Bullish gap: Low(c3) > High(c1); zone High(c1)..Low(c3). Bearish: High(c3) < Low(c1); zone High(c3)..Low(c1). Equality is not a gap.','Strong (source, qualitative): c2 and c3 both move with the gap; c2 is longer than c3; c3 has a wide body and short wicks; the shape of c1 does not matter.','Current implementation: "longer" = body(c2) > body(c3); "wide body" = body/range of c3 >= 0.6. These numbers are a provisional policy, not approved by the source; alternative thresholds are experimental research only and switched off.','Otherwise weak. Attached to an S+/C/B event when c3 closed within the two candles before the event (provisional window).'],
+  checks:['Bullish gap: Low(c3) > High(c1); zone High(c1)..Low(c3). Bearish: High(c3) < Low(c1); zone High(c3)..Low(c1). Equality is not a gap.','Strong (source, qualitative): c2 and c3 both move with the gap; c2 is longer than c3; c3 has a wide body and short wicks; the shape of c1 does not matter.','Current implementation: "longer" = body(c2) > body(c3); "wide body" = body/range of c3 >= 0.6. These numbers are a provisional policy, not approved by the source; alternative thresholds are experimental research only and switched off.','Otherwise weak. Attached to an S+/C/B event when c3 closed within the two candles before the event (provisional window).','Display (Feedback 2, PROPOSED policy feedback2_candidate_v1, not owner-approved): a raw FVG is drawn or announced only if it is strong, its three candles and whole gap lie inside the active Major leg (MH to ML or ML to MH, both ends confirmed), it points the same way as that leg, and gap / range of candle 2 is at least 10%. Weak, tiny, Internal and out-of-leg gaps stay in the audit with their reason.'],
   steps:[{title:'Candidate',text:'Three consecutive closed candles.'},{title:'Condition',text:'Candle 3 leaves a gap to candle 1 (strict).'},{title:'Confirmation',text:'Known when candle 3 closes; strength is evaluated on the same closed candles.'}],
-  output:'FVG record at = c3 index with direction, top, bottom, strength, checks. Shown as an optional FVG+/FVG- suffix and zone (off by default).',
+  output:'FVG record at = c3 index with direction, top, bottom, strength, checks. Shown as an optional FVG+/FVG- suffix and zone (off by default) only when it passes the display policy; the decision lists gap, gap / candle-2 range, bodies and the reason.',
   timing:'Known-at = close of candle 3; never attached to an earlier event.',
   examples:{'h12-fvg-strong-up':'Gap 102..105; c2, c3 bullish, body 9 > 5, c3 body/range 0.625: strong under the current provisional policy.','h12-fvg-strong-down':'Mirror: bearish gap 95..98, strong.','h12-fvg-weak-up':'Same gap but c3 body 1 of range 8: weak.','h12-fvg-touch':'Low(c3) = High(c1) = 102: no gap.'}},
  vi:{title:'FVG (khoảng trống giá trị)',subtitle:'Khoảng trống ba nến; độ mạnh chỉ bổ trợ nhãn đảo chiều',
   confirms:'Khoảng trống giữa nến 1 và nến 3 của ba nến đã đóng liên tiếp, và nhãn bổ trợ mạnh/yếu.',
   notConfirms:'FVG không bao giờ tạo, nâng cấp hay xóa S+, C hoặc B. Không phải tín hiệu giao dịch. Lấp/giảm thiểu khoảng trống: '+NOT_DEFINED.vi+'.',
   inputs:'Ba nến đã đóng liên tiếp, không thiếu khoảng thời gian.',
-  checks:['Khoảng trống tăng: Low(c3) > High(c1); vùng High(c1)..Low(c3). Giảm: High(c3) < Low(c1); vùng High(c3)..Low(c1). Bằng nhau không phải khoảng trống.','Mạnh (theo nguồn, định tính): c2 và c3 cùng chạy theo hướng khoảng trống; c2 dài hơn c3; c3 thân rộng, râu ngắn; hình dạng c1 không quan trọng.','Triển khai hiện tại: "dài hơn" = thân(c2) > thân(c3); "thân rộng" = thân/biên độ của c3 >= 0.6. Các con số này là chính sách tạm thời, chưa được nguồn phê duyệt; các ngưỡng khác chỉ là nghiên cứu thử nghiệm và đang tắt.','Ngược lại là yếu. Gắn vào sự kiện S+/C/B khi c3 đóng trong hai nến trước sự kiện (cửa sổ tạm thời).'],
+  checks:['Khoảng trống tăng: Low(c3) > High(c1); vùng High(c1)..Low(c3). Giảm: High(c3) < Low(c1); vùng High(c3)..Low(c1). Bằng nhau không phải khoảng trống.','Mạnh (theo nguồn, định tính): c2 và c3 cùng chạy theo hướng khoảng trống; c2 dài hơn c3; c3 thân rộng, râu ngắn; hình dạng c1 không quan trọng.','Triển khai hiện tại: "dài hơn" = thân(c2) > thân(c3); "thân rộng" = thân/biên độ của c3 >= 0.6. Các con số này là chính sách tạm thời, chưa được nguồn phê duyệt; các ngưỡng khác chỉ là nghiên cứu thử nghiệm và đang tắt.','Ngược lại là yếu. Gắn vào sự kiện S+/C/B khi c3 đóng trong hai nến trước sự kiện (cửa sổ tạm thời).','Hiển thị (Feedback 2, chính sách ĐỀ XUẤT feedback2_candidate_v1, chưa được chủ sở hữu duyệt): FVG thô chỉ được vẽ hoặc thông báo nếu mạnh, ba nến và toàn bộ khoảng trống nằm trong chặng Major đang hiệu lực (MH tới ML hoặc ML tới MH, cả hai đầu đã xác nhận), cùng hướng với chặng đó, và khoảng trống / biên độ nến 2 tối thiểu 10%. FVG yếu, quá nhỏ, Internal hoặc ngoài chặng vẫn nằm trong nhật ký kèm lý do.'],
   steps:[{title:'Ứng viên',text:'Ba nến đã đóng liên tiếp.'},{title:'Điều kiện',text:'Nến 3 để lại khoảng trống so với nến 1 (nghiêm ngặt).'},{title:'Xác nhận',text:'Biết khi nến 3 đóng; độ mạnh được đánh giá trên chính các nến đã đóng đó.'}],
-  output:'Bản ghi FVG at = chỉ số c3 với hướng, cận trên, cận dưới, độ mạnh, các kiểm tra. Hiển thị tùy chọn hậu tố FVG+/FVG- và vùng (mặc định tắt).',
+  output:'Bản ghi FVG at = chỉ số c3 với hướng, cận trên, cận dưới, độ mạnh, các kiểm tra. Hiển thị tùy chọn hậu tố FVG+/FVG- và vùng (mặc định tắt) chỉ khi đạt chính sách hiển thị; quyết định ghi rõ khoảng trống, khoảng trống / biên độ nến 2, thân nến và lý do.',
   timing:'Thời điểm biết = khi nến 3 đóng; không bao giờ gắn vào sự kiện sớm hơn.',
   examples:{'h12-fvg-strong-up':'Khoảng trống 102..105; c2, c3 tăng, thân 9 > 5, thân/biên độ c3 0.625: mạnh theo chính sách tạm thời hiện tại.','h12-fvg-strong-down':'Đối xứng: khoảng trống giảm 95..98, mạnh.','h12-fvg-weak-up':'Cùng khoảng trống nhưng thân c3 là 1 trên biên độ 8: yếu.','h12-fvg-touch':'Low(c3) = High(c1) = 102: không có khoảng trống.'}}}},
 {id:'H13',icon:'audit',rule:{ids:['FB:LOG-01','REV:S8'],docs:[D.fb,D.schema,D.rev],status:'source+provisional'},
@@ -3302,20 +3483,20 @@ const ARTICLES=[
   confirms:'Which reversal annotation is active now, and that the full event history is kept.',
   notConfirms:'The active annotation is a view; removing an older one from the chart never deletes it from the audit.',
   inputs:'The append-only event list of the visible closed candles of one symbol, timeframe and dataset.',
-  checks:['Only MSS S+ and CISD B occupy the single active slot; the newest replaces the older one in either direction.','MSS C and Internal events never occupy it; they remain in the audit and the notification feed.','Same candle: S+ before B (provisional; the engine already suppresses B and C on an S+ candle).','Replay, rewind and reconnect recompute the slot from the visible history only; the same event is announced once; another symbol or timeframe never inherits it.','UNKNOWN means not enough confirmed structure; it is never replaced by a guess.'],
-  steps:[{title:'Candidate',text:'A new S+ or B event closes on the current candle.'},{title:'Condition',text:'It is newer than the active one in the same context.'},{title:'Confirmation',text:'It becomes the only annotation, anchored at its level; the previous one stays in the audit as superseded.'}],
-  output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[]}; the primary notification fires once per new active event.',
+  checks:['Only a confirmed MSS S+ whose payload proves a strict Close beyond the broken Major level occupies the single active slot; the newest qualified S+ replaces the older one in either direction.','CISD B (early delivery shift), MSS C (wick only) and every Internal event are audit only: they never occupy the slot, never replace an S+ and never raise the primary notification, even when B closes on the same candle as an Internal reversal (Feedback 2, P-2 closed).','A qualified S+ stays active until a newer qualified S+ closes; a later B, C or Internal event does not change it.','Replay, rewind and reconnect recompute the slot from the visible history only; the same event is announced once; another symbol or timeframe never inherits it.','UNKNOWN means not enough confirmed structure; it is never replaced by a guess.'],
+  steps:[{title:'Candidate',text:'A new S+ event closes on the current candle.'},{title:'Condition',text:'Its own payload proves the strict Close break and it is newer than the active S+ in the same context.'},{title:'Confirmation',text:'It becomes the only annotation, anchored at its level; the previous one stays in the audit as superseded.'}],
+  output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[], rejected[{id, reason}]}; the primary notification fires once per new active S+.',
   timing:'Event at = the closing candle where it became knowable; pivot index of the level is shown separately.',
-  examples:{'h10-cisd-up':'S+ at 12 is replaced by B at 14, then S+ at 15 and B at 17: only B at 17 is active, all four remain in the audit.','h08-internal-only':'An Internal break by itself never takes the slot: nothing is active. If the same candle also closes across the reference Open of the last old-direction group, the engine emits a CISD B and that B takes the slot (open decision P-2).'}},
+  examples:{'h10-cisd-up':'S+ at 12, B at 14, S+ at 15, B at 17: S+ at 12 is active until S+ at 15 replaces it; both B events stay in the audit (rejected: early delivery shift) and never take the slot.','h08-internal-only':'An Internal break never takes the slot: nothing is active. If the same candle also closes across the reference Open of the last old-direction group, the engine still records a CISD B in the audit, but that B is not a Major reversal and is not shown as one (P-2 closed by Feedback 2).'}},
  vi:{title:'Sự kiện, trạng thái và nhật ký',subtitle:'Một đảo chiều đang hoạt động trên biểu đồ, mọi sự kiện trong nhật ký',
   confirms:'Chú thích đảo chiều nào đang hoạt động, và toàn bộ lịch sử sự kiện được giữ lại.',
   notConfirms:'Chú thích đang hoạt động là một góc nhìn; bỏ chú thích cũ khỏi biểu đồ không bao giờ xóa nó khỏi nhật ký.',
   inputs:'Danh sách sự kiện chỉ-thêm của các nến đã đóng đang hiển thị, theo một mã, khung thời gian và bộ dữ liệu.',
-  checks:['Chỉ MSS S+ và CISD B chiếm vị trí hoạt động duy nhất; sự kiện mới nhất thay thế sự kiện cũ theo cả hai hướng.','MSS C và sự kiện Internal không bao giờ chiếm vị trí này; chúng vẫn nằm trong nhật ký và luồng thông báo.','Cùng một nến: S+ trước B (tạm thời; engine đã chặn B và C trên nến có S+).','Phát lại, tua lùi và kết nối lại tính lại vị trí chỉ từ lịch sử đang hiển thị; cùng một sự kiện chỉ thông báo một lần; mã hoặc khung thời gian khác không bao giờ kế thừa.','UNKNOWN nghĩa là chưa đủ cấu trúc đã xác nhận; không bao giờ bị thay bằng phỏng đoán.'],
-  steps:[{title:'Ứng viên',text:'Một sự kiện S+ hoặc B mới đóng tại nến hiện tại.'},{title:'Điều kiện',text:'Nó mới hơn sự kiện đang hoạt động trong cùng ngữ cảnh.'},{title:'Xác nhận',text:'Nó trở thành chú thích duy nhất, neo tại mức của nó; chú thích trước vẫn ở trong nhật ký với trạng thái bị thay thế.'}],
-  output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[]}; thông báo chính phát một lần cho mỗi sự kiện hoạt động mới.',
+  checks:['Chỉ MSS S+ đã xác nhận, có dữ liệu chứng minh Close vượt chặt mức Major bị phá, mới chiếm vị trí hoạt động duy nhất; S+ đủ điều kiện mới nhất thay thế cái cũ theo cả hai hướng.','CISD B (dịch chuyển phân phối sớm), MSS C (chỉ râu) và mọi sự kiện Internal chỉ nằm trong nhật ký: không bao giờ chiếm vị trí, không thay S+ và không phát thông báo chính, kể cả khi B đóng cùng nến với đảo chiều Internal (Feedback 2, đã đóng P-2).','S+ đủ điều kiện vẫn hoạt động cho đến khi có S+ đủ điều kiện mới đóng; B, C hoặc sự kiện Internal đến sau không làm thay đổi nó.','Phát lại, tua lùi và kết nối lại tính lại vị trí chỉ từ lịch sử đang hiển thị; cùng một sự kiện chỉ thông báo một lần; mã hoặc khung thời gian khác không bao giờ kế thừa.','UNKNOWN nghĩa là chưa đủ cấu trúc đã xác nhận; không bao giờ bị thay bằng phỏng đoán.'],
+  steps:[{title:'Ứng viên',text:'Một sự kiện S+ mới đóng tại nến hiện tại.'},{title:'Điều kiện',text:'Dữ liệu của chính nó chứng minh Close vượt chặt và nó mới hơn S+ đang hoạt động trong cùng ngữ cảnh.'},{title:'Xác nhận',text:'Nó trở thành chú thích duy nhất, neo tại mức của nó; chú thích trước vẫn ở trong nhật ký với trạng thái bị thay thế.'}],
+  output:'Projection {active, anchor{level, lineStartIndex, knownAt}, superseded[], rejected[{id, reason}]}; thông báo chính phát một lần cho mỗi S+ hoạt động mới.',
   timing:'Thời điểm sự kiện = nến đóng cửa khi nó có thể biết được; chỉ số pivot của mức được hiển thị riêng.',
-  examples:{'h10-cisd-up':'S+ tại 12 bị thay bởi B tại 14, rồi S+ tại 15 và B tại 17: chỉ B tại 17 đang hoạt động, cả bốn vẫn trong nhật ký.','h08-internal-only':'Riêng việc phá Internal không bao giờ chiếm vị trí: không có gì đang hoạt động. Nếu cùng nến đó còn đóng cửa vượt Open tham chiếu của nhóm nến cũ cuối cùng, engine phát CISD B và B đó chiếm vị trí (quyết định mở P-2).'}}}},
+  examples:{'h10-cisd-up':'S+ tại 12, B tại 14, S+ tại 15, B tại 17: S+ tại 12 hoạt động cho đến khi S+ tại 15 thay thế; hai B vẫn trong nhật ký (bị loại: dịch chuyển phân phối sớm) và không bao giờ chiếm vị trí.','h08-internal-only':'Việc phá Internal không bao giờ chiếm vị trí: không có gì đang hoạt động. Nếu cùng nến đó còn đóng cửa vượt Open tham chiếu của nhóm nến cũ cuối cùng, engine vẫn ghi CISD B vào nhật ký, nhưng B đó không phải đảo chiều Major và không được hiển thị như vậy (Feedback 2 đã đóng P-2).'}}}},
 ];
 function topics(locale='en'){
   return ARTICLES.map(a=>({id:a.id,icon:a.icon,title:a.text[locale].title,subtitle:a.text[locale].subtitle}));
@@ -3338,8 +3519,9 @@ const ADV=window.AdvancedStructureEngine;
 const I=window.MSASI18N;
 const THEME=window.MSASChartTheme;
 const PROJ=window.MsasReversalProjection;   // ONE active Major reversal (feedback LOG-01): static/reversal_projection.js
+const FVGP=window.MsasFvgProjection;        // FVG display eligibility (Feedback 2 slide 5): static/fvg_projection.js
 const LBL=window.MsasChartLabels;           // gutter badge stacking (feedback UI-05 / T29): static/chart_labels.js
-if(!I||!THEME||!PROJ||!LBL)throw Error('Missing MSAS UI localization, chart theme, reversal projection or label module.');
+if(!I||!THEME||!PROJ||!FVGP||!LBL)throw Error('Missing MSAS UI localization, chart theme, reversal/FVG projection or label module.');
 const $=id=>document.getElementById(id);
 // Data is imported using the local MSAS API; offline standalone installs a same-origin browser adapter.
 let datasetId='btcusd-sample', datasetDetails=null, fileWaiting=null;
@@ -3353,7 +3535,7 @@ const PALETTE={up:THEME.candles.up.body,down:THEME.candles.down.body,line:'#285b
 let lang='en';
 try{if(localStorage.getItem('msas-ui-language')==='vi')lang='vi';}catch(_){}
 const t=(key,params={})=>I.text(key,lang,params);
-const eventText=ev=>I.eventText(ev,lang);
+const eventText=(ev,opts)=>I.eventText(ev,lang,opts);   // opts.primary: no raw-FVG sentence (only projected-eligible FVG may appear on primary surfaces)
 const eventLabel=kind=>I.eventLabel(kind,lang);
 function refreshStaticLocale(){
  document.documentElement.lang=lang;
@@ -3389,7 +3571,7 @@ const PLAY_ICON='<path d="m8 5 11 7-11 7z"/>';
 const PAUSE_ICON='<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/>';
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,lastFrame=0,request=null;
-let cache=new Map(),hover=null,geo=null,transition=null;
+let cache=new Map(),hover=null,geo=null,transition=null,fvgDrawn=[];
 const GUTTER=104;                 // px of badge gutter right of the candle area (UI-05); 0 below 760 px canvas width
 let ann=null,lastBadges=null;     // what the last frame drew for the active reversal / the badge stack (diagnostics + tests)
 // Display preferences live in static/settings.js (localStorage msas.prefs.v1). They only change drawing.
@@ -3426,7 +3608,7 @@ function materialEvents(){
  return analysis?.advanced?.events.filter(ev=>IMPORTANT_KINDS.has(ev.kind))||[];
 }
 function currentEventList(){
- return analysis.advanced.events.filter(ev=>ev.at===current&&(IMPORTANT_KINDS.has(ev.kind)||ev.kind==="cisd"||ev.kind==="mss_weak"))
+ return analysis.advanced.events.filter(ev=>ev.at===current&&IMPORTANT_KINDS.has(ev.kind))
    .sort((a,b)=>(PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0));
 }
 // Keep the mutable head separate from immutable historical prefix analyses.
@@ -3555,21 +3737,42 @@ function updateTop(){
 const REV_COLOR={up:'#047760',down:'#b73c52'};            // green / red role colours of the design; kind is carried by the word + arrow, not by colour alone
 const revWord=label=>label==='S+'?'MSS':'CISD';
 const revArrow=d=>d==='up'?'↑':'↓';
-function scopeOf(){const m=datasetDetails?.meta||{};return {symbol:m.symbol||'',timeframe:m.timeframe||'',dataset:datasetId};}
+function scopeOf(){const m=datasetDetails?.meta||{};return {symbol:m.symbol||'',timeframe:m.timeframe||'',dataset:datasetId,venue:m.provider||'',lineage:m.series_key||m.lineage_id||''};}
 let projMemo=null;
 function reversalProjection(){
  if(!analysis?.advanced)return null;
  const evs=analysis.advanced.events,scope=PROJ.scopeKey(scopeOf());
  if(projMemo&&projMemo.evs===evs&&projMemo.len===evs.length&&projMemo.current===current&&projMemo.scope===scope)return projMemo.proj;
- const proj=PROJ.selectActiveReversal(evs,current+1,{scope:scopeOf()});
+ const proj=PROJ.selectActiveReversal(evs,current+1,{scope:scopeOf(),candles});
  projMemo={evs,len:evs.length,current,scope,proj};return proj;
 }
 // Text of the on-chart badge / banner: 'MSS ↓ 45,205.00' (+ ' · FVG+' when the FVG layer is on and the event carries one).
 function reversalText(a,{withPrice=true,fvg=true}={}){
  const f=fvg&&layers.fvg?currentFvg(a):null;
- return revWord(a.label)+' '+revArrow(a.direction)+(withPrice&&layers.priceLabels&&a.level!==null?' '+pivotPrice(a.level):'')+(f?' · FVG'+(f.strength==='strong'?'+':'−'):'');
+ return revWord(a.label)+' '+revArrow(a.direction)+(withPrice&&layers.priceLabels&&a.level!==null?' '+pivotPrice(a.level):'')+(f?' · FVG+':'');
 }
-function currentFvg(a){const ev=analysis.advanced.events.find(e=>e.at===a.at&&(e.kind==='major_reversal'||e.kind==='cisd')&&e.data?.label===a.label);return ev?.data?.fvg||null;}
+// ---- FVG: ONE display projection (MsasFvgProjection) over the raw ledger; chart zones, the S+ badge, the panel and the in-app notice all read it.
+// Raw `advanced.fvgs` stays the audit truth. Viewport / zoom / pan / layer toggles are applied AFTER eligibility and never change it.
+let fvgMemo=null;
+function fvgProjection(){
+ const adv=analysis?.advanced;if(!adv)return null;
+ const scope=PROJ.scopeKey(scopeOf());
+ if(fvgMemo&&fvgMemo.adv===adv&&fvgMemo.len===adv.fvgs.length&&fvgMemo.current===current&&fvgMemo.scope===scope&&fvgMemo.rc===adv.roleChanges.length)return fvgMemo.proj;
+ const proj=FVGP.projectVisibleFvgs({fvgs:adv.fvgs,candles,external:adv.external,cursor:current,roleChanges:adv.roleChanges,scopeKey:scope});
+ fvgMemo={adv,len:adv.fvgs.length,current,scope,rc:adv.roleChanges.length,proj};return proj;
+}
+// The FVG that supports the ACTIVE S+ (raw `data.fvg`, REV2 strength support) is shown only if that exact zone is projected-eligible.
+function currentFvg(a){
+ const act=reversalProjection()?.active;if(!act||act.at!==a.at)return null;
+ const raw=analysis.advanced.events.find(e=>e.id===act.id)?.data?.fvg;if(!raw)return null;
+ return fvgProjection()?.visible.find(z=>z.at===raw.at&&z.direction===raw.direction)||null;
+}
+function fvgFacts(z){
+ const m=z.metrics,pct=x=>x===null||x===undefined?'n/a':(x*100).toFixed(2),pol=fvgProjection().policy,dir=z.direction==='up';
+ return {dir:revArrow(z.direction),gap:pivotPrice(m.gap),gapRange2:pct(m.gapRange2),min:pct(pol.minGapRange2).replace(/\.00$/,''),body2:pivotPrice(m.body2),body3:pivotPrice(m.body3),
+  body3Ratio:pct(m.body3Ratio),minBody:pct(pol.minBodyRatio3).replace(/\.00$/,''),upper:pct(m.upperWick3Ratio),lower:pct(m.lowerWick3Ratio),leg:dir?'ML → MH':'MH → ML',time:time(candles[z.at].time)};
+}
+const fvgExplain=z=>t('fvgExplain',fvgFacts(z));
 // ---- Event Rail: the Major event stream -------------------------------------------------------------------------------------------------
 // One pinned card (the ACTIVE reversal, the same event the chart draws), the earlier slot occupants tagged "superseded on chart", the
 // Major continuation / established steps, then a collapsed append-only audit with EVERY event (weak C and internal ones included).
@@ -3582,15 +3785,32 @@ function railEvents(proj){
    .sort((a,b)=>b.at-a.at||(PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)||(b.id<a.id?-1:1));
 }
 function announce(ev){
- const d=ev.data.direction,txt=t('announceReversal',{word:revWord(ev.data.label||(ev.kind==='cisd'?'B':'S+')),dir:revArrow(d)+' '+t(d==='up'?'metaUp':'metaDown'),time:time(candles[ev.at].time)});
- $('railLive').textContent=txt;notifyCount++;
+ const d=ev.data.direction,txt=t('announceReversal',{word:revWord('S+')   /* only a qualified S+ is ever announced */,dir:revArrow(d)+' '+t(d==='up'?'metaUp':'metaDown'),time:time(candles[ev.at].time)});
+notifyCount++;
  return txt;
 }
+let fvgNotifyState={},fvgNoticeCount=0;
+// Both notices need a +1 step inside the same scope: opening a chart, seeking, rewinding, switching context or reconnecting never announces.
 function notifyReversal(proj){
  const scope=proj?.scopeKey??'',stepped=notifyLast!==null&&notifyLast.scope===scope&&current===notifyLast.cur+1;
  const res=PROJ.primaryNotification(proj,notifyState);notifyState=res.state;
- if(res.notify&&stepped&&layers.reversal)announce(res.event);
+ const fv=fvgProjection(),fr=fv?FVGP.newlyEligible(fv,fvgNotifyState):{fresh:[],state:fvgNotifyState};fvgNotifyState=fr.state;
+ const parts=[];
+ if(res.notify&&stepped&&layers.reversal)parts.push(announce(res.event));
+ if(fr.fresh.length&&stepped&&(layers.fvg||layers.fvgZones)){
+  parts.push(fvgExplain(fr.fresh[0])+(fr.fresh.length>1?' '+t('fvgMore',{count:fr.fresh.length-1}):''));fvgNoticeCount++;
+ }
+ if(parts.length)$('railLive').textContent=parts.join(' · ');
  notifyLast={scope,cur:current};
+}
+function renderFvgPanel(){
+ const fv=fvgProjection(),sec=$('fvgSection');if(!fv||!sec)return;
+ sec.dataset.count=String(fv.visible.length);$('fvgCount').textContent=String(fv.visible.length);
+ const hidden=Object.entries(fv.counts).filter(([k])=>!['raw','visible','hidden'].includes(k)).map(([k,n])=>t('fvgReason_'+k)+' '+n).join(' · ');
+ const key=[fv.visible.map(z=>z.id).join(','),fv.counts.raw,hidden,lang,current].join('|');
+ if(!sec.open||key===sec.dataset.key)return;sec.dataset.key=key;
+ $('fvgList').innerHTML='<p class="audit-cap">'+escaped(t('fvgSummary',{raw:fv.counts.raw,shown:fv.counts.visible,hidden:fv.counts.hidden})+(hidden?' ('+hidden+')':''))+'</p>'+
+  (fv.visible.length?fv.visible.slice().reverse().map(z=>'<button type="button" class="audit-row" data-candle="'+z.at+'" data-kind="fvg" data-fvg="'+escaped(z.id)+'" title="'+escaped(t('jumpTo',{time:time(candles[z.at].time)}))+'"><time class="mono">'+escaped(time(candles[z.at].time))+'</time><span class="ak">FVG+ '+revArrow(z.direction)+' · '+escaped(t('fvgKnown',{time:time(candles[z.eligibleAt].time)}))+'</span><span class="at">'+escaped(fvgExplain(z))+'</span></button>').join(''):'<p class="audit-cap">'+escaped(t('fvgEmpty'))+'</p>');
 }
 function pinnedAlerts(){
  const out=[],err=$('errorbox');
@@ -3634,7 +3854,7 @@ function updateFeed(animate){
  }
  her.style.setProperty('--accent',active?severity(active):'#8fa7b5');her.dataset.state=active?'active':'none';
  if(active){
-  const loc=eventText(active);
+  const loc=eventText(active,{primary:true});
   $('heroCategory').innerHTML=escaped(eventLabel(active.kind))+' <b>'+escaped(t('activeBadge'))+'</b>'+(active.at===current?' <b class="now">'+escaped(t('thisCandle'))+'</b>':'');
   $('heroTitle').textContent=loc.title;$('heroDetail').textContent=loc.detail;
   $('heroMeta').textContent=t('closeMeta',{time:time(candles[active.at].time)});
@@ -3648,12 +3868,13 @@ function updateFeed(animate){
  feedBadge(count);
  const root=$('events'),sup=new Set(proj?proj.superseded:[]);
  root.innerHTML=rows.length?rows.slice(0,6).map(ev=>{
-  const loc=eventText(ev);
+  const loc=eventText(ev,{primary:true});
   return '<button type="button" class="signal-row" data-candle="'+ev.at+'" data-kind="'+escaped(ev.kind)+'" style="--accent:'+severity(ev)+'" title="'+escaped(t('jumpTo',{time:time(candles[ev.at].time)}))+'">'+
    '<span class="mark"></span><span class="rowbody"><span class="minor"><span>'+escaped(eventLabel(ev.kind))+(sup.has(ev.id)?' <em class="sup">'+escaped(t('supersededBadge'))+'</em>':'')+'</span><time class="mono">'+escaped(time(candles[ev.at].time))+'</time></span>'+
    '<h4>'+escaped(loc.title)+'</h4><p>'+escaped(loc.detail)+'</p></span></button>';
  }).join(''):'<div class="empty">'+escaped(t('emptyEvents'))+'</div>';
  renderAudit(analysis.advanced.events);
+ renderFvgPanel();
  syncPinned();
 }
 function measure(){
@@ -3788,15 +4009,17 @@ function draw(now=performance.now()){
    ctx.restore();
   }
  }
+ fvgDrawn=[];
  if(layers.fvgZones&&analysis.advanced?.fvgs){
-  for(const f of analysis.advanced.fvgs){
+  for(const f of fvgProjection().visible){   // strong + inside the active Major leg + big enough (Feedback 2); raw ledger is the audit
    if(f.at>current||f.at<first)continue;
    const x1=Math.max(left,xAt(f.at-2)-step*.45),x2=Math.min(left+innerW,xAt(f.at)+step*.45),y1=yAt(Math.max(f.top,f.bottom)),y2=yAt(Math.min(f.top,f.bottom));
    if(x2<=x1||y2<=y1)continue;
    const col=f.direction==='up'?'4,119,96':'183,60,82';
    ctx.save();ctx.fillStyle='rgba('+col+',.17)';ctx.fillRect(x1,y1,x2-x1,y2-y1);
-   ctx.strokeStyle='rgba('+col+',.8)';ctx.lineWidth=.9;if(f.strength!=='strong')ctx.setLineDash([3,3]);ctx.strokeRect(x1,y1,x2-x1,y2-y1);
-   ctx.font='bold 9px ui-monospace,monospace';ctx.fillStyle='rgba('+col+',1)';ctx.textAlign='left';ctx.fillText('FVG'+(f.strength==='strong'?'+':'−'),x1+3,y1+10);
+   ctx.strokeStyle='rgba('+col+',.8)';ctx.lineWidth=.9;ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+   ctx.font='bold 9px ui-monospace,monospace';ctx.fillStyle='rgba('+col+',1)';ctx.textAlign='left';ctx.fillText('FVG+',x1+3,y1+10);
+   fvgDrawn.push({id:f.id,at:f.at,direction:f.direction,x1,y1,x2,y2});
    ctx.restore();
   }
  }
@@ -3855,7 +4078,7 @@ function draw(now=performance.now()){
     ctx.restore();
    }
    const f=layers.fvg?currentFvg(a):null;
-   badges.push({id:'REV',kind:'reversal',y,pinned:!on,text:(on?'':y<top?'▲ ':'▼ ')+reversalText(a,{fvg:false}),sub:f?'· FVG'+(f.strength==='strong'?'+':'−'):'',color:col,prio:3,radius:a.label==='S+'?4:9});
+   badges.push({id:'REV',kind:'reversal',y,pinned:!on,text:(on?'':y<top?'▲ ':'▼ ')+reversalText(a,{fvg:false}),sub:f?'· FVG+':'',color:col,prio:3,radius:a.label==='S+'?4:9});
   }
  }
  ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
@@ -4121,7 +4344,11 @@ $('exportAudit').addEventListener('click',()=>{
   candles:candles.slice(0,current+1),
   main:a.external, internal:a.internal, mss:a.mss, cisd:a.cisd, roleChanges:a.roleChanges,
   acceptedSwings:analysis.confirmed,events:analysis.events,
-  policy:{source:'ADV S3-14 + REV S3-8',majorSelection:'provisional',mssTolerance:0,noLookahead:true},
+  fvgs:a.fvgs,   // RAW ledger (audit); the display decision per zone is in fvg_projection
+  fvg_projection:(p=>({version:p.version,policy:p.policy,scopeKey:p.scopeKey,cursor:p.cursor,activeLeg:p.leg,visibleIds:p.visible.map(z=>z.id),counts:p.counts,decisions:p.decisions}))(fvgProjection()),
+  reversal_projection:(p=>({version:p.version,policy:p.policy,scopeKey:p.scopeKey,cursor:p.cursor,activeId:p.active?p.active.id:null,anchor:p.anchor,superseded:p.superseded,rejected:p.rejected,counts:p.counts}))(reversalProjection()),
+  policy:{source:'ADV S3-14 + REV S3-8',majorSelection:'provisional',mssTolerance:0,noLookahead:true,
+          majorSlot:'fb2-major-slot-v1: only confirmed S+; B, C and Internal are audit-only',fvgDisplay:'feedback2_candidate_v1 (PROPOSED, not owner-approved)'},
   note:'Replay pattern assessment. No financial advice; Main/Internal rules are provisional.'
  };
  const blob=new Blob([JSON.stringify(info,null,2)],{type:'application/json;charset=utf-8'});
@@ -4347,6 +4574,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('layersMenu').get
 // Event stream rail: right column on a wide screen, bottom sheet at <=840 px. Expanded state is remembered; a narrow screen starts collapsed.
 $('railToggle').addEventListener('click',()=>$('feedToggle').click());
 $('auditSection').addEventListener('toggle',()=>{auditKey='';if(analysis)renderAudit(analysis.advanced.events);});
+$('fvgSection').addEventListener('toggle',()=>{$('fvgSection').dataset.key='';if(analysis)renderFvgPanel();});
+$('fvgList').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 $('auditList').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 for(const id of ['errorbox','feedState'])new MutationObserver(syncPinned).observe($(id),{attributes:true,childList:true,characterData:true,subtree:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
@@ -4415,6 +4644,7 @@ if(diagnostics){
  window.MSASStudio.annotation=()=>ann?structuredClone(ann):null;   // the active reversal as the LAST FRAME drew it (line y, x1/x2, badge rect, leader)
  window.MSASStudio.badges=()=>lastBadges?structuredClone(lastBadges):null;
  window.MSASStudio.projection=()=>structuredClone(reversalProjection());
+window.MSASStudio.fvg=()=>structuredClone({projection:fvgProjection(),drawn:fvgDrawn,notices:fvgNoticeCount});   // the FVG zones as the LAST FRAME drew them
  window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,gutter:geo.gutter,w:geo.w,h:geo.h,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
   visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1,yManual:!!yManual}:null;
  window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};

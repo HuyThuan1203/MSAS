@@ -9,14 +9,14 @@ const {runAll}=require('./test_fb_projection.js');
 const SRC=fs.readFileSync(path.join(__dirname,'../static/reversal_projection.js'),'utf8');
 const MUTANTS=[
  ['oldest instead of newest','const top=pool.length?pool[pool.length-1]:null;','const top=pool.length?pool[0]:null;'],
- ['C occupies the slot',"cisd:['B',1,'referenceOpen']};","cisd:['B',1,'referenceOpen'],mss_weak:['C',1,'brokenLevel']};"],
- ['internal layer allowed',"if(!SLOT[ev.kind]||ev.layer==='internal')","if(!SLOT[ev.kind])"],
+ // Feedback 2: B / C are audit-only; the old 'C occupies the slot' mutant became 'B (early delivery shift) takes the slot'
+ ['B takes the slot',"const why=audit||evidenceFailure(ev,opts.candles);","const why=audit?null:evidenceFailure(ev,opts.candles);"],
+ ['internal layer allowed',[["if(ev.layer==='internal')return 'INTERNAL_LAYER';",''],["if(ev.layer!=='external')return 'NOT_EXTERNAL';",'']]],
  ['no de-duplication','if(seen.has(ev.id)){counts.duplicates++;return;}',''],
  ['future events visible','if(ev.at>=visibleLen){counts.future++;return;}',''],
  ['scope ignored','if(key!==null&&ev.scope!==undefined&&scopeKey(ev.scope)!==key){counts.otherScope++;return;}',''],
- ['tie rule reversed','a.at-b.at||a.prio-b.prio||a.seq-b.seq','a.at-b.at||b.prio-a.prio||a.seq-b.seq'],
- ['S+ anchored to the retained level',"major_reversal:['S+',2,'brokenLevel']","major_reversal:['S+',2,'retainedLevel']"],
- ['S+ line start lost','if(m)pivotIndex=lineStartIndex=Number(m[2]);',''],
+ ['S+ anchored to the retained level',"level:d.brokenLevel,levelSource:'brokenLevel'","level:d.retainedLevel,levelSource:'retainedLevel'"],
+ ['S+ line start lost','const pivotIndex=m?Number(m[2]):null;','const pivotIndex=null;'],
  ['notify on any bar','if(!a||a.at!==projection.cursor)','if(!a)'],
  ['notify duplicates','if(seen&&(a.at<seen.at||(a.at===seen.at&&a.id===seen.id)))','if(false)'],
  ['input mutated','seen.add(ev.id);','seen.add(ev.id);d.projected=true;'],
@@ -30,10 +30,12 @@ function load(src){
 }
 runAll(load(SRC)); // the unmutated module loaded the same way must pass
 let killed=0;
-for(const [name,from,to] of MUTANTS){
- assert.ok(SRC.includes(from),`mutant "${name}": pattern not found (module changed?)`);
+for(const [name,from,to] of MUTANTS){   // `from` may be a list of [from,to] pairs
+ const pairs=Array.isArray(from)?from:[[from,to]];
+ let mutated=SRC;
+ for(const [a,b] of pairs){assert.ok(mutated.includes(a),`mutant "${name}": pattern not found (module changed?)`);mutated=mutated.replace(a,b);}
  let error=null;
- try{runAll(load(SRC.replace(from,to)));}catch(e){error=e;}
+ try{runAll(load(mutated));}catch(e){error=e;}
  assert.ok(error,`mutant "${name}" SURVIVED: the suite does not test this rule`);
  killed++;
  console.log(`  killed: ${name.padEnd(34)} <- ${String(error.message).split('\n')[0].slice(0,80)}`);

@@ -50,10 +50,10 @@ console.log('T05/T06/T07 PASS: Main flips on the first closed candle beyond the 
  assert.ok(adv(w,15).events.some(e=>e.id==='major_reversal:15:5'&&e.data.brokenLevel===96),'EDGE-2 whipsaw S+ on 15');
  console.log('EDGE-2 PINNED (owner decision pending): ML 96 becomes active on candle 16 that closes 86; S+ is emitted on candle 17 (1-candle deferral). Same in whipsaw (roll 14, S+ 15).');
 }
-// P-2 (owner decision pending, G5 F2): the ORIGINAL internal-only case, where bar 19 is a BEARISH candle [106.5,107,102,102.5]
-// (Close below the internal low 103 AND below the reference Open of the last up group). The engine emits internal_reversal and a CISD B on
-// bar 19, and the projection lets that B take the single slot. The lane fixture avoids this on purpose (bullish bar 19, no B); this
-// block pins the other reading so nobody mistakes "an Internal break never takes the slot" for an engine guarantee.
+// P-2 (CLOSED by owner Feedback 2, slide 4 / R2): the ORIGINAL internal-only case, where bar 19 is a BEARISH candle [106.5,107,102,102.5]
+// (Close below the internal low 103 AND below the reference Open of the last up group). The ENGINE still emits internal_reversal and a
+// CISD B on bar 19 (raw audit is immutable); the PROJECTION must not let that B take the Major slot or raise the primary notification.
+// The lane fixture avoids this (bullish bar 19, no B); this block is the discriminator that proves the projection, not the fixture.
 {
  const r=F.internalOnly.map(c=>({...c}));
  Object.assign(r[19],{open:106.5,high:107,low:102,close:102.5});
@@ -62,7 +62,10 @@ console.log('T05/T06/T07 PASS: Main flips on the first closed candle beyond the 
  const b=ev.find(e=>e.kind==='cisd'&&e.at===19);
  assert.ok(b,'P-2 the engine emits a CISD B on that candle');
  assert.ok(!ev.some(e=>e.kind==='major_reversal'),'P-2 and no S+: Main stays UP');
- assert.equal(P.selectActiveReversal(ev,20).active?.id,b.id,'P-2 PENDING: that B takes the slot (Internal break alone does not; the B does)');
- console.log('P-2 PINNED (owner decision pending): internal-only candle that also closes across the reference Open emits B and B takes the slot.');
+ const pr=P.selectActiveReversal(ev,20);
+ assert.equal(pr.active,null,'P-2 CLOSED: the B does not take the Major slot');
+ assert.deepEqual(pr.rejected.map(r=>[r.id,r.reason]),[[b.id,'EARLY_DELIVERY_AUDIT_ONLY']],'P-2 the B is listed as audit-only');
+ assert.equal(P.primaryNotification(pr,{}).notify,false,'P-2 no primary notification');
+ console.log('P-2 CLOSED (Feedback 2): the engine still emits internal_reversal + B on that candle; the projection keeps the Major slot empty and does not notify.');
 }
-console.log('test_fb_engine_edges PASS (current behaviour pinned; 2 owner decisions pending)');
+console.log('test_fb_engine_edges PASS (current engine behaviour pinned; P-2 closed by Feedback 2; EDGE-1/EDGE-2 still pending)');
