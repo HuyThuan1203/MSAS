@@ -47,11 +47,12 @@ const REV_MUTANTS=[
 ];
 const FVG_MUTANTS=[
  ['weak FVG shown (strong-only gate skipped)',[["if(f.strength!=='strong')r.push('WEAK');",""]]],
- ['relative-size gate skipped',[["else if(!(m.gap>=policy.minGapRange2*m.range2-tol(policy,Math.max(Math.abs(f.top),Math.abs(f.bottom)))))r.push('GAP_TOO_SMALL');",""]]],
- ['market-sized tolerance on the threshold (1% of the threshold)',[["m.gap>=policy.minGapRange2*m.range2-tol(","m.gap>=0.99*policy.minGapRange2*m.range2-tol("]]],
- ['epsilon removed from the threshold (exact decimal 10% flips)',[["m.gap>=policy.minGapRange2*m.range2-tol(policy,Math.max(Math.abs(f.top),Math.abs(f.bottom)))","m.gap>=policy.minGapRange2*m.range2"]]],
+ ['relative-size gate skipped',[["else if(!(m.gap>=policy.minGapRange2*m.range2-gapTol(policy,Math.max(Math.abs(f.top),Math.abs(f.bottom)),m.range2)))r.push('GAP_TOO_SMALL');",""]]],
+ ['market-sized tolerance on the threshold (1% of the threshold)',[["m.gap>=policy.minGapRange2*m.range2-gapTol(","m.gap>=0.99*policy.minGapRange2*m.range2-gapTol("]]],
+ ['epsilon removed from the threshold (exact decimal 10% flips)',[["m.gap>=policy.minGapRange2*m.range2-gapTol(policy,Math.max(Math.abs(f.top),Math.abs(f.bottom)),m.range2)","m.gap>=policy.minGapRange2*m.range2"]]],
  ['epsilon removed from the price band (touching ML/MH flips)',[["lo>=leg.low-eb&&hi<=leg.high+eb","lo>=leg.low&&hi<=leg.high"]]],
- ['epsilon is a market-sized band (0.5 price units)',[["const tol=(policy,scale)=>Math.max(","const tol=(policy,scale)=>0.5+Math.max("]]],
+ ['epsilon is a market-sized band (0.5 price units)',[["const tol=(policy,scale)=>Math.min(","const tol=(policy,scale)=>0.5+Math.min("]]],
+ ['uncapped price-relative epsilon',[["const tol=(policy,scale)=>Math.min(Math.max(policy.epsilonAbs||0,policy.tickSize>0?policy.tickSize*1e-3:0,(policy.epsilonRel||0)*Math.abs(scale)),8*Number.EPSILON*Math.abs(scale));","const tol=(policy,scale)=>Math.max(policy.epsilonAbs||0,policy.tickSize>0?policy.tickSize*1e-3:0,(policy.epsilonRel||0)*Math.abs(scale));"]]],
  ['leg index span ignored (price-only filter)',[["if(policy.fullTripleInLeg&&!(f.at-2>=leg.startIndex&&f.at<=leg.endIndex))r.push('OUTSIDE_MAJOR_LEG');",""]]],
  ['one-endpoint inclusion (c3 only, c1 may precede the leg)',[["f.at-2>=leg.startIndex&&f.at<=leg.endIndex","f.at>=leg.startIndex&&f.at<=leg.endIndex"]]],
  ['zone after the leg end accepted',[["f.at-2>=leg.startIndex&&f.at<=leg.endIndex","f.at-2>=leg.startIndex"]]],

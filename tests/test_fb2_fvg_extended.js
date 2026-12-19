@@ -145,6 +145,28 @@ function runAll(FP,{log=()=>{}}={}){
   assert.equal(tick.reason,'GAP_TOO_SMALL','FVG-31 tickSize 0.0001 gives 1e-7, far below a 0.0003 shortfall');
   results['FVG-31']='PASS';
  }
+ // ---- FVG-32: high notional / narrow candle range must not turn price-relative epsilon into a market band
+ {
+  const mk=(c3low,legLow=99999.7)=>{
+   const bars=[{open:99999.90,high:100000,low:99999.80,close:99999.95},
+    {open:99999.95,high:100000.04,low:99999.94,close:100000.03},
+    {open:100000.010,high:100000.03,low:c3low,close:100000.029}];
+   const x=ctxOf('FVG-01');x.f=A.classifyFVG(...bars,4,900000);
+   bars.forEach((b,i)=>{x.candles[2+i]=b;});
+   x.external.majorLow.price=legLow;x.external.majorHigh.price=100000.10;
+   assert.equal(x.f.strength,'strong','FVG-32 valid raw-strong triple');
+   return x;
+  };
+  const reject=mk(100000.00999),exact=mk(100000.01);
+  assert.ok(Math.abs((reject.f.top-reject.f.bottom)/0.1-0.0999)<1e-8,'FVG-32 9.99% precondition');
+  assert.equal(run(FP,reject,15).decisions[0].reason,'GAP_TOO_SMALL','FVG-32 9.99% rejected at 100k price / 0.1 range');
+  assert.equal(run(FP,exact,15).decisions[0].reason,'ELIGIBLE','FVG-32 exact decimal 10% accepted at 100k price');
+  assert.equal(run(FP,mk(100000.01,100000.00005),15).decisions[0].reason,'OUTSIDE_MAJOR_PRICE','FVG-32 materially outside ML rejected');
+  const override={...FX.policy,epsilonAbs:0.5,tickSize:1,epsilonRel:1e-4};
+  assert.equal(run(FP,reject,15,{policy:override}).decisions[0].reason,'GAP_TOO_SMALL','FVG-32 override cannot turn 9.99% into eligibility');
+  assert.equal(run(FP,mk(100000.01,100000.00005),15,{policy:override}).decisions[0].reason,'OUTSIDE_MAJOR_PRICE','FVG-32 override cannot widen Major price band');
+  results['FVG-32']='PASS';
+ }
  return results;
 }
 module.exports={runAll,THRESHOLDS};

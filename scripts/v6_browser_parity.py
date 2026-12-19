@@ -94,11 +94,18 @@ def fvg_oracle(adv, candles, cursor):
             continue
         if not (f['at'] - 2 >= start['index'] and f['at'] <= end['index']):
             continue
-        if min(f['top'], f['bottom']) < ml['price'] or max(f['top'], f['bottom']) > mh['price']:
+        # Independent bound in double-precision units; no market-sized price padding.
+        lo, hi = sorted((f['top'], f['bottom']))
+        scale = max(map(abs, (lo, hi, ml['price'], mh['price'])))
+        band_noise = 8 * 2**-52 * scale
+        if lo < ml['price'] - band_noise or hi > mh['price'] + band_noise:
             continue
         c2 = candles[f['at'] - 1]
         r2 = c2['high'] - c2['low']
-        if r2 <= 0 or (f['top'] - f['bottom']) / r2 < 0.1:
+        if r2 <= 0:
+            continue
+        noise = min(8 * 2**-52 * max(abs(lo), abs(hi)), 1e-5 * r2)
+        if hi - lo + noise < 0.1 * r2:
             continue
         out.append((f['at'], f['direction']))
     return sorted(out)

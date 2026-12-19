@@ -4,11 +4,17 @@ import sys
 import unittest
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+except ModuleNotFoundError as exc:
+    if exc.name != 'playwright':
+        raise
+    sync_playwright = None
 
 DIST = Path(__file__).resolve().parents[1] / "dist" / "MSAS_Standalone_Offline.html"
 
 
+@unittest.skipIf(sync_playwright is None, 'Playwright not installed; executed by browser-e2e with QA dependencies')
 class OfflineFile(unittest.TestCase):
     def test_file_url_projection(self):
         with sync_playwright() as p:
