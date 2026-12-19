@@ -5,8 +5,9 @@ const ADV=window.AdvancedStructureEngine;
 const I=window.MSASI18N;
 const THEME=window.MSASChartTheme;
 const PROJ=window.MsasReversalProjection;   // ONE active Major reversal (feedback LOG-01): static/reversal_projection.js
+const FVGP=window.MsasFvgProjection;        // FVG display eligibility (Feedback 2 slide 5): static/fvg_projection.js
 const LBL=window.MsasChartLabels;           // gutter badge stacking (feedback UI-05 / T29): static/chart_labels.js
-if(!I||!THEME||!PROJ||!LBL)throw Error('Missing MSAS UI localization, chart theme, reversal projection or label module.');
+if(!I||!THEME||!PROJ||!FVGP||!LBL)throw Error('Missing MSAS UI localization, chart theme, reversal/FVG projection or label module.');
 const $=id=>document.getElementById(id);
 // Data is imported using the local MSAS API; offline standalone installs a same-origin browser adapter.
 let datasetId='btcusd-sample', datasetDetails=null, fileWaiting=null;
@@ -20,7 +21,7 @@ const PALETTE={up:THEME.candles.up.body,down:THEME.candles.down.body,line:'#285b
 let lang='en';
 try{if(localStorage.getItem('msas-ui-language')==='vi')lang='vi';}catch(_){}
 const t=(key,params={})=>I.text(key,lang,params);
-const eventText=ev=>I.eventText(ev,lang);
+const eventText=(ev,opts)=>I.eventText(ev,lang,opts);   // opts.primary: no raw-FVG sentence (only projected-eligible FVG may appear on primary surfaces)
 const eventLabel=kind=>I.eventLabel(kind,lang);
 function refreshStaticLocale(){
  document.documentElement.lang=lang;
@@ -56,7 +57,7 @@ const PLAY_ICON='<path d="m8 5 11 7-11 7z"/>';
 const PAUSE_ICON='<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/>';
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,lastFrame=0,request=null;
-let cache=new Map(),hover=null,geo=null,transition=null;
+let cache=new Map(),hover=null,geo=null,transition=null,fvgDrawn=[];
 const GUTTER=104;                 // px of badge gutter right of the candle area (UI-05); 0 below 760 px canvas width
 let ann=null,lastBadges=null;     // what the last frame drew for the active reversal / the badge stack (diagnostics + tests)
 // Display preferences live in static/settings.js (localStorage msas.prefs.v1). They only change drawing.
@@ -93,7 +94,7 @@ function materialEvents(){
  return analysis?.advanced?.events.filter(ev=>IMPORTANT_KINDS.has(ev.kind))||[];
 }
 function currentEventList(){
- return analysis.advanced.events.filter(ev=>ev.at===current&&(IMPORTANT_KINDS.has(ev.kind)||ev.kind==="cisd"||ev.kind==="mss_weak"))
+ return analysis.advanced.events.filter(ev=>ev.at===current&&IMPORTANT_KINDS.has(ev.kind))
    .sort((a,b)=>(PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0));
 }
 // Keep the mutable head separate from immutable historical prefix analyses.
@@ -222,21 +223,42 @@ function updateTop(){
 const REV_COLOR={up:'#047760',down:'#b73c52'};            // green / red role colours of the design; kind is carried by the word + arrow, not by colour alone
 const revWord=label=>label==='S+'?'MSS':'CISD';
 const revArrow=d=>d==='up'?'↑':'↓';
-function scopeOf(){const m=datasetDetails?.meta||{};return {symbol:m.symbol||'',timeframe:m.timeframe||'',dataset:datasetId};}
+function scopeOf(){const m=datasetDetails?.meta||{};return {symbol:m.symbol||'',timeframe:m.timeframe||'',dataset:datasetId,venue:m.provider||'',lineage:m.series_key||m.lineage_id||''};}
 let projMemo=null;
 function reversalProjection(){
  if(!analysis?.advanced)return null;
  const evs=analysis.advanced.events,scope=PROJ.scopeKey(scopeOf());
  if(projMemo&&projMemo.evs===evs&&projMemo.len===evs.length&&projMemo.current===current&&projMemo.scope===scope)return projMemo.proj;
- const proj=PROJ.selectActiveReversal(evs,current+1,{scope:scopeOf()});
+ const proj=PROJ.selectActiveReversal(evs,current+1,{scope:scopeOf(),candles});
  projMemo={evs,len:evs.length,current,scope,proj};return proj;
 }
 // Text of the on-chart badge / banner: 'MSS ↓ 45,205.00' (+ ' · FVG+' when the FVG layer is on and the event carries one).
 function reversalText(a,{withPrice=true,fvg=true}={}){
  const f=fvg&&layers.fvg?currentFvg(a):null;
- return revWord(a.label)+' '+revArrow(a.direction)+(withPrice&&layers.priceLabels&&a.level!==null?' '+pivotPrice(a.level):'')+(f?' · FVG'+(f.strength==='strong'?'+':'−'):'');
+ return revWord(a.label)+' '+revArrow(a.direction)+(withPrice&&layers.priceLabels&&a.level!==null?' '+pivotPrice(a.level):'')+(f?' · FVG+':'');
 }
-function currentFvg(a){const ev=analysis.advanced.events.find(e=>e.at===a.at&&(e.kind==='major_reversal'||e.kind==='cisd')&&e.data?.label===a.label);return ev?.data?.fvg||null;}
+// ---- FVG: ONE display projection (MsasFvgProjection) over the raw ledger; chart zones, the S+ badge, the panel and the in-app notice all read it.
+// Raw `advanced.fvgs` stays the audit truth. Viewport / zoom / pan / layer toggles are applied AFTER eligibility and never change it.
+let fvgMemo=null;
+function fvgProjection(){
+ const adv=analysis?.advanced;if(!adv)return null;
+ const scope=PROJ.scopeKey(scopeOf());
+ if(fvgMemo&&fvgMemo.adv===adv&&fvgMemo.len===adv.fvgs.length&&fvgMemo.current===current&&fvgMemo.scope===scope&&fvgMemo.rc===adv.roleChanges.length)return fvgMemo.proj;
+ const proj=FVGP.projectVisibleFvgs({fvgs:adv.fvgs,candles,external:adv.external,cursor:current,roleChanges:adv.roleChanges,scopeKey:scope});
+ fvgMemo={adv,len:adv.fvgs.length,current,scope,rc:adv.roleChanges.length,proj};return proj;
+}
+// The FVG that supports the ACTIVE S+ (raw `data.fvg`, REV2 strength support) is shown only if that exact zone is projected-eligible.
+function currentFvg(a){
+ const act=reversalProjection()?.active;if(!act||act.at!==a.at)return null;
+ const raw=analysis.advanced.events.find(e=>e.id===act.id)?.data?.fvg;if(!raw)return null;
+ return fvgProjection()?.visible.find(z=>z.at===raw.at&&z.direction===raw.direction)||null;
+}
+function fvgFacts(z){
+ const m=z.metrics,pct=x=>x===null||x===undefined?'n/a':(x*100).toFixed(2),pol=fvgProjection().policy,dir=z.direction==='up';
+ return {dir:revArrow(z.direction),gap:pivotPrice(m.gap),gapRange2:pct(m.gapRange2),min:pct(pol.minGapRange2).replace(/\.00$/,''),body2:pivotPrice(m.body2),body3:pivotPrice(m.body3),
+  body3Ratio:pct(m.body3Ratio),minBody:pct(pol.minBodyRatio3).replace(/\.00$/,''),upper:pct(m.upperWick3Ratio),lower:pct(m.lowerWick3Ratio),leg:dir?'ML → MH':'MH → ML',time:time(candles[z.at].time)};
+}
+const fvgExplain=z=>t('fvgExplain',fvgFacts(z));
 // ---- Event Rail: the Major event stream -------------------------------------------------------------------------------------------------
 // One pinned card (the ACTIVE reversal, the same event the chart draws), the earlier slot occupants tagged "superseded on chart", the
 // Major continuation / established steps, then a collapsed append-only audit with EVERY event (weak C and internal ones included).
@@ -249,15 +271,32 @@ function railEvents(proj){
    .sort((a,b)=>b.at-a.at||(PRIORITY[b.kind]||0)-(PRIORITY[a.kind]||0)||(b.id<a.id?-1:1));
 }
 function announce(ev){
- const d=ev.data.direction,txt=t('announceReversal',{word:revWord(ev.data.label||(ev.kind==='cisd'?'B':'S+')),dir:revArrow(d)+' '+t(d==='up'?'metaUp':'metaDown'),time:time(candles[ev.at].time)});
- $('railLive').textContent=txt;notifyCount++;
+ const d=ev.data.direction,txt=t('announceReversal',{word:revWord('S+')   /* only a qualified S+ is ever announced */,dir:revArrow(d)+' '+t(d==='up'?'metaUp':'metaDown'),time:time(candles[ev.at].time)});
+notifyCount++;
  return txt;
 }
+let fvgNotifyState={},fvgNoticeCount=0;
+// Both notices need a +1 step inside the same scope: opening a chart, seeking, rewinding, switching context or reconnecting never announces.
 function notifyReversal(proj){
  const scope=proj?.scopeKey??'',stepped=notifyLast!==null&&notifyLast.scope===scope&&current===notifyLast.cur+1;
  const res=PROJ.primaryNotification(proj,notifyState);notifyState=res.state;
- if(res.notify&&stepped&&layers.reversal)announce(res.event);
+ const fv=fvgProjection(),fr=fv?FVGP.newlyEligible(fv,fvgNotifyState):{fresh:[],state:fvgNotifyState};fvgNotifyState=fr.state;
+ const parts=[];
+ if(res.notify&&stepped&&layers.reversal)parts.push(announce(res.event));
+ if(fr.fresh.length&&stepped&&(layers.fvg||layers.fvgZones)){
+  parts.push(fvgExplain(fr.fresh[0])+(fr.fresh.length>1?' '+t('fvgMore',{count:fr.fresh.length-1}):''));fvgNoticeCount++;
+ }
+ if(parts.length)$('railLive').textContent=parts.join(' · ');
  notifyLast={scope,cur:current};
+}
+function renderFvgPanel(){
+ const fv=fvgProjection(),sec=$('fvgSection');if(!fv||!sec)return;
+ sec.dataset.count=String(fv.visible.length);$('fvgCount').textContent=String(fv.visible.length);
+ const hidden=Object.entries(fv.counts).filter(([k])=>!['raw','visible','hidden'].includes(k)).map(([k,n])=>t('fvgReason_'+k)+' '+n).join(' · ');
+ const key=[fv.visible.map(z=>z.id).join(','),fv.counts.raw,hidden,lang,current].join('|');
+ if(!sec.open||key===sec.dataset.key)return;sec.dataset.key=key;
+ $('fvgList').innerHTML='<p class="audit-cap">'+escaped(t('fvgSummary',{raw:fv.counts.raw,shown:fv.counts.visible,hidden:fv.counts.hidden})+(hidden?' ('+hidden+')':''))+'</p>'+
+  (fv.visible.length?fv.visible.slice().reverse().map(z=>'<button type="button" class="audit-row" data-candle="'+z.at+'" data-kind="fvg" data-fvg="'+escaped(z.id)+'" title="'+escaped(t('jumpTo',{time:time(candles[z.at].time)}))+'"><time class="mono">'+escaped(time(candles[z.at].time))+'</time><span class="ak">FVG+ '+revArrow(z.direction)+' · '+escaped(t('fvgKnown',{time:time(candles[z.eligibleAt].time)}))+'</span><span class="at">'+escaped(fvgExplain(z))+'</span></button>').join(''):'<p class="audit-cap">'+escaped(t('fvgEmpty'))+'</p>');
 }
 function pinnedAlerts(){
  const out=[],err=$('errorbox');
@@ -301,7 +340,7 @@ function updateFeed(animate){
  }
  her.style.setProperty('--accent',active?severity(active):'#8fa7b5');her.dataset.state=active?'active':'none';
  if(active){
-  const loc=eventText(active);
+  const loc=eventText(active,{primary:true});
   $('heroCategory').innerHTML=escaped(eventLabel(active.kind))+' <b>'+escaped(t('activeBadge'))+'</b>'+(active.at===current?' <b class="now">'+escaped(t('thisCandle'))+'</b>':'');
   $('heroTitle').textContent=loc.title;$('heroDetail').textContent=loc.detail;
   $('heroMeta').textContent=t('closeMeta',{time:time(candles[active.at].time)});
@@ -315,12 +354,13 @@ function updateFeed(animate){
  feedBadge(count);
  const root=$('events'),sup=new Set(proj?proj.superseded:[]);
  root.innerHTML=rows.length?rows.slice(0,6).map(ev=>{
-  const loc=eventText(ev);
+  const loc=eventText(ev,{primary:true});
   return '<button type="button" class="signal-row" data-candle="'+ev.at+'" data-kind="'+escaped(ev.kind)+'" style="--accent:'+severity(ev)+'" title="'+escaped(t('jumpTo',{time:time(candles[ev.at].time)}))+'">'+
    '<span class="mark"></span><span class="rowbody"><span class="minor"><span>'+escaped(eventLabel(ev.kind))+(sup.has(ev.id)?' <em class="sup">'+escaped(t('supersededBadge'))+'</em>':'')+'</span><time class="mono">'+escaped(time(candles[ev.at].time))+'</time></span>'+
    '<h4>'+escaped(loc.title)+'</h4><p>'+escaped(loc.detail)+'</p></span></button>';
  }).join(''):'<div class="empty">'+escaped(t('emptyEvents'))+'</div>';
  renderAudit(analysis.advanced.events);
+ renderFvgPanel();
  syncPinned();
 }
 function measure(){
@@ -455,15 +495,17 @@ function draw(now=performance.now()){
    ctx.restore();
   }
  }
+ fvgDrawn=[];
  if(layers.fvgZones&&analysis.advanced?.fvgs){
-  for(const f of analysis.advanced.fvgs){
+  for(const f of fvgProjection().visible){   // strong + inside the active Major leg + big enough (Feedback 2); raw ledger is the audit
    if(f.at>current||f.at<first)continue;
    const x1=Math.max(left,xAt(f.at-2)-step*.45),x2=Math.min(left+innerW,xAt(f.at)+step*.45),y1=yAt(Math.max(f.top,f.bottom)),y2=yAt(Math.min(f.top,f.bottom));
    if(x2<=x1||y2<=y1)continue;
    const col=f.direction==='up'?'4,119,96':'183,60,82';
    ctx.save();ctx.fillStyle='rgba('+col+',.17)';ctx.fillRect(x1,y1,x2-x1,y2-y1);
-   ctx.strokeStyle='rgba('+col+',.8)';ctx.lineWidth=.9;if(f.strength!=='strong')ctx.setLineDash([3,3]);ctx.strokeRect(x1,y1,x2-x1,y2-y1);
-   ctx.font='bold 9px ui-monospace,monospace';ctx.fillStyle='rgba('+col+',1)';ctx.textAlign='left';ctx.fillText('FVG'+(f.strength==='strong'?'+':'−'),x1+3,y1+10);
+   ctx.strokeStyle='rgba('+col+',.8)';ctx.lineWidth=.9;ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+   ctx.font='bold 9px ui-monospace,monospace';ctx.fillStyle='rgba('+col+',1)';ctx.textAlign='left';ctx.fillText('FVG+',x1+3,y1+10);
+   fvgDrawn.push({id:f.id,at:f.at,direction:f.direction,x1,y1,x2,y2});
    ctx.restore();
   }
  }
@@ -522,7 +564,7 @@ function draw(now=performance.now()){
     ctx.restore();
    }
    const f=layers.fvg?currentFvg(a):null;
-   badges.push({id:'REV',kind:'reversal',y,pinned:!on,text:(on?'':y<top?'▲ ':'▼ ')+reversalText(a,{fvg:false}),sub:f?'· FVG'+(f.strength==='strong'?'+':'−'):'',color:col,prio:3,radius:a.label==='S+'?4:9});
+   badges.push({id:'REV',kind:'reversal',y,pinned:!on,text:(on?'':y<top?'▲ ':'▼ ')+reversalText(a,{fvg:false}),sub:f?'· FVG+':'',color:col,prio:3,radius:a.label==='S+'?4:9});
   }
  }
  ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
@@ -788,7 +830,11 @@ $('exportAudit').addEventListener('click',()=>{
   candles:candles.slice(0,current+1),
   main:a.external, internal:a.internal, mss:a.mss, cisd:a.cisd, roleChanges:a.roleChanges,
   acceptedSwings:analysis.confirmed,events:analysis.events,
-  policy:{source:'ADV S3-14 + REV S3-8',majorSelection:'provisional',mssTolerance:0,noLookahead:true},
+  fvgs:a.fvgs,   // RAW ledger (audit); the display decision per zone is in fvg_projection
+  fvg_projection:(p=>({version:p.version,policy:p.policy,scopeKey:p.scopeKey,cursor:p.cursor,activeLeg:p.leg,visibleIds:p.visible.map(z=>z.id),counts:p.counts,decisions:p.decisions}))(fvgProjection()),
+  reversal_projection:(p=>({version:p.version,policy:p.policy,scopeKey:p.scopeKey,cursor:p.cursor,activeId:p.active?p.active.id:null,anchor:p.anchor,superseded:p.superseded,rejected:p.rejected,counts:p.counts}))(reversalProjection()),
+  policy:{source:'ADV S3-14 + REV S3-8',majorSelection:'provisional',mssTolerance:0,noLookahead:true,
+          majorSlot:'fb2-major-slot-v1: only confirmed S+; B, C and Internal are audit-only',fvgDisplay:'feedback2_candidate_v1 (PROPOSED, not owner-approved)'},
   note:'Replay pattern assessment. No financial advice; Main/Internal rules are provisional.'
  };
  const blob=new Blob([JSON.stringify(info,null,2)],{type:'application/json;charset=utf-8'});
@@ -1014,6 +1060,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('layersMenu').get
 // Event stream rail: right column on a wide screen, bottom sheet at <=840 px. Expanded state is remembered; a narrow screen starts collapsed.
 $('railToggle').addEventListener('click',()=>$('feedToggle').click());
 $('auditSection').addEventListener('toggle',()=>{auditKey='';if(analysis)renderAudit(analysis.advanced.events);});
+$('fvgSection').addEventListener('toggle',()=>{$('fvgSection').dataset.key='';if(analysis)renderFvgPanel();});
+$('fvgList').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 $('auditList').addEventListener('click',event=>{const row=event.target.closest('[data-candle]');if(!row)return;stop();stepTo(Number(row.dataset.candle),{animate:true,flash:true});});
 for(const id of ['errorbox','feedState'])new MutationObserver(syncPinned).observe($(id),{attributes:true,childList:true,characterData:true,subtree:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
@@ -1082,6 +1130,7 @@ if(diagnostics){
  window.MSASStudio.annotation=()=>ann?structuredClone(ann):null;   // the active reversal as the LAST FRAME drew it (line y, x1/x2, badge rect, leader)
  window.MSASStudio.badges=()=>lastBadges?structuredClone(lastBadges):null;
  window.MSASStudio.projection=()=>structuredClone(reversalProjection());
+window.MSASStudio.fvg=()=>structuredClone({projection:fvgProjection(),drawn:fvgDrawn,notices:fvgNoticeCount});   // the FVG zones as the LAST FRAME drew them
  window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,gutter:geo.gutter,w:geo.w,h:geo.h,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
   visibleBars,viewRight,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1,yManual:!!yManual}:null;
  window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};

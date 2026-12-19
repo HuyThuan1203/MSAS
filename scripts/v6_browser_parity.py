@@ -44,17 +44,18 @@ DOM = """()=>({
     k=>document.getElementById('feed'+k).textContent.split(' · ')[0]),
  signal:document.querySelector('#chartSignal').textContent,
  status:document.querySelector('#liveStatus').textContent,drawn,
- badges:MSASStudio.badges(),vp:MSASStudio.viewport(),ann:MSASStudio.annotation()
+ badges:MSASStudio.badges(),vp:MSASStudio.viewport(),ann:MSASStudio.annotation(),fvg:MSASStudio.fvg()
 })"""
-# Owner decision (UI-05 / LOG-01): ONE active reversal slot holds S+ (MSS) and B (CISD), newest wins, C never occupies it.
+# Owner decisions (UI-05 / LOG-01, Feedback 2 slide 4): ONE active reversal slot holds a confirmed S+ (MSS) only, newest wins;
+# B (CISD), C and Internal events are audit-only and never occupy it (P-2 closed).
 # Re-derived here from the cold analysis, independently of static/reversal_projection.js.
-SLOT = dict(major_reversal=('S+', 'MSS', 2), cisd=('B', 'CISD', 1))
+SLOT = dict(major_reversal=('S+', 'MSS', 2))
 SIGNALS = dict(major_reversal='MSS S+', mss_weak='MSS C', cisd='CISD B')   # audit labels (the events stay in the stream)
 
 
 def active_reversal(adv, index):
     pool = [(e['at'], SLOT[e['kind']][2], int(str(e['id']).split(':')[-1]), e) for e in adv['events']
-            if e['kind'] in SLOT and e.get('layer') != 'internal' and e['at'] <= index]
+            if e['kind'] in SLOT and e.get('layer') == 'external' and e['data'].get('confirmed') is True and e['at'] <= index]
     return max(pool, key=lambda x: x[:3])[3] if pool else None
 
 
@@ -76,6 +77,38 @@ VISIBLE = """()=>{const c=document.getElementById('chart'),n=document.getElement
  d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,seen=new Set();
  for(let i=0;i<d.length;i+=4*97)seen.add(d[i]<<16|d[i+1]<<8|d[i+2]);
  return [getComputedStyle(c).visibility==='visible'&&c.clientHeight>0, seen.size>5&&!n.hidden&&!!n.textContent, n.dataset.kind]}"""
+
+
+def fvg_oracle(adv, candles, cursor):
+    """Feedback 2 FVG display rule re-derived from the RAW ledger, independently of static/fvg_projection.js (candidate policy, 10% of range(c2))."""
+    ext = adv['external']
+    mh, ml = ext.get('majorHigh'), ext.get('majorLow')
+    if ext['trend'] not in ('up', 'down') or not mh or not ml:
+        return []
+    start, end = (ml, mh) if ext['trend'] == 'up' else (mh, ml)
+    if not start['index'] < end['index']:
+        return []
+    out = []
+    for f in adv['fvgs']:
+        if f['at'] > cursor or f['strength'] != 'strong' or f['direction'] != ext['trend']:
+            continue
+        if not (f['at'] - 2 >= start['index'] and f['at'] <= end['index']):
+            continue
+        # Independent bound in double-precision units; no market-sized price padding.
+        lo, hi = sorted((f['top'], f['bottom']))
+        scale = max(map(abs, (lo, hi, ml['price'], mh['price'])))
+        band_noise = 8 * 2**-52 * scale
+        if lo < ml['price'] - band_noise or hi > mh['price'] + band_noise:
+            continue
+        c2 = candles[f['at'] - 1]
+        r2 = c2['high'] - c2['low']
+        if r2 <= 0:
+            continue
+        noise = min(8 * 2**-52 * max(abs(lo), abs(hi)), 1e-5 * r2)
+        if hi - lo + noise < 0.1 * r2:
+            continue
+        out.append((f['at'], f['direction']))
+    return sorted(out)
 
 
 def check_dom(dom, analysis, index, baseline=False):
@@ -106,6 +139,10 @@ def check_dom(dom, analysis, index, baseline=False):
             edge = dom['vp']['left'] + dom['vp']['innerW']
             assert any(cmd[0] == 'lineTo' and abs(cmd[1] - edge) < .01 and abs(cmd[2] - badge['anchorY']) < .01 for cmd in dom['drawn']), (index, key)
     signals = []
+    if not baseline:   # live head / replay / SSE: the FVG zones on screen are exactly the independently derived eligible set
+        got = sorted((z['at'], z['direction']) for z in dom['fvg']['projection']['visible'])
+        assert got == fvg_oracle(adv, analysis['candles'], index), (index, 'FVG projection != independent oracle', got)
+        assert all(z['strength'] == 'strong' for z in dom['fvg']['projection']['visible']), (index, 'weak FVG visible')
     act = active_reversal(adv, index)
     rev_texts = [t for t in labels if t.startswith(('MSS ', 'CISD '))]
     if baseline:
@@ -115,10 +152,13 @@ def check_dom(dom, analysis, index, baseline=False):
     else:
         word, arrow = SLOT[act['kind']][1], '↑' if act['data']['direction'] == 'up' else '↓'
         assert len(rev_texts) == 1 and rev_texts[0].startswith(f'{word} {arrow}'), (index, act['id'], rev_texts)
-        fvg = act['data'].get('fvg')
-        mark = ('· FVG+' if fvg['strength'] == 'strong' else '· FVG−') if fvg else None
-        if mark:
-            assert mark in labels, (index, mark)
+        # an FVG suffix is a primary-surface element: it may appear only when that exact zone is display-eligible (fvg_projection.js,
+        # fixture-tested separately); weak or out-of-leg support is never shown, so a raw FVG alone does not require a suffix.
+        assert '· FVG−' not in labels, (index, 'a weak FVG must never be labelled')
+        # the suffix is present exactly when the S+ supporting FVG (raw data.fvg) is one of the independently derived eligible zones
+        sup = act['data'].get('fvg')
+        want = bool(sup) and (sup['at'], sup['direction']) in fvg_oracle(adv, analysis['candles'], index)
+        assert ('· FVG+' in rev_texts[0]) == want, (index, act['id'], 'FVG suffix', want, rev_texts[0])
         assert dom['ann'] and dom['ann']['id'] == act['id'], (index, dom['ann'] and dom['ann']['id'], act['id'])
         if act['at'] == index:
             assert dom['signal'].startswith(f'{word} {arrow}'), (index, act['id'], dom['signal'])
@@ -216,13 +256,14 @@ def checks(page, fx, series, baseline):
             else:
                 raise AssertionError('stale DOM escaped comparison')
     if len(rows) == 9:
-        # the fixture closes C and B on the same bar: only B (CISD) occupies the single slot; C stays in the audit
-        compare(signals,['CISD B'],'simultaneous C+B -> one annotation')
+        # the fixture closes C and B on the same bar. Feedback 2 (P-2): neither is a Major reversal, so NO annotation / banner / signal
+        # is produced; both stay in the audit (the layer toggle on a real S+ is covered by v71_render_parity.py and test_fb_b1_annotation.py).
+        compare(signals,[],'simultaneous C+B -> no Major annotation')
         kinds = page.evaluate(f"MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.at===8).map(e=>e.kind).sort()")
         compare(kinds, ['cisd', 'mss_weak'], 'audit keeps C and B')
         page.set_viewport_size({'width':390,'height':844})
         page.select_option('#languageSelect','vi')
-        for toggle, wanted in [(False, 1), (True, 0), (True, 1)]:
+        for toggle, wanted in [(False, 0), (True, 0), (True, 0)]:   # C+B only: nothing to draw with the layer on or off
             if toggle:
                 page.evaluate("document.getElementById('toggleReversal').click()")
             page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(1))))')
@@ -230,7 +271,7 @@ def checks(page, fx, series, baseline):
             texts = [cmd for cmd in dom['drawn'] if cmd[0]=='fillText' and cmd[1].startswith(('MSS ', 'CISD '))]
             compare(len(texts), wanted, 'mobile reversal labels')
             compare(bool(dom['signal']), bool(wanted), 'banner')
-        print('PASS simultaneous C+B -> ONE annotation (B), C in audit, strong FVG, EN/VI mobile layer toggle')
+        print('PASS simultaneous C+B -> NO Major annotation (audit-only), C and B kept in the audit, FVG gated, EN/VI mobile')
         return
     if not baseline:
         # A true revision, identical retry, a missing close, then late repair.

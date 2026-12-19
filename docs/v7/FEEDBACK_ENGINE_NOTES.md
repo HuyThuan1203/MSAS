@@ -4,7 +4,7 @@ Scope: view selection over the existing event stream. The frozen core engines
 (`static/engine.js`, `static/advanced_engine.js`) are **unchanged**; no event is
 created, edited or removed. Structural replay only, not a trading signal.
 
-## 1. Active reversal projection (`static/reversal_projection.js`, `fb-1.0`)
+## 1. Active reversal projection (`static/reversal_projection.js`, `fb-1.0`; superseded by `fb-2.0` / `fb2-major-slot-v1`: S+ only, see P-2 below)
 
 Owner decision (feedback slide 2): the chart and the primary notification show
 **one** active Major reversal. This supersedes, for what is *drawn* and
@@ -57,10 +57,11 @@ Open (owner decision pending):
 - **P-1** Should a B (or S+) be *cleared* without replacement when a later Major
   roll (`major_updated`) or continuation changes the context? Current: no; it stays
   active until the next S+/B.
-- **P-2** CISD B is judged against the Major trend but its reference is the last
-  old-direction candle group, not MH/ML. In a synthetic internal-break case B can
-  fire on the same candle as `internal_reversal`; under decision (a) that B occupies
-  the slot. Confirm that this is intended.
+- **P-2 (CLOSED by Feedback 2, `fb2-major-slot-v1`)** CISD B is judged against the
+  last old-direction candle group, not MH/ML, so it is not a Major reversal. Owner
+  slide 4: only a confirmed strict-Close `S+` may occupy the Major slot; B, C and
+  Internal events are audit-only (`rejected[]`). A newer B can no longer overwrite a
+  prior S+. See `docs/v7/FEEDBACK2_REQUIREMENT_TRACE.md`. The engine still emits B.
 
 - **P-3** Push notifications (`notifications/rules.py`: S+ is the default kind, B and C are opt-in) were NOT
   aligned with the one-slot rule. They are unchanged by this work. The in-app primary notification follows the slot

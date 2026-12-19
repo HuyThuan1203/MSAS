@@ -78,22 +78,24 @@ ORACLE = r"""i=>{
    .map(p=>({x:xAt(p.index),y:yAt(p.price),label:(p.type==='SH'?'MH':'ML')})):[];
  const poly=null;   // UI-04: the zig-zag is no longer drawn
  const markers=[];  // UI-04: no swing markers / pivot labels
- // ---- the single active reversal, selected here without static/reversal_projection.js (newest S+/B; same bar: S+ first, then engine seq)
- const REV={major_reversal:['S+','MSS',2,'brokenLevel'],cisd:['B','CISD',1,'referenceOpen']},fmt=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});
+ // ---- the single active reversal, selected here without static/reversal_projection.js: the newest CONFIRMED external S+ only (Feedback 2: B / C / Internal are audit-only)
+ const REV={major_reversal:['S+','MSS',2,'brokenLevel']},fmt=n=>Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6});
  let best=null;
  b.advanced.events.forEach((e,pos)=>{
-  if(!REV[e.kind]||e.layer==='internal'||e.at>i)return;
+  if(!REV[e.kind]||e.layer!=='external'||e.data.confirmed!==true||e.at>i)return;
   const q=Number(String(e.id).split(':').pop()),key=[e.at,REV[e.kind][2],Number.isInteger(q)?q:pos];
   if(!best||key[0]>best.key[0]||(key[0]===best.key[0]&&(key[1]>best.key[1]||(key[1]===best.key[1]&&key[2]>best.key[2]))))best={e,key};
  });
  let rev=null;
  if(L.reversal&&best){
   const e=best.e,r=REV[e.kind],d=e.data,level=d[r[3]],m=/^(SH|SL)-(\d+)$/.exec(String(d.majorPivotId||''));
-  const ls=e.kind==='major_reversal'?(m?Number(m[2]):e.at):(Number.isInteger(d.referenceStartIndex)?d.referenceStartIndex:e.at);
-  const y=yAt(level),on=y>=top&&y<=bottom,up=d.direction==='up',f=d.fvg;
+  const ls=m?Number(m[2]):e.at;
+  // the FVG that supports this S+ is shown only when its zone is display-eligible (static/fvg_projection.js; its own rules are fixture-tested)
+  const FV=window.MsasFvgProjection.projectVisibleFvgs({fvgs:b.advanced.fvgs,candles:rows,external:b.advanced.external,cursor:i,roleChanges:b.advanced.roleChanges});
+  const y=yAt(level),on=y>=top&&y<=bottom,up=d.direction==='up',f=d.fvg,fz=f&&FV.visible.find(z=>z.at===f.at&&z.direction===f.direction);
   rev={id:e.id,kind:e.kind,at:e.at,level,y,on,up,color:up?'#047760':'#b73c52',lw:e.kind==='major_reversal'?2:1.5,x1:Math.max(left,xAt(ls)),x2:left+innerW,
     clamped:xAt(ls)<left,hiddenRight:ls>first+count-1,gutterX:left+innerW+6,
-    base:r[1]+' '+(up?'↑':'↓')+(L.priceLabels?' '+fmt(level):''),fvg:f&&L.fvg?'· FVG'+(f.strength==='strong'?'+':'−'):''};
+    base:r[1]+' '+(up?'↑':'↓')+(L.priceLabels?' '+fmt(level):''),fvg:fz&&L.fvg?'· FVG+':''};
   rev.text=(on?'':y<top?'▲ ':'▼ ')+rev.base;
  }
  return {visible:JSON.stringify(canon(S.analysis))===JSON.stringify(canon(b)),current:S.current,lines,majors,poly,markers,rev,gut,ann:MSASStudio.annotation(),
@@ -283,10 +285,10 @@ def main():
                     for k, (o, h, l, c) in enumerate(CB)]
             page.evaluate("rows=>MSASStudio.load({dataset:{id:'g2-cb',filename:'g2-cb.csv',builtin:true},meta:{timeframe:'M1',rows:rows.length},warnings:[],candles:rows})", rows)
             fails, sig = sweep(page, len(rows), 'synthetic-up-down-up', stats)
-            if sig != {'major_reversal:12:1', 'cisd:14:2', 'major_reversal:15:4', 'cisd:17:5'}:
+            if sig != {'major_reversal:12:1', 'major_reversal:15:4'}:   # Feedback 2: the B on 14 / 17 never becomes active
                 fails.append(f'synthetic-up-down-up: active reversals seen {sorted(sig)}')
             last = page.evaluate(ORACLE, len(rows) - 1)
-            if not last['rev'] or last['rev']['id'] != 'cisd:17:5' or last['rev']['up']:
+            if not last['rev'] or last['rev']['id'] != 'major_reversal:15:4' or not last['rev']['up']:
                 fails.append(f'synthetic-up-down-up: final active reversal {last["rev"]}')
             # EN/VI: the badge is a language-independent token; the layer toggle removes the annotation entirely and restores it.
             page.select_option('#languageSelect', 'vi')

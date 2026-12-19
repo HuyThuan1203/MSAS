@@ -118,6 +118,19 @@ def goto(page, dataset, index):
     return frame(page)
 
 
+def goto_series(page, name, csv_name, index):
+    """Load a generated stress series (fixtures/generated, synthetic) and move to a closed candle. Used where the real samples have no case."""
+    rows = [r.split(",") for r in (ROOT / "fixtures" / "generated" / csv_name).read_text(encoding="utf-8").strip().splitlines()[1:]]
+    payload = page.evaluate("""(a)=>({candles:a.rows.map((r,i)=>({index:i,time:r[0].replace('T',' ').replace('Z','+00:00'),source_time:'',open:+r[1],high:+r[2],low:+r[3],close:+r[4],volume:null})),
+      meta:{rows:a.rows.length,timeframe:'M15',interval_seconds:900,gaps:0,volume_present:false,symbol:'SYN'},warnings:[],
+      dataset:{id:a.name,name:a.name,filename:a.name+'.csv',builtin:true}})""", {"rows": rows, "name": name})
+    page.evaluate("p=>MSASStudio.load(p)", payload)
+    page.wait_for_function("n=>MSASStudio.datasetId()===n", arg=name)
+    page.evaluate("i=>{const s=document.getElementById('scrubber');s.value=String(i);s.dispatchEvent(new Event('input',{bubbles:true}));}", index)
+    page.wait_for_function("i=>MSASStudio.snapshot().current===i", arg=index)
+    return frame(page)
+
+
 def texts(cmds):
     return [c[1] for c in cmds if c[0] == "fillText"]
 
@@ -217,8 +230,9 @@ def section_layers(browser, base):
     base_sig = analysis_blob(page)
     base_feed = feed_blob(page)
     check("B.xau37-has-mhml", count(cmds, r"^(MH|ML)\b") >= 1, f"{count(cmds, r'^(MH|ML)')} labels")
-    check("B.full-signals-and-fvg", count(cmds, r"^(MSS|CISD) ") == 1 and count(cmds, r"^MSS ") == 1 and count(cmds, r"FVG[+−]") >= 1,
-          str([t for t in texts(cmds) if 'MSS' in t or 'CISD' in t]))
+    # Feedback 2: one S+, no B on the chart; xauusd-sample @37 has raw FVGs but none passes the display policy, so none is drawn or suffixed
+    check("B.full-signals-and-fvg-gated", count(cmds, r"^(MSS|CISD) ") == 1 and count(cmds, r"^MSS ") == 1 and count(cmds, r"FVG[+−]") == 0,
+          str([t for t in texts(cmds) if 'MSS' in t or 'CISD' in t or 'FVG' in t]))
     check("B.full-prices", count(cmds, r"^\d{1,3}(,\d{3})+$") >= 4)
     check("B.full-no-volume-no-fvgzones", not any(c[0] == "fillRect" and c[-1] == VOL_STYLE for c in cmds) and count(cmds, r"^FVG[+−]$") == 0)
 
@@ -250,14 +264,19 @@ def section_layers(browser, base):
     # UI-04: the Structure feature is gone: no setting for it, no zig-zag node markers or HH/HL/LH/LL/SH?/SL? labels, MH/ML stay
     check("B.structure-removed.no-setting-row", page.evaluate("document.getElementById('pref_swings')")is None and "swings" not in page.evaluate("Object.keys(MSASSettings.layers)"))
     check("B.structure-removed.no-pivot-labels", count(frame(page), r"^(SH|SL|HH|HL|LH|LL)\??$") == 0 and count(frame(page), r"^(MH|ML)\b") >= 1)
-    # UI-05 / LOG-01: ONE reversal layer, ONE annotation (the newest S+ / B); xauusd-sample @37 has S+ at 37, B earlier at 36 (superseded)
+    # UI-05 / LOG-01 + Feedback 2: ONE reversal layer, ONE annotation (the newest confirmed S+); xauusd-sample @37 has S+ at 37; the B at 36 / C are audit-only
     mb, ma = run_toggle("reversal", lambda c: count(c, r"^(MSS|CISD) "), "reversal")
     check("B.reversal.single-label-hidden", mb == 1 and ma == 0, f"{mb}->{ma}")
     check("B.reversal.newest-only", count(frame(page), r"^MSS ") == 1 and count(frame(page), r"^CISD ") == 0 and count(frame(page), r"^MSS C") == 0)
-    mb, ma = run_toggle("fvg", lambda c: count(c, r"· FVG"), "fvg-suffix")
-    check("B.fvg-suffix.removed-when-off", mb >= 1 and ma == 0)
-    mb, ma = run_toggle("fvgZones", lambda c: count(c, r"^FVG[+−]$"), "fvg-zones")
-    check("B.fvg-zones.drawn-when-on", mb == 0 and ma >= 1, f"{mb}->{ma}")
+    # FVG layers need a candle where a zone is display-eligible: xauusd-sample @20 (zone 16, down, eligible 18..22); the S+ badge suffix
+    # needs an S+ whose supporting FVG is eligible: generated random-0021_reversal @123 (S+ at 80, its FVG qualifies once the new leg is known).
+    goto_series(page, "g-random-0021", "random-0021_reversal.csv", 123)
+    mb, ma = run_toggle("fvg", lambda c: count(c, r"· FVG\+"), "fvg-suffix")
+    check("B.fvg-suffix.removed-when-off", mb == 1 and ma == 0, f"{mb}->{ma}")
+    goto(page, "xauusd-sample", 20)
+    mb, ma = run_toggle("fvgZones", lambda c: count(c, r"^FVG\+$"), "fvg-zones")
+    check("B.fvg-zones.drawn-when-on", mb == 0 and ma == 1, f"{mb}->{ma}")
+    goto(page, "xauusd-sample", 37)
     run_toggle("priceLabels", lambda c: count(c, r"^\d{1,3}(,\d{3})+$") + count(c, r"^(MH|ML|iSH|iSL) \d"), "price-labels")
     mb, ma = run_toggle("inside", lambda c: count(c, r"^IB "), "inside")
     check("B.inside.zones", mb >= 1 and ma == 0, f"{mb}->{ma}")
@@ -306,8 +325,8 @@ def section_layers(browser, base):
 
 
 def section_coincident(browser, base):
-    """Coincident C+B at one closed candle (same fixture as scripts/v6_browser_parity.py). Owner decision (UI-05 / LOG-01): ONE active
-    reversal slot holds S+ / B; C never occupies it. So the chart draws ONE annotation (B), while the audit keeps both events."""
+    """Coincident C+B at one closed candle (same fixture as scripts/v6_browser_parity.py). Owner decision (Feedback 2, slide 4; supersedes
+    UI-05 where B took the slot): only a confirmed S+ occupies the Major slot, so neither C nor B is drawn; the audit keeps both events."""
     ctx, page = open_page(browser, base)
     page.evaluate("MSASSettings.preset('full')")
     rows = [(p - .5, p + 1, p - 1, p) for p in [105, 90, 120, 100, 160]]
@@ -319,7 +338,7 @@ def section_coincident(browser, base):
     page.wait_for_function("MSASStudio.snapshot().current===8")
     cmds = frame(page)
     labels = [t for t in texts(cmds) if t.startswith(("MSS", "CISD"))]
-    check("C.coincident-C-and-B-one-annotation-B", len(labels) == 1 and labels[0].startswith("CISD "), str(labels), page)
+    check("C.coincident-C-and-B-draw-no-major-annotation", labels == [], str(labels), page)
     kinds = page.evaluate("MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.at===8).map(e=>e.kind)")
     check("C.audit-keeps-both-C-and-B", "mss_weak" in kinds and "cisd" in kinds, str(kinds))
     sig = analysis_blob(page)
@@ -329,7 +348,7 @@ def section_coincident(browser, base):
     check("C.audit-unchanged-by-layer", page.evaluate("MSASStudio.snapshot().analysis.advanced.events.filter(e=>e.at===8).map(e=>e.kind)") == kinds)
     set_pref(page, "reversal", True)
     labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("C.layer-on-returns-one", len(labels) == 1, str(labels))
+    check("C.layer-on-still-draws-nothing", labels == [], str(labels))
     check("C.analysis-unchanged", analysis_blob(page) == sig)
     page.evaluate("MSASSettings.reset()")
     ctx.close()
@@ -612,14 +631,17 @@ def section_compact(browser, base):
     # every advanced layer is opt-in and appears when switched on
     cases = [("internal", lambda c: count(c, r"^iS[HL]\b")),
              ("inside", lambda c: count(c, r"^IB ")),
-             ("fvg", lambda c: count(c, r"· FVG")), ("fvgZones", lambda c: count(c, r"^FVG[+−]$"))]
+             ("fvg", lambda c: count(c, r"· FVG\+")), ("fvgZones", lambda c: count(c, r"^FVG\+$"))]
     set_pref(page, "internal", True)
     for idx in range(20, 40):
         if count(goto(page, "xauusd-sample", idx), r"^iS[HL]\b"):
             break
     set_pref(page, "internal", False)
     for k, metric in cases:
-        goto(page, "xauusd-sample", idx if k == "internal" else 37)
+        if k == "fvg":
+            goto_series(page, "g-random-0021", "random-0021_reversal.csv", 123)       # S+ with an eligible supporting FVG (Feedback 2)
+        else:
+            goto(page, "xauusd-sample", idx if k == "internal" else 20 if k == "fvgZones" else 37)   # @20: an eligible zone is on screen
         mb = metric(frame(page))
         set_pref(page, k, True)
         ma = metric(frame(page))
@@ -649,7 +671,7 @@ def section_compact(browser, base):
     page.wait_for_function("window.MSASSettings")
     check("I.second-load-of-clean-profile-stays-compact", page.evaluate("MSASSettings.layers") == COMPACT and page.evaluate("MSASSettings.status()") == "none")
     ctx.close()
-    # coincident C+B render when their layers are on, EN and VI, narrow viewport
+    # a confirmed S+ renders when the reversal layer is on (narrow viewport); a coincident C+B alone draws nothing (Feedback 2)
     ctx, page = open_page(browser, base, 390, 844)
     rows = [(p - .5, p + 1, p - 1, p) for p in [105, 90, 120, 100, 160]]
     rows += [(115, 139, 114, 138), (138, 146, 137, 145), (142, 143, 117, 118), (118, 119, 98, 104)]
@@ -659,13 +681,15 @@ def section_compact(browser, base):
     page.evaluate("p=>{MSASStudio.load(p);const s=document.getElementById('scrubber');s.value='8';s.dispatchEvent(new Event('input',{bubbles:true}));}", payload)
     page.wait_for_function("MSASStudio.snapshot().current===8")
     labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("I.compact-shows-ONE-reversal-on-chart-390", len(labels) == 1 and labels[0].startswith("CISD "), str(labels))
+    check("I.coincident-C-and-B-draw-nothing-390", labels == [], str(labels))
+    labels = [t for t in texts(goto(page, "xauusd-sample", 37)) if t.startswith(("MSS", "CISD"))]
+    check("I.compact-shows-ONE-reversal-on-chart-390", len(labels) == 1 and labels[0].startswith("MSS "), str(labels))
     page.evaluate("MSASSettings.set('reversal',false)")
     off = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
     check("I.reversal-hidden-when-user-turns-it-off", off == [], str(off))
     page.evaluate("MSASSettings.set('reversal',true)")
     labels = [t for t in texts(frame(page)) if t.startswith(("MSS", "CISD"))]
-    check("I.reversal-rendered-when-on-390", len(labels) == 1, str(labels), page)
+    check("I.reversal-rendered-when-on-390", len(labels) == 1 and labels[0].startswith("MSS "), str(labels), page)
     check("I.no-horizontal-scroll-390", page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
     page.screenshot(path=str(SHOTS / "compact-390.png"))
     ctx.close()

@@ -1,0 +1,1186 @@
+{
+  "source": "Synthetic valid OHLC triples and seeded Major contexts; intentionally not full coherent histories. All rule expectations hand-specified; directional leg and 10% min range2 policy are proposed, not ratified source formulas.",
+  "policy": {
+    "id": "feedback2_candidate_v1",
+    "minGapRange2": 0.1,
+    "minBodyRatio3": 0.6,
+    "requireDirectionMatch": true,
+    "fullTripleInLeg": true,
+    "fullPriceZoneInBand": true
+  },
+  "cases": [
+    {
+      "id": "FVG-01",
+      "description": "strong in bullish Major leg",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 1800000,
+          "close_ms": 2700000,
+          "time": "1970-01-01T00:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 2700000,
+          "close_ms": 3600000,
+          "time": "1970-01-01T00:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 3600000,
+          "close_ms": 4500000,
+          "time": "1970-01-01T01:00:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 4,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": true,
+        "reason": "ELIGIBLE"
+      }
+    },
+    {
+      "id": "FVG-02",
+      "description": "tiny mathematical gap; all old strong conditions pass",
+      "bars": [
+        {
+          "open": 85,
+          "high": 100,
+          "low": 79,
+          "close": 80.1,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 80.1,
+          "high": 100.2,
+          "low": 79,
+          "close": 100.1,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 100.1,
+          "high": 105.1,
+          "low": 100.05,
+          "close": 105,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "GAP_TOO_SMALL"
+      }
+    },
+    {
+      "id": "FVG-03",
+      "description": "gap is weak by REV2 c2 body <= c3 body",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 7200000,
+          "close_ms": 8100000,
+          "time": "1970-01-01T02:00:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 106,
+          "low": 98,
+          "close": 105,
+          "open_ms": 8100000,
+          "close_ms": 9000000,
+          "time": "1970-01-01T02:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 105,
+          "high": 131,
+          "low": 104,
+          "close": 130,
+          "open_ms": 9000000,
+          "close_ms": 9900000,
+          "time": "1970-01-01T02:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 10,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "weak",
+        "visible": false,
+        "reason": "WEAK"
+      }
+    },
+    {
+      "id": "FVG-04",
+      "description": "strong formation after active MH: internal despite same price band",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 10800000,
+          "close_ms": 11700000,
+          "time": "1970-01-01T03:00:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 11700000,
+          "close_ms": 12600000,
+          "time": "1970-01-01T03:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 12600000,
+          "close_ms": 13500000,
+          "time": "1970-01-01T03:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 14,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "OUTSIDE_MAJOR_LEG"
+      }
+    },
+    {
+      "id": "FVG-05",
+      "description": "strong formation before active ML",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 900000,
+          "close_ms": 1800000,
+          "time": "1970-01-01T00:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 1800000,
+          "close_ms": 2700000,
+          "time": "1970-01-01T00:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 2700000,
+          "close_ms": 3600000,
+          "time": "1970-01-01T00:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 3,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "OUTSIDE_MAJOR_LEG"
+      }
+    },
+    {
+      "id": "FVG-06",
+      "description": "c1 inside leg, c3 after MH; triple straddles boundary",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 9000000,
+          "close_ms": 9900000,
+          "time": "1970-01-01T02:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 9900000,
+          "close_ms": 10800000,
+          "time": "1970-01-01T02:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 10800000,
+          "close_ms": 11700000,
+          "time": "1970-01-01T03:00:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 12,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "OUTSIDE_MAJOR_LEG"
+      }
+    },
+    {
+      "id": "FVG-07",
+      "description": "strong bearish mirror inside down leg",
+      "bars": [
+        {
+          "open": 140,
+          "high": 142,
+          "low": 130,
+          "close": 132,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 131,
+          "high": 132,
+          "low": 109,
+          "close": 110,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 110,
+          "high": 111,
+          "low": 99,
+          "close": 100,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "down",
+        "phase": "confirmed",
+        "majorHigh": {
+          "id": "SH-2",
+          "index": 2,
+          "price": 150,
+          "confirmedAt": 3
+        },
+        "majorLow": {
+          "id": "SL-11",
+          "index": 11,
+          "price": 85,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": true,
+        "reason": "ELIGIBLE"
+      }
+    },
+    {
+      "id": "FVG-08",
+      "description": "counter-direction zone inside bullish time+price span",
+      "bars": [
+        {
+          "open": 140,
+          "high": 142,
+          "low": 130,
+          "close": 132,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 131,
+          "high": 132,
+          "low": 109,
+          "close": 110,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 110,
+          "high": 111,
+          "low": 99,
+          "close": 100,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "WRONG_LEG_DIRECTION"
+      }
+    },
+    {
+      "id": "FVG-09",
+      "description": "gap lower edge outside price band (partial overlap)",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 104,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "OUTSIDE_MAJOR_PRICE"
+      }
+    },
+    {
+      "id": "FVG-10",
+      "description": "incomplete pair: awaiting MH",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "awaiting_major_high",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": null
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "NO_CONFIRMED_PAIR"
+      }
+    },
+    {
+      "id": "FVG-11",
+      "description": "exact candidate threshold gap 2 / range2 20 = 10%",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 95,
+          "high": 114,
+          "low": 94,
+          "close": 112,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 103,
+          "high": 113,
+          "low": 102,
+          "close": 112,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": true,
+        "reason": "ELIGIBLE"
+      }
+    },
+    {
+      "id": "FVG-12",
+      "description": "cursor before third bar closes (future candidate)",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-5",
+          "index": 5,
+          "price": 145,
+          "confirmedAt": 6
+        }
+      },
+      "cursor": 6,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "FUTURE"
+      }
+    },
+    {
+      "id": "FVG-13",
+      "description": "Major high not yet known at cursor",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 1800000,
+          "close_ms": 2700000,
+          "time": "1970-01-01T00:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 2700000,
+          "close_ms": 3600000,
+          "time": "1970-01-01T00:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 3600000,
+          "close_ms": 4500000,
+          "time": "1970-01-01T01:00:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 4,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 10,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "NO_CONFIRMED_PAIR"
+      }
+    },
+    {
+      "id": "FVG-14",
+      "description": "equal c3.low and c1.high is not a gap",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 100,
+          "close": 130,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": null,
+        "visible": false,
+        "reason": "NO_GAP"
+      }
+    },
+    {
+      "id": "FVG-15",
+      "description": "missing interval between c2 and c3",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 7200000,
+          "close_ms": 8100000,
+          "time": "1970-01-01T02:00:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": null,
+        "visible": false,
+        "reason": "NONCONTIGUOUS"
+      }
+    },
+    {
+      "id": "FVG-16",
+      "description": "wrong endpoint order cannot define an UP leg",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-11",
+          "index": 11,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-2",
+          "index": 2,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "NO_CONFIRMED_PAIR"
+      }
+    },
+    {
+      "id": "FVG-17",
+      "description": "zero-body middle candle yields weak gap",
+      "bars": [
+        {
+          "open": 90,
+          "high": 100,
+          "low": 88,
+          "close": 98,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 100,
+          "high": 121,
+          "low": 98,
+          "close": 100,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "weak",
+        "visible": false,
+        "reason": "WEAK"
+      }
+    },
+    {
+      "id": "FVG-18",
+      "description": "c1 direction irrelevant to strong label",
+      "bars": [
+        {
+          "open": 98,
+          "high": 100,
+          "low": 88,
+          "close": 90,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 99,
+          "high": 121,
+          "low": 98,
+          "close": 120,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 120,
+          "high": 131,
+          "low": 119,
+          "close": 130,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "up",
+        "phase": "confirmed",
+        "majorLow": {
+          "id": "SL-2",
+          "index": 2,
+          "price": 80,
+          "confirmedAt": 3
+        },
+        "majorHigh": {
+          "id": "SH-11",
+          "index": 11,
+          "price": 145,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": true,
+        "reason": "ELIGIBLE"
+      }
+    },
+    {
+      "id": "FVG-19",
+      "description": "tiny bearish counterpart",
+      "bars": [
+        {
+          "open": 145,
+          "high": 151,
+          "low": 130,
+          "close": 149.9,
+          "open_ms": 4500000,
+          "close_ms": 5400000,
+          "time": "1970-01-01T01:15:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 149.9,
+          "high": 151,
+          "low": 129.8,
+          "close": 129.9,
+          "open_ms": 5400000,
+          "close_ms": 6300000,
+          "time": "1970-01-01T01:30:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        },
+        {
+          "open": 129.9,
+          "high": 129.95,
+          "low": 124.9,
+          "close": 125,
+          "open_ms": 6300000,
+          "close_ms": 7200000,
+          "time": "1970-01-01T01:45:00.000Z",
+          "series_key": "SYNTHETIC|15m",
+          "lineage_id": "fixture"
+        }
+      ],
+      "at": 7,
+      "external": {
+        "trend": "down",
+        "phase": "confirmed",
+        "majorHigh": {
+          "id": "SH-2",
+          "index": 2,
+          "price": 150,
+          "confirmedAt": 3
+        },
+        "majorLow": {
+          "id": "SL-11",
+          "index": 11,
+          "price": 85,
+          "confirmedAt": 12
+        }
+      },
+      "cursor": 15,
+      "expected": {
+        "rawStrength": "strong",
+        "visible": false,
+        "reason": "GAP_TOO_SMALL"
+      }
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 'use strict';
 /* Feedback LOG-01: single active Major reversal slot (static/reversal_projection.js).
+ * FEEDBACK 2 (owner, slide 4; policy fb2-major-slot-v1) SUPERSEDES the old contract in which a CISD B could take the slot or
+ * replace an S+: only a confirmed S+ with proven strict-Close evidence is active; B, C and Internal events are audit-only and
+ * appear in `rejected`. The assertions below that used to expect a B in the slot now expect the previous qualified S+; every
+ * S+ anchor, supersession, de-duplication, scope, prefix, rewind and parity assertion is unchanged.
  * Acceptance mapping: T01 newest-only + audit kept, T02 internal never active,
  * T03 duplicate / redelivery / reconnect idempotence, T04 prefix, rewind and context
  * isolation, T09-style parity live-stream vs batch vs replay-step (+ checkpoint
@@ -30,18 +34,20 @@ function runAll(P,{log=()=>{}}={}){
  // ---- T01: up then down reversals (and mirror) -> only the newest is active, all stay in audit
  {
   const rows=F.upDownUp,n=rows.length,full=adv(rows,n-1).events,before=clone(full);
-  const want=t=>t<12?null:t<14?'major_reversal:12:1':t<15?'cisd:14:2':t<17?'major_reversal:15:4':'cisd:17:5';
+  const want=t=>t<12?null:t<15?'major_reversal:12:1':'major_reversal:15:4'; // B at 14 / 17 never occupies or replaces (Feedback 2 R2/R4)
   for(let t=0;t<n;t++)assert.equal(activeAt(full,t),want(t),`T01 upDownUp active @${t}`);
   const last=sel(full,n);
-  assert.deepEqual(last.superseded,['major_reversal:12:1','cisd:14:2','major_reversal:15:4'],'T01 superseded order');
+  assert.deepEqual(last.superseded,['major_reversal:12:1'],'T01 superseded: only qualified S+ are ever superseded');
+  assert.deepEqual(last.rejected.map(r=>[r.id,r.reason]),[['cisd:14:2','EARLY_DELIVERY_AUDIT_ONLY'],['cisd:17:5','EARLY_DELIVERY_AUDIT_ONLY']],'T01 B events are listed as audit-only, never silently dropped');
   assert.deepEqual(full,before,'T01 input events not mutated');
   assert.equal(full.filter(e=>SIGNAL.has(e.kind)).length,4,'T01 audit keeps every S+/B');
-  const anchors={12:[98,6,'S+','down','brokenLevel'],14:[105,12,'B','up','referenceOpen'],
-                 15:[118,9,'S+','up','brokenLevel'],17:[111,15,'B','down','referenceOpen']};
-  for(const [t,[lvl,start,label,dir,src]] of Object.entries(anchors)){
+  // 14 and 17 are B bars: the anchor stays on the previous qualified S+ (same level/start/at as when it was created)
+  const anchors={12:[98,6,'S+','down','brokenLevel',12],14:[98,6,'S+','down','brokenLevel',12],
+                 15:[118,9,'S+','up','brokenLevel',15],17:[118,9,'S+','up','brokenLevel',15]};
+  for(const [t,[lvl,start,label,dir,src,at]] of Object.entries(anchors)){
    const a=sel(full,Number(t)+1).anchor;
    assert.deepEqual([a.level,a.lineStartIndex,a.label,a.direction,a.levelSource,a.at,a.knownAt],
-                    [lvl,start,label,dir,src,Number(t),Number(t)],`T01 anchor @${t}`);
+                    [lvl,start,label,dir,src,at,at],`T01 anchor @${t}`);
   }
   assert.equal(sel(full,13).anchor.majorPivotId,'SL-6','T01 S+ anchored to the broken Major Low pivot');
   // mirror: same bars, opposite directions
@@ -63,14 +69,16 @@ function runAll(P,{log=()=>{}}={}){
    assert.equal(sel(ev,F[k].length).active,null,`T01 ${k}: C does not occupy the slot`);
   }
   assert.equal(sel(adv(F.equality,F.equality.length-1).events,F.equality.length).active,null,'T01 equality: no slot');
-  // tie on one bar (synthetic event list, not engine output): S+ wins in any input order
+  // same bar (synthetic event list, not engine output): S+ is active in any input order; B is rejected, not superseded
   const tieB={id:'cisd:20:7',at:20,kind:'cisd',layer:'delivery',data:{label:'B',direction:'up',referenceOpen:1,referenceStartIndex:18}};
-  const tieS={id:'major_reversal:20:5',at:20,kind:'major_reversal',layer:'external',data:{label:'S+',direction:'down',brokenLevel:2,majorPivotId:'SL-17'}};
+  const tieS={id:'major_reversal:20:5',at:20,kind:'major_reversal',layer:'external',data:{label:'S+',direction:'down',close:1,brokenLevel:2,majorPivotId:'SL-17',confirmed:true,tolerance:0}};
   for(const list of [[tieB,tieS],[tieS,tieB]]){
    const p=sel(list,21);
-   assert.equal(p.active.id,tieS.id,'T01 tie: S+ beats B on the same bar');
-   assert.deepEqual(p.superseded,[tieB.id],'T01 tie: B superseded');
+   assert.equal(p.active.id,tieS.id,'T01 tie: S+ is active on the same bar as a B');
+   assert.deepEqual(p.superseded,[],'T01 tie: nothing superseded');
+   assert.deepEqual(p.rejected.map(r=>r.id),[tieB.id],'T01 tie: B audit-only');
   }
+  assert.equal(sel([tieB],21).active,null,'T01 a lone B never occupies the slot');
   results.T01='PASS';
  }
 
@@ -85,7 +93,8 @@ function runAll(P,{log=()=>{}}={}){
    assert.equal(p.active,null,`T02 no slot @${t}`);
    const r=note(p,key);assert.equal(r.notify,false,`T02 no notification @${t}`);key=r.state;
   }
-  const fake=[{id:'major_reversal:3:0',at:3,kind:'major_reversal',layer:'internal',data:{label:'S+',direction:'up',brokenLevel:1}},
+  // the internal-layer S+ below is otherwise fully valid: ONLY its layer may reject it
+  const fake=[{id:'major_reversal:3:0',at:3,kind:'major_reversal',layer:'internal',data:{label:'S+',direction:'up',close:2,brokenLevel:1,majorPivotId:'SH-1',confirmed:true,tolerance:0}},
               {id:'internal_reversal:4:1',at:4,kind:'internal_reversal',layer:'internal',data:{direction:'down',brokenLevel:2}}];
   assert.equal(sel(fake,10).active,null,'T02 internal layer never eligible');
   results.T02='PASS';
@@ -107,7 +116,7 @@ function runAll(P,{log=()=>{}}={}){
    head=s.append(rows[i]);
    for(let k=0;k<2;k++){const r=note(sel(head.events,i+1),key);key=r.state;if(r.notify)notified.push(r.event.id);}
   }
-  assert.deepEqual(notified,['major_reversal:12:1','cisd:14:2','major_reversal:15:4','cisd:17:5'],'T03 one notification per event');
+  assert.deepEqual(notified,['major_reversal:12:1','major_reversal:15:4'],'T03 one notification per qualified S+; B never notifies');
   results.T03='PASS';
  }
 
@@ -118,12 +127,13 @@ function runAll(P,{log=()=>{}}={}){
   for(let t=n-1;t>=0;t--)assert.equal(view(sel(full,t+1)),fwd[t],`T04 rewind @${t}`);
   assert.equal(sel(full,0).active,null,'T04 empty prefix');
   // rewind after notifying the newest event never re-announces an older one
-  let key=note(sel(full,n)).state;
+  // the newest qualified S+ closes at 15 (the B at 17 can no longer be the newest announced event, Feedback 2): announce it, then rewind
+  let key=note(sel(full,16)).state;
   for(let t=n-1;t>=0;t--){const r=note(sel(full,t+1),key);assert.equal(r.notify,false,`T04 no notify on rewind @${t}`);key=r.state;}
   // two contexts in one list: only the own scope counts
   const A1={symbol:'SYN',timeframe:'M15',dataset:'upDownUp'},B1={symbol:'SYN',timeframe:'M15',dataset:'breakDown'};
   const tagged=[...full.map(e=>({...e,scope:A1})),...adv(F.breakDown,15).events.map(e=>({...e,scope:B1}))];
-  assert.equal(sel(tagged,n,{scope:A1}).active.id,'cisd:17:5','T04 scope A');
+  assert.equal(sel(tagged,n,{scope:A1}).active.id,'major_reversal:15:4','T04 scope A');
   assert.equal(sel(tagged,n,{scope:B1}).active.id,'major_reversal:12:1','T04 scope B');
   assert.equal(sel(tagged,n,{scope:B1}).counts.otherScope,4,'T04 scope A events excluded');
   // the notification state of context A neither suppresses nor leaks into B

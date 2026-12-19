@@ -50,7 +50,8 @@ def tearDownModule():
 
 
 PREFS = "localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{reversal:true,mhml:true,priceLabels:true}}));localStorage.setItem('msas.feedCollapsed','0')"
-ACTIVE = lambda t: None if t < 12 else 'major_reversal:12:1' if t < 14 else 'cisd:14:2' if t < 15 else 'major_reversal:15:4' if t < 17 else 'cisd:17:5'
+# Feedback 2 (owner, slide 4; policy fb2-major-slot-v1) supersedes the old contract where a CISD B took the slot: B (14, 17) never replaces the S+.
+ACTIVE = lambda t: None if t < 12 else 'major_reversal:12:1' if t < 15 else 'major_reversal:15:4'
 
 
 class Base(unittest.TestCase):
@@ -95,7 +96,7 @@ class TestRailContent(Base):
             rows = page.evaluate("[...document.querySelectorAll('#events .signal-row')].map(r=>({kind:r.dataset.kind,sup:!!r.querySelector('.sup'),at:Number(r.dataset.candle)}))")
             sup_rows = [r for r in rows if r['sup']]
             self.assertEqual(len(sup_rows), min(len(proj['superseded']), 6), f'@{t}: every earlier S+/B is tagged superseded')
-            self.assertTrue(all(r['kind'] in ('major_reversal', 'cisd') for r in sup_rows), f'@{t}')
+            self.assertTrue(all(r['kind'] == 'major_reversal' for r in sup_rows), f'@{t}: only a qualified S+ is ever superseded')
             self.assertFalse([r for r in rows if r['kind'] == 'mss_weak'], f'@{t}: weak C never in the stream')
             if want:
                 self.assertNotIn(want, [x for x in proj['superseded']], f'@{t}')
@@ -141,13 +142,13 @@ class TestAnnouncements(Base):
         self.assertEqual(self.live_log(), [], 'loading announces nothing')
         self.step_to(len(FIX['upDownUp']) - 1)
         log = self.live_log()
-        self.assertEqual(len(log), 4, 'S+ 12, B 14, S+ 15, B 17 -> four announcements, not one per rerender: %r' % log)
-        self.assertEqual([x.split(' ')[0] for x in log], ['MSS', 'CISD', 'MSS', 'CISD'])
+        self.assertEqual(len(log), 2, 'S+ 12, S+ 15 -> two announcements (B 14 / B 17 never announce), not one per rerender: %r' % log)
+        self.assertEqual([x.split(' ')[0] for x in log], ['MSS', 'MSS'])
         self.assertTrue(all(x.strip() for x in log))
         # rewind then walk forward again: the high-water mark is per scope, so nothing is announced twice
         U.goto_index(page, 0)
         self.step_to(len(FIX['upDownUp']) - 1)
-        self.assertEqual(len(self.live_log()), 4, 'rewind + replay must not re-announce')
+        self.assertEqual(len(self.live_log()), 2, 'rewind + replay must not re-announce')
 
     def test_r3b_seek_rerender_language_toggle_and_context_switch_stay_silent(self):
         page = self.page
