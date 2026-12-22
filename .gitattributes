@@ -7,3 +7,7 @@ samples/normalized/*.csv text eol=lf
 
 # Generated stress fixtures: manifest hashes are over LF bytes (fresh Windows clones failed).
 fixtures/generated/*.csv text eol=lf
+
+# Tests pin sha256 over the LF bytes of these files (Windows checkouts with core.autocrlf failed).
+fixtures/feedback2/*.json text eol=lf
+fixtures/feedback3/*.json text eol=lf
