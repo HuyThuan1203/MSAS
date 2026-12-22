@@ -2,7 +2,6 @@ name: MSAS Windows desktop
 on:
   push:
     branches: ['desktop-build/**']
-    paths: ['scripts/build_desktop_windows.py', 'VERSION', '.github/workflows/desktop-windows.yml']
   workflow_dispatch:
 permissions:
   contents: read
