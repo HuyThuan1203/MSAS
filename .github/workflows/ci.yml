@@ -34,7 +34,13 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Unit, importer, API and schema tests
-        run: python -m unittest discover -s tests -v
+        # A failure is also written as an annotation, so its name and traceback can be read without opening the full log.
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/unittest.log" && exit 0
+          detail=$(grep -E -A40 '^(FAIL|ERROR): ' "$RUNNER_TEMP/unittest.log" | head -c 3500 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g' || true)
+          echo "::error title=Python unittest failure::${detail:-no FAIL/ERROR block found}"
+          exit 1
       - name: Python syntax check
         run: python -m compileall -q app scripts tests
   test-windows-csv-checkout:
