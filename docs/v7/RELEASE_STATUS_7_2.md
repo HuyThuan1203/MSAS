@@ -31,8 +31,9 @@ Verification: `tests/test_fb3_engine.js` (147 cases, 30 mutants), an independent
 3. If the swings do not form a staircase, delta is not defined and the preceding swing is kept. Example 2 needs this.
 4. Slide 8 mentions strong/weak MSS. Only the level selection is implemented; no strength label is added.
 5. A candle whose wick leaves the range but whose Close is still inside it stays pending (spec A3).
-6. A new higher high in the same leg (lower low for Main DOWN) evaluates delta again, so ML can move back down and MH back up
-   (spec B7). This happened in 6 of 202 Major rolls on nine real series.
+6. A new higher high in the same leg (lower low for Main DOWN) evaluates delta again (spec B7), which can move ML back down or
+   MH back up. Separately, a Major roll can move the opposing level backwards when the swings form no staircase or the filter
+   steps back one swing: 6 of 202 rolls on nine real series (4 no staircase, 2 too deep).
 
 ## Release state
 
