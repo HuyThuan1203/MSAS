@@ -476,13 +476,17 @@ class TestStreamHub(unittest.TestCase):
             [kline_msg('btcusdt@kline_1m', 2, True)],
         ]
 
+        both_added = threading.Event()       # the first add() starts the reader thread: hold it until the second sink is routed
+
         def connect(url, timeout):
+            both_added.wait(10)
             urls.append(url)
             return ScriptedWs(scripts.pop(0) if scripts else [], sent)
         hub = StreamHub(BinanceSpot(), connect=connect, idle=0.2)
         good, bad = Sink(), Sink(fail=True)
         hub.add(['btcusdt@kline_1m', 'btcusdt@aggTrade'], bad)
         hub.add(['btcusdt@kline_1m', 'btcusdt@aggTrade'], good)
+        both_added.set()
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline and len(good.msgs) < 3:
             time.sleep(0.05)

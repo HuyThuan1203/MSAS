@@ -38,23 +38,32 @@ class FakeVenue:
         self.scripts = list(scripts)
         self.conns: list[dict] = []
         self.stop = threading.Event()
-        threading.Thread(target=self._accept, daemon=True).start()
+        self.thread = threading.Thread(target=self._accept, daemon=True)
+        self.thread.start()
 
     def url(self, path='/') -> str:
         return f'ws://127.0.0.1:{self.port}{path}'
 
     def close(self) -> None:
+        """End the accept thread BEFORE closing the listener: a thread still entering ``accept`` on a closed descriptor can get
+        the same number reused by the next test's server and steal its connection (seen on Linux under load). A local
+        connection is the portable wake-up; ``stop`` keeps it out of ``conns``."""
         self.stop.set()
         try:
-            self.sock.close()
+            socket.create_connection(('127.0.0.1', self.port), timeout=2).close()
         except OSError:
             pass
+        self.thread.join(5)
+        self.sock.close()
 
     def _accept(self):
         while not self.stop.is_set():
             try:
                 conn, _ = self.sock.accept()
             except OSError:
+                return
+            if self.stop.is_set():
+                conn.close()
                 return
             rec = {'path': None, 'got': [], 'closed': threading.Event(), 'at': time.monotonic()}
             self.conns.append(rec)

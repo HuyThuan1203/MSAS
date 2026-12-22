@@ -86,11 +86,12 @@ class SupervisorTest(unittest.TestCase):
     def test_presentation_requests_coalesce_mutations_never(self):
         r = rows(200)
         self.call(op='open', session='c', revision=1, candles=r)
-        gate = threading.Event()
+        gate, running = threading.Event(), threading.Event()
         real = self.eng._exchange
 
         def slow(msg):                      # hold the dispatcher on the first job so the queue fills
-            gate.wait(10)
+            running.set()
+            gate.wait(30)
             return real(msg)
         self.eng._exchange = slow
         out = {}
@@ -103,6 +104,8 @@ class SupervisorTest(unittest.TestCase):
             t = threading.Thread(target=lambda n=name, m=msg: out.__setitem__(n, self.eng.call(m)[0]))
             t.start()
             threads.append(t)
+            if name == 'a1':                 # queued is not enough: a1 must be RUNNING, else a2 may rightly supersede it
+                self.assertTrue(running.wait(10))
             for _ in range(2000):            # deterministic order: wait until this job is queued
                 if len(self.eng.queue) == depth and (name != 'a3' or self.eng.superseded == 1):
                     break
