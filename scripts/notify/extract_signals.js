@@ -73,6 +73,13 @@ function closeMs(tf, open) {
 const KINDS = {major_reversal: ['mss_reversal', 'S+', 'high', 'source'], mss_weak: ['cisd_wick', 'C', 'medium', 'interpretation'],
   cisd: ['cisd_delivery', 'B', 'low', 'source'], major_updated: ['major_levels', 'MH/ML', 'medium', 'n/a']};
 const lv = (p) => p ? p.price : null;
+// '' for the default policy (keys stay byte-identical to v7.2 defaults), else '+d<minPct>-<maxPct>'.
+function policyTag(policy) {
+  const p = A.normalizePolicy(policy), d = A.DEFAULT_POLICY;
+  if (p.deltaMin === d.deltaMin && p.deltaMax === d.deltaMax) return '';
+  const pct = (v) => Number((v * 100).toPrecision(12));
+  return `+d${pct(p.deltaMin)}-${pct(p.deltaMax)}`;
+}
 
 function prepare(rows, ctx) {
   // Gateway-like fields (contiguity check in the engine) only for CSV/live-style input.
@@ -82,8 +89,8 @@ function prepare(rows, ctx) {
     return c;
   });
 }
-function runEngine(candles) {
-  const s = A.createStream(), timeline = [], found = [];
+function runEngine(candles, policy) {
+  const s = A.createStream(policy), timeline = [], found = [];
   let seen = 0, seenBasic = 0, prevMain = 'unknown';
   candles.forEach((c, i) => {
     const h = s.append(structuredClone(c)), adv = h.advanced, ext = adv.external, int = adv.internal;
@@ -128,7 +135,8 @@ function buildRecord(f, ctx, status, extra = {}) {
   const signal = {label, direction, fvg,
     price: label === 'C' ? d.wick ?? null : (label === 'MH/ML' ? null : (d.close ?? c.close)),
     level_broken: label === 'S+' || label === 'C' ? d.brokenLevel ?? null : (label === 'B' ? d.referenceOpen ?? null : null)};
-  const dedupe = [ctx.venue.id, ctx.symbol.id, ctx.tf.id, kind, openIso, ctx.engineVersion].join('|');
+  // A non-default MSS pullback policy is part of the signal's identity: alerts computed under another policy are never mistaken for the same alert.
+  const dedupe = [ctx.venue.id, ctx.symbol.id, ctx.tf.id, kind, openIso, ctx.engineVersion + policyTag(ctx.policy)].join('|');
   const reasons = ['Major/Internal selection is provisional (MAJOR_PIVOT_SELECTION.md).'];
   if (rule === 'interpretation') reasons.push(label === 'C' ? 'C body check (Open on the inner side) is an operational interpretation (REV4).' : 'CISD reference wave boundary is provisional.');
   if (label === 'B') reasons.push('B reference wave segmentation is an interpretation (REV7).');
@@ -186,7 +194,7 @@ function analyse(rows, args, cat) {
 
 function runSeries(rows, ctx) {
   const candles = prepare(rows, ctx);
-  const r = runEngine(candles);
+  const r = runEngine(candles, ctx.policy);
   ctx.candles = candles; ctx.engineVersion = r.engineVersion;
   return {...r, candles};
 }
@@ -230,5 +238,5 @@ function main() {
 // A retract needs the original event for text; rebuild from stored record fields.
 function findF(base, rec) { return base.found.find((f) => f.ev.id === rec.source.event_id) ; }
 // V7: engine_worker/worker.js reuses these exact functions (one signal logic, not two).
-module.exports = {KINDS, lv, prepare, buildRecord, analyse, loadCatalog, material, closeMs};
+module.exports = {KINDS, lv, policyTag, prepare, buildRecord, analyse, loadCatalog, material, closeMs};
 if (require.main === module) main();

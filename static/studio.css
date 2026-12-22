@@ -340,3 +340,20 @@ body.feed-collapsed .feed-toggle{right:4px}body.feed-collapsed .feed-toggle svg{
 @media (max-width:520px){.topbar{height:auto;min-height:48px;flex-wrap:wrap;padding:5px 8px;row-gap:5px}.topbar-spacer{display:none}.chip-source{flex:1 1 130px}.status-group{margin-left:auto}.dock-row{flex-wrap:wrap;row-gap:6px}.timeline{flex:1 1 100%;order:3}.overlaybar{flex-wrap:wrap;row-gap:4px;padding:4px 8px}.chart-tools{margin-left:auto}.infobar{row-gap:2px}}
 @media (max-height:720px){.live-hero p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
 html[data-hide-adv] .structure-statusbar{display:flex}
+
+/* Feedback 3: delta line of the current Major pair, pending-MSS status (rail + top strip), pullback filter in Settings. A pending MSS is
+   amber and never styled as a reversal; the S+ slot colours (green / red) stay reserved for a confirmed S+. */
+.snapshot-pullback{flex:none;font-size:10px;line-height:1.5;color:#d3e3ea;overflow-wrap:anywhere;padding:7px 17px;background:#10202c;border-bottom:1px solid var(--line2)}
+.snapshot-pullback[data-verdict=pullback_too_small],.snapshot-pullback[data-verdict=pullback_too_deep]{color:#f1d6a6}
+.snapshot-pullback[data-verdict=not_a_staircase],.snapshot-pullback[data-verdict=not_enough_swings]{color:#9db0be}
+.rail-pending{flex:none;display:flex;gap:8px;align-items:flex-start;padding:8px 14px;border-bottom:1px solid #5b4a2a;background:#2a2417;color:#f7e3bd;font-size:12px;line-height:1.45}
+.rail-pending[hidden],.pending-chip[hidden],.snapshot-pullback[hidden]{display:none}
+.rail-pending .ico{margin-top:1px;color:var(--warn)}
+.rail-pending b{display:block;font-weight:750}.rail-pending small{display:block;margin-top:2px;font-size:11px;color:#d4bf94}
+.pending-chip{flex:0 1 auto;min-width:0;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 7px;border:1px solid #8c7036;border-radius:9px;background:#2a2417;color:#f2d79c;font-size:10px;font-weight:750}
+.set-struct{border:1px solid #324b59;border-radius:8px;margin:8px 12px 4px;padding:6px 10px 8px;min-inline-size:0}
+.set-struct legend{font-size:11px;font-weight:750;color:#c4d8e2;padding:0 6px}
+.set-struct .set-num input{width:92px;height:28px;background:#132530;border:1px solid #324b59;border-radius:7px;color:#ddebf0;padding:2px 8px;text-align:right;font:inherit}
+.set-struct[data-invalid="1"] input{border-color:var(--bad);outline:1px solid var(--bad)}
+.set-struct .set-struct-msg{min-height:16px;color:var(--bad);font-weight:700}
+@media (max-width:620px){.pending-chip{max-width:120px}}

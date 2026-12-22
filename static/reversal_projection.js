@@ -61,14 +61,28 @@ function evidenceFailure(ev,candles){
   if(!(d.direction==='up'?d.close>d.brokenLevel:d.close<d.brokenLevel))return 'NOT_STRICT_CLOSE_BREAK';
   const bar=Array.isArray(candles)?candles[ev.at]:null;
   if(bar&&Number.isFinite(bar.close)&&bar.close!==d.close)return 'CLOSE_MISMATCH';
+  return confirmationFailure(ev);
+}
+/** Feedback 3 (fb3-inside-bar-gate-v1): a gated S+ must prove its Inside-Bar confirmation. Events from an older engine carry no `confirmation`
+ *  and stay direct closes; a direct close breaks the Major level itself, a gated one breaks the mother candle edge BEYOND that level, and its
+ *  mother candle and pending start must precede the confirming candle. */
+function confirmationFailure(ev){
+  const d=ev.data,c=d.confirmation;
+  if(c===undefined||c==='direct_close')return c!==undefined&&Number.isFinite(d.majorLevel)&&d.majorLevel!==d.brokenLevel?'CONFIRMATION_LEVEL_MISMATCH':null;
+  if(c!=='inside_bar_breakout')return 'UNKNOWN_CONFIRMATION';
+  if(!Number.isInteger(d.motherIndex)||d.motherIndex<0||d.motherIndex>=ev.at||!Number.isInteger(d.pendingSince)||d.pendingSince<0||d.pendingSince>=ev.at||
+     !Number.isFinite(d.majorLevel))return 'MISSING_CONFIRMATION_EVIDENCE';
+  if(!(d.direction==='up'?d.brokenLevel>d.majorLevel:d.brokenLevel<d.majorLevel))return 'CONFIRMATION_LEVEL_MISMATCH';
   return null;
 }
 function anchorOf(ev){
   const d=ev.data,m=PIVOT_ID.exec(String(d.majorPivotId));
-  const pivotIndex=m?Number(m[2]):null;
+  const pivotIndex=m?Number(m[2]):null,gated=d.confirmation==='inside_bar_breakout';
+  // A gated S+ breaks the edge of the mother candle, so its level belongs to that candle, not to the Major pivot it passed.
   return {label:LABEL,direction:d.direction,at:ev.at,knownAt:ev.at,
-    level:d.brokenLevel,levelSource:'brokenLevel',lineStartIndex:pivotIndex,pivotIndex,
-    majorPivotId:d.majorPivotId};
+    level:d.brokenLevel,levelSource:gated?'motherEdge':'brokenLevel',lineStartIndex:gated?d.motherIndex:pivotIndex,pivotIndex,
+    majorPivotId:d.majorPivotId,confirmation:gated?'inside_bar_breakout':'direct_close',
+    majorLevel:Number.isFinite(d.majorLevel)?d.majorLevel:d.brokenLevel,motherIndex:gated?d.motherIndex:null,pendingSince:gated?d.pendingSince:null};
 }
 /** selectActiveReversal(events, visibleLen, opts?)
  *  events: engine event array (advanced events, or the stream's combined list).

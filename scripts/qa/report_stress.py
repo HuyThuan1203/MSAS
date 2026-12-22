@@ -27,7 +27,9 @@ TRACE_MATRIX=[
     ('REV S5-S6', 'B early delivery change, single/multi-candle last run', 'source-backed; wave segmentation provisional', 'targeted B and source checks'),
     ('REV S7', 'Use LAST bearish/bullish candle group', 'source-backed; wave boundary provisional', 'targeted dual-group B oracle'),
     ('REV S8', 'Opposite Major retained after S+, other pending', 'source-backed', 'targeted S+ and state invariants'),
-    ('USER XAU annotation', 'MH=3396.648, ML=3373.545 at final close', 'user-annotated sample', 'tests/test_major_selection.js; browser_smoke.py'),
+    ('USER XAU annotation', 'MH=3396.648, ML=3373.545 at final close (V7.1 selection = pullback filter open 0-200 %; default 20-40 % gives ML=3378.745, delta 43.6 %)', 'user-annotated sample', 'tests/test_major_selection.js; browser_smoke.py; tests/test_fb3_engine.js'),
+    ('FB3 S5-S7', 'MSS S+ held by an Inside Bar is pending until a non-inside Close beyond the mother edge (A1-A8)', 'owner slides + interpretation (see docs/v7/FEEDBACK3_SPEC.md)', 'stress gate oracle (independent model); tests/test_fb3_engine.js'),
+    ('FB3 S8-S11', 'Pullback filter delta = 2y/(x1+x2), default 20-40 %, strict bounds', 'owner slides + interpretation (see docs/v7/FEEDBACK3_SPEC.md)', 'tests/test_fb3_engine.js (hand-computed B1-B7, Bybit examples)'),
     ('PPT numeric prices', 'Exact unprovided OHLC diagram coordinates', 'NOT VERIFIED', 'requires labeled original bars'),
 ]
 STYLE='''

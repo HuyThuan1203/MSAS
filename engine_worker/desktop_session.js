@@ -12,14 +12,17 @@
  *
  * Ops (session state: closed candles + up to two stream cursors: lead and scrub)
  *   ping                                          -> protocol, engine version
- *   open    {session,lineage,revision,candles}    reset the session (new dataset / source / replay)
+ *   open    {session,lineage,revision,candles,policy?}  reset the session (new dataset / source / replay). `policy` {deltaMin,deltaMax}
+ *           is the MSS pullback filter (Feedback 3); it is validated (BAD_POLICY) and fixed for the life of the session revision chain:
+ *           append / rebase keep it, a different policy needs a new `open`. Absent = the engine default.
  *   append  {session,revision,base,candles}       closed candles at index `base` == count (exact next)
  *   rebase  {session,revision,from,candles}       history from index `from` replaced (correction, gap fill)
- *   analyze {session,revision,index,count?,view?,base?}  results for prefixes index..index+count-1
+ *   analyze {session,revision,index,count?,view?,base?,policy?}  results for prefixes index..index+count-1; a `policy` that differs from
+ *           the session policy is refused (STALE): a result computed under another policy is never returned
  *           view "full": exactly the cold analysis (parity); view "ui" (default): without
  *           advanced._state, candles and path (the page re-attaches candles and path=confirmed) and,
  *           given base {index,lens}, the append-only arrays as tails from the base lengths.
- *   cold    {candles,end}                         the original full-prefix calculate() (reference)
+ *   cold    {candles,end,policy?}                 the original full-prefix calculate() (reference)
  *   close   {session} | stats
  * A request whose revision is not the session revision is refused (STALE): late work is never applied.
  * Only closed candles enter; the forming candle never reaches this process.
@@ -37,9 +40,9 @@ const A = NODE ? require('../static/advanced_engine.js') : globalThis.AdvancedSt
 const sessions = new Map();
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-function cold(candles, end) {
+function cold(candles, end, policy) {
   const result = E.analyzePrefix(candles, end);
-  const advanced = A.analyzeAdvancedPrefix(candles, end, result);
+  const advanced = A.analyzeAdvancedPrefix(candles, end, result, policy);
   result.advanced = advanced;
   result.events = [...result.events, ...advanced.events].sort((a, b) => a.at - b.at);
   return result;
@@ -55,7 +58,13 @@ function checkCandles(list) {
   return list;
 }
 
-function cursor() { return {stream: A.createStream(), pos: -1, head: null}; }
+function cursor(policy) { return {stream: A.createStream(policy), pos: -1, head: null}; }
+
+// The engine's own validation (0 <= deltaMin < deltaMax <= 2, numbers only); a bad policy is a refused request, never a crash.
+function policyOf(p) {
+  try { return A.normalizePolicy(p); } catch (e) { throw fail('BAD_POLICY', String(e && e.message || e)); }
+}
+const samePolicy = (a, b) => a.deltaMin === b.deltaMin && a.deltaMax === b.deltaMax;
 
 function session(m) {
   const s = sessions.get(m.session);
@@ -72,7 +81,7 @@ function bump(s, m) {
 // head, forward replay); a seek before both cursors restarts the scrub cursor from candle 0.
 function seek(s, i) {
   let c = s.lead.pos <= i ? s.lead : s.scrub.pos <= i ? s.scrub : null;
-  if (!c) { s.scrub = cursor(); c = s.scrub; s.rewinds++; }
+  if (!c) { s.scrub = cursor(s.policy); c = s.scrub; s.rewinds++; }
   while (c.pos < i) { c.pos++; c.head = c.stream.append(s.candles[c.pos]); s.appended++; }
   return c.head;
 }
@@ -114,12 +123,12 @@ function handle(m) {
   } else if (m.op === 'open') {
     if (typeof m.session !== 'string' || !m.session) throw fail('BAD_REQUEST', 'session required');
     if (!Number.isInteger(m.revision)) throw fail('BAD_REQUEST', 'revision required');
-    const candles = checkCandles(m.candles);
+    const candles = checkCandles(m.candles), policy = policyOf(m.policy);
     if (candles.length > MAX_CANDLES) throw fail('TOO_LARGE');
     sessions.delete(m.session);
     while (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value);   // oldest first
-    sessions.set(m.session, {lineage: m.lineage || '', revision: m.revision, candles: candles.slice(),
-      lead: cursor(), scrub: cursor(), rewinds: 0, appended: 0});
+    sessions.set(m.session, {lineage: m.lineage || '', revision: m.revision, candles: candles.slice(), policy,
+      lead: cursor(policy), scrub: cursor(policy), rewinds: 0, appended: 0});
   } else if (m.op === 'append') {
     const s = session(m), add = checkCandles(m.candles);
     if (m.base !== s.candles.length) throw fail('NOT_NEXT', 'expected base ' + s.candles.length);
@@ -133,11 +142,12 @@ function handle(m) {
     bump(s, m);
     s.candles.length = m.from;
     for (const c of add) s.candles.push(c);
-    if (s.lead.pos >= m.from) s.lead = cursor();     // derived state at or after `from` is invalid
-    if (s.scrub.pos >= m.from) s.scrub = cursor();
+    if (s.lead.pos >= m.from) s.lead = cursor(s.policy);     // derived state at or after `from` is invalid
+    if (s.scrub.pos >= m.from) s.scrub = cursor(s.policy);
   } else if (m.op === 'analyze') {
     const s = session(m);
     if (m.revision !== s.revision) throw fail('STALE');
+    if (m.policy !== undefined && !samePolicy(policyOf(m.policy), s.policy)) throw fail('STALE', 'structure policy changed');
     const count = Math.max(1, Math.min(MAX_COUNT, Number.isInteger(m.count) ? m.count : 1));
     if (!Number.isInteger(m.index) || m.index < 0 || m.index >= s.candles.length) throw fail('BAD_INDEX');
     const full = m.view === 'full', parts = [];
@@ -158,12 +168,12 @@ function handle(m) {
   } else if (m.op === 'cold') {
     const candles = checkCandles(m.candles);
     if (!Number.isInteger(m.end) || m.end !== candles.length - 1 || m.end < 0 || candles.length > MAX_CANDLES) throw fail('BAD_INDEX');
-    payload = JSON.stringify(cold(candles, m.end));
+    payload = JSON.stringify(cold(candles, m.end, policyOf(m.policy)));
   } else if (m.op === 'close') {
     sessions.delete(m.session);
   } else throw fail('UNKNOWN_OP');
   const s = sessions.get(m.session);
-  if (s) { hdr.revision = s.revision; hdr.count = s.candles.length; }
+  if (s) { hdr.revision = s.revision; hdr.count = s.candles.length; hdr.policy = s.policy; }
   hdr.ms = +(now() - t0).toFixed(3);
   return [JSON.stringify(hdr), payload];
 }

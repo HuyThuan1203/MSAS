@@ -4,6 +4,9 @@
 const assert = require('node:assert/strict');
 const basic = require('../static/engine.js');
 const advanced = require('../static/advanced_engine.js');
+// Feedback 3: these hand-selected slide examples pin the V7.1 Major selection -> run with the pullback filter open (deltaMin 0, deltaMax 2
+// = V7.1); the Inside-Bar gate stays on. Expectations unchanged.
+const OPEN = {deltaMin:0, deltaMax:2};
 
 function bars(rows, mirror) {
   return rows.map(([o, h, l, c], index) => ({
@@ -42,7 +45,7 @@ for (const mirror of [false, true]) {
     const b = basic.analyzePrefix(candles,t);
     assert.deepEqual(b.accepted.map(p=>[p.index,p.structConfirmedAt]),
       centers.filter(i=>i<t).map(i=>[i,i+1]));
-    const s = advanced.analyzeAdvancedPrefix(candles,t,b);
+    const s = advanced.analyzeAdvancedPrefix(candles,t,b,OPEN);
     const e = s.external, n = s.internal;
     const at = s.events.filter(x=>x.at===t);
     assert.deepEqual(at.map(x=>x.kind),events.has(t)?[events.get(t)]:[], 'events at '+t);
@@ -73,7 +76,7 @@ for (const mirror of [false, true]) {
   // REV1 4–8, REV2 3–5. The old cluster starts at 115. The first
   // counter candle closes at 118, the second at 104 through 115. Only
   // the wick pierces 99. C and B coexist, both with the same strong gap.
-  const s = advanced.makeState();
+  const s = advanced.makeState(OPEN);
   Object.assign(s.external,{trend:rise,phase:'confirmed',
     majorHigh:{id:'H',price:mirror?201:161},majorLow:{id:'L',price:mirror?139:99}});
   const cluster = bars([[115,139,114,138],[138,146,137,145],

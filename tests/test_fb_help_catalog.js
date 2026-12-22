@@ -9,6 +9,10 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const E=require('../static/engine.js'),A=require('../static/advanced_engine.js');
 const P=require('../static/reversal_projection.js'),H=require('../static/help_catalog.js');
+// Feedback 3: the catalogue examples illustrate the V7.1 Major selection ("ML moves to the preceding SL"); they are verified with the
+// pullback filter open (deltaMin 0, deltaMax 2 = V7.1), the Inside-Bar gate stays on. Expectations unchanged. The new rules
+// (pullback delta, Inside-Bar MSS confirmation) need their own help articles: tests/test_fb3_engine.js covers them in the engine.
+const OPEN={deltaMin:0,deltaMax:2};
 const ROOT=path.resolve(__dirname,'..');
 
 const pick=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,obj?.[k]]));
@@ -18,7 +22,7 @@ function verifyFixture(f){
  assert.equal(f.label,'illustrative synthetic OHLC',`${f.id} label`);
  assert.ok(Array.isArray(f.expected)&&f.expected.length,`${f.id} has expected annotations`);
  for(const r of rows)assert.ok(r.high>=Math.max(r.open,r.close)&&r.low<=Math.min(r.open,r.close),`${f.id} valid OHLC`);
- const base=t=>E.analyzePrefix(rows,t??last),adv=t=>A.analyzeAdvancedPrefix(rows,t??last,E.analyzePrefix(rows,t??last));
+ const base=t=>E.analyzePrefix(rows,t??last),adv=t=>A.analyzeAdvancedPrefix(rows,t??last,E.analyzePrefix(rows,t??last),OPEN);
  const full=base(),fa=adv();
  let n=0;
  for(const x of f.expected){

@@ -52,6 +52,10 @@ ISB breakout is required when the right candle is inside the swing candle; SH/SL
 Read `docs/advanced/MAJOR_PIVOT_SELECTION.md`. In XAU40 at 21:00 the post-break Major rolls from 4013.4/3995.8 to 4001.5/3991.1 once lower LH/LL are confirmed. In user-annotated XAU48 the latest MH/ML remain 3396.648/3373.545. A Close outside the currently active opposing Major triggers S+ immediately with tol=0, even if previous Close was outside that newly active threshold. Preserve separately the confirmation time and the pivot's original index. Render ONE active reversal slot on the chart (latest eligible Major S+ or CISD B, newer replaces older; owner decision, supersedes the older "render MSS C and coincident B+C on the candles"). C and coincident B+C stay in the append-only audit/export, never erased. See `docs/v7/FEEDBACK_ENGINE_NOTES.md`. Require all regression gates and HTML byte-for-byte CI reproduction.
 
 
+## Feedback 3 (2026-12-22): MSS confirmation and pullback filter
+
+Read `docs/v7/FEEDBACK3_SPEC.md` before touching S+, Major selection or the delta settings. It overrides older text in this file where they conflict (S+ is not immediate while the Close is held by an Inside-Bar range; ML/MH may move back one swing). Run `node tests/test_fb3_engine.js` and `python -m unittest tests.test_fb3_oracle tests.test_fb3_plumbing tests.test_fb3_ui_browser` after any change. The policy is an engine input: pass it to `createStream` / `analyzeAdvancedPrefix`, never apply it only in the UI.
+
 ## Feedback 2 (2026-12): Major slot is S+ only; FVG display is scoped
 
 - The single active reversal slot (chart, primary notification, banner, hero) holds ONLY a confirmed Major `S+` (external layer, strict Close beyond active MH/ML, tolerance 0). `B`, `C` and Internal reversals are audit-only and must never occupy or replace the slot (`static/reversal_projection.js`, `fb2-major-slot-v1`, `rejected[]`). Do not reintroduce "B takes the slot" or "newest S+/B wins".

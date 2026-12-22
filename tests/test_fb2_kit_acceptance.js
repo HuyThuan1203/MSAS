@@ -13,6 +13,9 @@ for(const [f,h] of Object.entries(PIN))
  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(FX,f))).digest('hex'),h,`${f}: owner expectations were modified`);
 const E=require(path.join(root,'static/engine.js'));
 const A=require(path.join(root,'static/advanced_engine.js'));
+// Feedback 3: these owner-kit cases pin the V7.1 Major selection. They run with the pullback filter open (deltaMin 0, deltaMax 2 = V7.1);
+// the Inside-Bar gate stays on. The expectations (sha256-pinned above) are unchanged.
+const OPEN={deltaMin:0,deltaMax:2};
 function runKit(P,FP,{quiet=false}={}){
 const say=quiet?()=>{}:console.log,shout=quiet?()=>{}:console.error;
 let failed=0,total=0;
@@ -22,7 +25,7 @@ const {cases}=JSON.parse(fs.readFileSync(path.join(FX,'reversal_cases.json'),'ut
 for(const c of cases){
  total++;
  try{
-  const a=A.analyzeAdvancedPrefix(c.candles,c.cursor,E.analyzePrefix(c.candles,c.cursor));
+  const a=A.analyzeAdvancedPrefix(c.candles,c.cursor,E.analyzePrefix(c.candles,c.cursor),OPEN);
   const x=c.expected,evs=a.events.filter(e=>e.at===c.cursor);
   assert.equal(a.external.trend,x.main,'Main');
   if(x.majorHigh!==undefined)assert.equal(a.external.majorHigh?.price,x.majorHigh,'active MH');

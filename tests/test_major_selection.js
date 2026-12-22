@@ -1,9 +1,12 @@
 'use strict';
 const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
 const E=require('../static/engine.js'),A=require('../static/advanced_engine.js');
+// Feedback 3: the user-annotated XAU48 values are the V7.1 Major selection -> run with the pullback filter open (deltaMin 0, deltaMax 2).
+// Under the new default (20-40 %) delta = 43.6 % at index 35, ML is SL-27 3378.745 and Main stays UP (pinned in tests/test_fb3_engine.js).
+const OPEN={deltaMin:0,deltaMax:2};
 const dir=path.resolve(__dirname,'..');
 const c=JSON.parse(fs.readFileSync(path.join(dir,'samples/normalized/XAUUSD_M15_12h_2025-06-18_UTC.json'),'utf8')).candles;
-const run=t=>A.analyzeAdvancedPrefix(c,t,E.analyzePrefix(c,t));
+const run=t=>A.analyzeAdvancedPrefix(c,t,E.analyzePrefix(c,t),OPEN);
 const final=run(47),hi=final.external.majorHigh,low=final.external.majorLow;
 // Close 3382.348 @15:15 < active ML SL-31 3384.648 (strict, tol 0) -> S+ DOWN; MH/ML values unchanged.
 assert.equal(final.external.trend,'down');

@@ -62,6 +62,104 @@
             "number",
             "null"
           ]
+        },
+        "pullback": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "FB3 pullback filter verdict of the current Major pair (spec B).",
+          "required": [
+            "level1",
+            "level2",
+            "top",
+            "x1",
+            "x2",
+            "y",
+            "delta",
+            "min",
+            "max",
+            "verdict",
+            "selected"
+          ],
+          "properties": {
+            "level1": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/level"
+                }
+              ]
+            },
+            "level2": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/level"
+                }
+              ]
+            },
+            "top": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/level"
+                }
+              ]
+            },
+            "x1": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "x2": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "y": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "delta": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "verdict": {
+              "enum": [
+                "accepted",
+                "pullback_too_small",
+                "pullback_too_deep",
+                "not_a_staircase",
+                "not_enough_swings"
+              ]
+            },
+            "selected": {
+              "enum": [
+                "level1",
+                "level2"
+              ]
+            }
+          }
         }
       }
     },
@@ -170,7 +268,17 @@
       "minimum": 0
     },
     "policy": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "deltaMin": {
+          "type": "number",
+          "minimum": 0
+        },
+        "deltaMax": {
+          "type": "number",
+          "maximum": 2
+        }
+      }
     },
     "mss": {
       "type": "object",
@@ -194,6 +302,54 @@
             "object",
             "null"
           ]
+        },
+        "pending": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "FB3 MSS waiting for an Inside Bar breakout (spec A). Never a reversal.",
+          "required": [
+            "direction",
+            "at",
+            "majorPivotId",
+            "majorLevel",
+            "edge",
+            "motherIndex",
+            "rangeHigh",
+            "rangeLow"
+          ],
+          "properties": {
+            "direction": {
+              "enum": [
+                "up",
+                "down"
+              ]
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "majorPivotId": {
+              "type": "string"
+            },
+            "majorLevel": {
+              "type": "number"
+            },
+            "edge": {
+              "type": "number"
+            },
+            "motherIndex": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rangeHigh": {
+              "type": "number"
+            },
+            "rangeLow": {
+              "type": "number"
+            }
+          }
         }
       }
     },

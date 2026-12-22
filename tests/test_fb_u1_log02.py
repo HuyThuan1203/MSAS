@@ -40,6 +40,9 @@ BASE = [[100, 101, 99, 100], [100, 100.5, 95, 96], [96, 104, 96, 103], [103, 110
 BREAK_DOWN = BASE + [[109, 110, 104, 105], [105, 106, 96, 97], [97, 98, 93, 94], [94, 95, 90, 91], [91, 92, 88, 89]]
 mirror = lambda rows: [[200 - o, 200 - lo, 200 - h, 200 - c] for o, h, lo, c in rows]
 BREAK_UP = mirror(BREAK_DOWN)
+# These fixtures pin the V7.1 Major selection (ML = SL-6 at 98, one Close below it flips Main). The Feedback-3 default pullback filter
+# (20-40 %) rejects that pullback (72 %: too deep), so the page runs under the open filter 0-200 % here. Expectations are unchanged.
+OPEN = ("localStorage.setItem('msas.structure.v1',JSON.stringify({v:1,minPct:0,maxPct:200}))",)
 
 
 def payload(rows, name):
@@ -60,7 +63,7 @@ class TestMainLabel(unittest.TestCase):
         return out
 
     def check(self, rows, name, before, after):
-        ctx, page = U.open_page(BROWSER, SERVER.base)
+        ctx, page = U.open_page(BROWSER, SERVER.base, init=OPEN)
         self.addCleanup(ctx.close)
         got = self.labels(page, rows, name, 15)
         self.assertEqual(got[1][0], before, 'bar 11: established Main direction')          # index 11
@@ -78,7 +81,7 @@ class TestMainLabel(unittest.TestCase):
         self.check(BREAK_UP, 'u1-t06', 'DOWN', 'UP')
 
     def test_pending_wording_is_gone_for_main_in_vi_too(self):
-        ctx, page = U.open_page(BROWSER, SERVER.base)
+        ctx, page = U.open_page(BROWSER, SERVER.base, init=OPEN)
         self.addCleanup(ctx.close)
         page.select_option('#languageSelect', 'vi')
         got = self.labels(page, BREAK_DOWN, 'u1-t05-vi', 13)

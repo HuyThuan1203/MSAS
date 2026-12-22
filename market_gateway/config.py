@@ -35,6 +35,10 @@ DEFAULTS = {
         'ws_reconcile_seconds': 30,
         # server-side canonical engine for alerts: 'auto' (on when Node exists) | 'off'
         'engine_worker': 'auto',
+        # Feedback 3 MSS pullback filter (delta, %) of the SERVER-side engine (push alerts). The browser setting is separate and never reaches
+        # the server. 0 <= min < max <= 200; 0 / 200 accepts every pullback. See docs/v7/FEEDBACK3_SPEC.md B3.
+        'mss_delta_min_pct': 20,
+        'mss_delta_max_pct': 40,
         # I08: a NEW swing alert whose confirming window spans an unresolved hole is held, not pushed
         'hold_uncertain_signals': True,
         # I10: true ignores native-final promotion waivers (docs/v7/PROVIDER_MATRIX.md)
@@ -107,6 +111,15 @@ def load(path: str | os.PathLike | None = None, overrides: dict | None = None, e
     return cfg
 
 
+def structure_policy(rt: dict) -> dict:
+    """realtime.mss_delta_min_pct / mss_delta_max_pct (percent) -> the engine policy {deltaMin, deltaMax} (fractions).
+    Numbers only (a string or boolean is refused, not coerced), 0 <= min < max <= 200."""
+    a, b = rt.get('mss_delta_min_pct', 20), rt.get('mss_delta_max_pct', 40)
+    if any(type(v) not in (int, float) or v != v or v in (float('inf'), float('-inf')) for v in (a, b)) or not 0 <= a < b <= 200:
+        raise ValueError('realtime.mss_delta_min_pct / mss_delta_max_pct: numbers with 0 <= min < max <= 200 required')
+    return {'deltaMin': a / 100, 'deltaMax': b / 100}
+
+
 def validate(cfg: dict) -> None:
     rt, st = cfg['realtime'], cfg['storage']
     from .adapters import EXTRA_PROVIDERS
@@ -116,6 +129,7 @@ def validate(cfg: dict) -> None:
     rt['enabled'] = parse_bool(rt['enabled'])
     for flag in ('hold_uncertain_signals', 'strict_native_final'):
         rt[flag] = parse_bool(rt[flag])      # a typo fails loudly instead of silently flipping a safety default
+    structure_policy(rt)      # raises ValueError on a bad delta pair
     if str(rt.get('transport', 'auto')).lower() not in ('auto', 'ws', 'rest'):
         raise ValueError("realtime.transport must be 'auto', 'ws' or 'rest'")
     if float(rt['poll_seconds']) < 0.5:

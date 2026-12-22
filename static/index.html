@@ -96,6 +96,7 @@
 <span class="structure-kicker" data-i18n="chipMajor">MAJOR</span>
 <strong class="trend-pill"><svg aria-hidden="true" class="ico t-up"><use href="#i-trend-up"/></svg><svg aria-hidden="true" class="ico t-down"><use href="#i-trend-down"/></svg><svg aria-hidden="true" class="ico t-unknown"><use href="#i-minus-circle"/></svg><span class="structure-direction" id="majorDirection">UNKNOWN</span></strong>
 <div class="structure-pivots"><span><b>MH</b> <em class="mono" id="majorHighValue">—</em></span><span><b>ML</b> <em class="mono" id="majorLowValue">—</em></span></div>
+<span class="pending-chip mono" data-direction="" hidden id="mssPendingChip"></span>
 </div>
 <div class="structure-strip internal-strip" data-trend="unknown" id="internalStrip" title="">
 <span class="structure-kicker" data-i18n="chipInternal">INTERNAL</span>
@@ -123,6 +124,8 @@
 <div class="stream-top"><div class="stream-heading"><i class="beacon" id="livePulse"></i><h2 data-i18n="streamTitle">Major event stream</h2></div><span class="stream-count mono" id="eventCount">0 events</span></div>
 <div class="rail-body">
 <div class="rail-pinned" hidden id="railPinned"></div>
+<div class="rail-pending" data-direction="" hidden id="mssPending" role="status"><svg aria-hidden="true" class="ico"><use href="#i-alert"/></svg><span><b id="mssPendingText"></b><small id="mssPendingDetail"></small></span></div>
+<div class="snapshot-pullback mono" hidden id="feedPullback"></div>
 <div class="asof"><span data-i18n="candleClose">LAST CLOSED CANDLE</span><b class="mono" id="feedTime">--</b></div>
 <div class="live-hero" id="hero"><div class="signal-type" id="heroCategory">AWAITING DATA</div><h3 id="heroTitle">--</h3><p id="heroDetail">--</p><div class="hero-time"><span id="heroMeta">--</span></div></div>
 <div class="signal-list" aria-live="off" id="events"></div>

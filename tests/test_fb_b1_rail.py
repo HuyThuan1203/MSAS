@@ -49,7 +49,10 @@ def tearDownModule():
     PW.stop()
 
 
-PREFS = "localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{reversal:true,mhml:true,priceLabels:true}}));localStorage.setItem('msas.feedCollapsed','0')"
+# Feedback 3: these expectations pin the V7.1 Major selection (hand-built fixtures / owner-approved values), so the page runs with the MSS pullback
+# filter OPEN (0-200 %) via its stored setting; the default 20-40 % is covered by tests/test_fb3_ui*.py. Expected values are unchanged.
+OPEN_FILTER = "localStorage.setItem('msas.structure.v1',JSON.stringify({v:1,minPct:0,maxPct:200}))"
+PREFS = "localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{reversal:true,mhml:true,priceLabels:true}}));localStorage.setItem('msas.feedCollapsed','0');" + OPEN_FILTER
 # Feedback 2 (owner, slide 4; policy fb2-major-slot-v1) supersedes the old contract where a CISD B took the slot: B (14, 17) never replaces the S+.
 ACTIVE = lambda t: None if t < 12 else 'major_reversal:12:1' if t < 15 else 'major_reversal:15:4'
 

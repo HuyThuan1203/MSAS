@@ -15,9 +15,41 @@ const VALID_TRENDS=new Set(['unknown','up','down']);
 // A wick only is a weak MSS attempt (C); only a CLOSE strictly beyond the
 // active Major confirms MSS S+ and reverses the main trend.
 const MSS_TOLERANCE=0;
+// Feedback 3 (docs/v7/FEEDBACK3_SPEC.md). Pullback filter, slides 8-11:
+// delta = 2y/(x1+x2); the pivot before the new Major edge ("level 1") is the
+// opposing Major only when deltaMin < delta < deltaMax (strict), else the
+// opposing Major is the previous pivot of the same type ("level 2").
+const DEFAULT_POLICY=Object.freeze({deltaMin:.2,deltaMax:.4});
+const DELTA_LIMIT=2,DELTA_EPS=1e-9; // EPS absorbs binary rounding only: an exact bound stays excluded
+function normalizePolicy(policy){
+ const out={...DEFAULT_POLICY};
+ if(policy!==undefined&&policy!==null){
+  if(typeof policy!=='object'||Array.isArray(policy))throw Error('Structure policy must be an object.');
+  for(const k of Object.keys(out))if(policy[k]!==undefined)out[k]=policy[k];
+ }
+ const {deltaMin:a,deltaMax:b}=out;
+ if(typeof a!=='number'||typeof b!=='number'||!(a>=0&&a<b&&b<=DELTA_LIMIT))throw Error('Structure policy: 0 <= deltaMin < deltaMax <= 2 required.');
+ return out;
+}
 const level=p=>p?{id:p.id,index:p.index,type:p.type,price:p.price,confirmedAt:p.structConfirmedAt??p.confirmedAt??null}:null;
 const latest=(pivots,type)=>{for(let i=pivots.length-1;i>=0;i--)if(pivots[i].type===type)return pivots[i];return null;};
-const earlierOpposite=(pivots,p)=>{for(let i=pivots.length-1;i>=0;i--){const q=pivots[i];if(q.type!==p.type&&q.index<p.index)return q;}return null;};
+/** Slides 8-11 on ONE candidate edge: h[i] = the new HH (Main UP; LL mirrored).
+ * level1 = h[i-1], the turn before it = h[i-2], level2 = h[i-3] (path alternates).
+ * The push/pullback model only exists on a real staircase (level1 is a HL of
+ * level2, the edge is a HH of the earlier top, and price did pull back between
+ * them); otherwise level1 stands. */
+function assessPullback(h,edge,policy){
+ const i=h.findIndex(p=>p.id===edge.id),up=edge.type==='SH',sign=up?1:-1;
+ const l1=h[i-1],top=h[i-2],l2=h[i-3];
+ if(!l1||l1.type===edge.type)return null;
+ const base={level1:level(l1),level2:l2?level(l2):null,top:top?level(top):null,x1:null,x2:null,y:null,delta:null,
+             min:policy.deltaMin,max:policy.deltaMax};
+ if(!top||!l2)return {...base,verdict:'not_enough_swings',selected:'level1'};
+ if(!(sign*(l1.price-l2.price)>0&&sign*(edge.price-top.price)>0&&sign*(top.price-l1.price)>0))return {...base,verdict:'not_a_staircase',selected:'level1'};
+ const x1=sign*(top.price-l2.price),x2=sign*(edge.price-l1.price),y=sign*(top.price-l1.price),delta=2*y/(x1+x2);
+ const verdict=delta-policy.deltaMin<=DELTA_EPS?'pullback_too_small':policy.deltaMax-delta<=DELTA_EPS?'pullback_too_deep':'accepted';
+ return {...base,x1,x2,y,delta,verdict,selected:verdict==='accepted'?'level1':'level2'};
+}
 // REV2 slides 3-5: FVG between 3 consecutive CLOSED candles. Up: low(c3)>high(c1);
 // down: high(c3)<low(c1). Strong iff c2,c3 both move with the gap, c2 body > c3
 // body, and c3 has a wide body / short wicks. The PPT gives no numeric cut-off for
@@ -78,11 +110,12 @@ function pairTrend(pivots){
  const H=hs.at(-1).price-hs.at(-2).price,L=ls.at(-1).price-ls.at(-2).price;
  if(H>0&&L>0)return 'up';if(H<0&&L<0)return 'down';return 'unknown';
 }
-function makeState(){return {
+function makeState(policy){return {
+ policy:normalizePolicy(policy),range:null,
  at:-1,previousClose:null,history:[],events:[],fvgs:[],roleChanges:[],closed:[],
- mss:{tolerance:MSS_TOLERANCE,last:null,lastWeak:null,weakAttempt:null},
+ mss:{tolerance:MSS_TOLERANCE,last:null,lastWeak:null,weakAttempt:null,pending:null},
  cisd:{reference:null,last:null,emitted:[]},
- external:{trend:'unknown',phase:'uninitialized',majorHigh:null,majorLow:null,breakAt:null,breakLevel:null},
+ external:{trend:'unknown',phase:'uninitialized',majorHigh:null,majorLow:null,breakAt:null,breakLevel:null,pullback:null},
  internal:{trend:'unknown',phase:'uninitialized',internalHigh:null,internalLow:null,protectedHigh:null,protectedLow:null,pendingDirection:null,pendingBreakAt:null,confirmed:false},
  segmentStart:-1,majorRoleAt:-1
 };}
@@ -163,11 +196,12 @@ function refreshInternal(s,at){
       [s.internal.internalHigh?.id,s.internal.internalLow?.id].filter(Boolean),'ADV:S6-7','info',{direction});
  }
 }
-function setMajor(s,at,trend,high,low,reason){
+const pick=(h,a)=>h.find(p=>p.id===a[a.selected].id);
+function setMajor(s,at,trend,high,low,reason,pullback=null){
  const e=s.external,oldHighId=e.majorHigh?.id,oldLowId=e.majorLow?.id;
  if(e.majorHigh&&e.majorHigh.id!==high?.id)changeRole(s,at,e.majorHigh,'major_high','historical_major','major_rolled');
  if(e.majorLow&&e.majorLow.id!==low?.id)changeRole(s,at,e.majorLow,'major_low','historical_major','major_rolled');
- e.trend=trend;e.phase='confirmed';e.majorHigh=level(high);e.majorLow=level(low);e.breakAt=null;e.breakLevel=null;
+ e.trend=trend;e.phase='confirmed';e.majorHigh=level(high);e.majorLow=level(low);e.breakAt=null;e.breakLevel=null;e.pullback=pullback;
  clearInternal(s,at);
  if(high&&high.id!==oldHighId)changeRole(s,at,high,'confirmed_swing','major_high',reason);
  if(low&&low.id!==oldLowId)changeRole(s,at,low,'confirmed_swing','major_low',reason);
@@ -179,13 +213,20 @@ function initialize(s,at){
  const trend=pairTrend(s.history);
  if(trend==='unknown')return;
  const edge=latest(s.history,trend==='up'?'SH':'SL');
- const opposite=earlierOpposite(s.history,edge);
+ const pullback=assessPullback(s.history,edge,s.policy);
+ const opposite=pullback?pick(s.history,pullback):null;
  if(!opposite)return;
  const H=trend==='up'?edge:opposite,L=trend==='up'?opposite:edge;
- setMajor(s,at,trend,H,L,'initial_major_pair');
+ setMajor(s,at,trend,H,L,'initial_major_pair',pullback);
  log(s,at,'major_established','external','Khởi tạo cấu trúc chính '+(trend==='up'?'TĂNG':'GIẢM'),
      `Major High ${H.price}; Major Low ${L.price}. Xác định từ Swing đã được chấp nhận theo HH+HL / LH+LL.`,
-     [H.id,L.id],'ADV:S5,S14','success',{direction:trend,majorHigh:H.price,majorLow:L.price});
+     [H.id,L.id],'ADV:S5,S14','success',{direction:trend,majorHigh:H.price,majorLow:L.price,pullback});
+}
+function pullbackText(a){
+ if(!a||a.delta===null)return '';
+ const pct=v=>(v*100).toFixed(1)+'%';
+ return ` Delta = 2y/(x1+x2) = ${pct(a.delta)} (cho phép ${pct(a.min)} – ${pct(a.max)}): `+
+  (a.selected==='level1'?`giữ mức 1 ${a.level1.price}.`:`sóng hồi ${a.verdict==='pullback_too_small'?'quá nhỏ':'quá sâu'}, bỏ mức 1 ${a.level1.price}, lùi về mức 2 ${a.level2.price}.`);
 }
 /** Major update on a newly CONFIRMED swing (user rule 2026-11-21; ADV slide 11).
  * Main UP: an accepted SH strictly above the active Major High (or above the
@@ -202,18 +243,19 @@ function rollMajorOnSwing(s,at,p){
  const edge=up?(e.majorHigh?e.majorHigh.price:e.breakLevel):(e.majorLow?e.majorLow.price:e.breakLevel);
  if(edge===null||edge===undefined)return false;
  if(!(up?p.price>edge+MSS_TOLERANCE:p.price<edge-MSS_TOLERANCE))return false;
- const opposite=earlierOpposite(s.history,p);
+ const pullback=assessPullback(s.history,p,s.policy);
+ const opposite=pullback?pick(s.history,pullback):null;
  const keep=up?e.majorLow:e.majorHigh;
  if(!opposite&&!keep)return false;
  const high=up?p:(opposite||keep),low=up?(opposite||keep):p;
  const wasPending=e.phase!=='confirmed';
- setMajor(s,at,e.trend,high,low,'swing_outside_major');
+ setMajor(s,at,e.trend,high,low,'swing_outside_major',pullback);
  log(s,at,'major_updated','external','Đã cập nhật Major High / Major Low',
-     up?`Swing High ${p.price} đã xác nhận nằm ngoài Major High ${edge}: Major High → ${high.price}; Major Low dời về Swing Low liền trước ${low.price}.`:
-        `Swing Low ${p.price} đã xác nhận nằm ngoài Major Low ${edge}: Major Low → ${low.price}; Major High dời về Swing High liền trước ${high.price}.`,
+     up?`Swing High ${p.price} đã xác nhận nằm ngoài Major High ${edge}: Major High → ${high.price}; Major Low → ${low.price}.${pullbackText(pullback)}`:
+        `Swing Low ${p.price} đã xác nhận nằm ngoài Major Low ${edge}: Major Low → ${low.price}; Major High → ${high.price}.${pullbackText(pullback)}`,
      [high.id,low.id],'ADV:S11,S13-14;USER:2026-11-21','success',
      {direction:e.trend,majorHigh:high.price,majorLow:low.price,majorHighIndex:high.index,majorLowIndex:low.index,
-      previousEdge:edge,afterPending:wasPending,selection:'confirmed_swing_outside_major'});
+      previousEdge:edge,afterPending:wasPending,selection:'confirmed_swing_outside_major',pullback});
  return true;
 }
 /** Most recent candle cluster moving in the OLD main trend, within the latest
@@ -282,39 +324,76 @@ function scanReversalSignals(s,at,bar,previousMajor){
                 referenceStartIndex:ref.startIndex,majorDirectionUnchanged:true};
  }
 }
-/** S+ : strict Close beyond the ACTIVE opposing Major (tolerance 0).
- * Main UP and Close < Major Low -> DOWN (retain MH, ML pending); symmetric.
- * Returns true when Main was reversed on this candle.
+/** Inside-Bar range of the closed prefix, same rule as engine.js zones (inclusive,
+ * children never replace the mother). Returns {inside, range, broken}: `broken`
+ * is the range this candle left. Close-only fixtures have no range. */
+function trackRange(s,at,bar){
+ const fits=r=>r&&bar.high!==null&&bar.low!==null&&bar.high<=r.high&&bar.low>=r.low;
+ if(fits(s.range))return {inside:true,range:s.range,broken:null};
+ const broken=s.range,m=s.closed[at-1];
+ s.range=null;
+ if(m&&m.high!==null&&m.low!==null){
+  const next={mother:at-1,high:m.high,low:m.low};
+  if(fits(next)){s.range=next;return {inside:true,range:next,broken};}
+ }
+ return {inside:false,range:null,broken};
+}
+/** S+ : strict Close beyond the ACTIVE opposing Major (tolerance 0), confirmed
+ * at once unless that Close is still held by an Inside-Bar range (Feedback 3
+ * slides 5-7): then the MSS is PENDING until a candle that is not an inside bar
+ * closes strictly beyond the mother candle, and the MSS level becomes that edge.
+ * The pending MSS ends without S+ when the range breaks on the other side or the
+ * opposing Major itself changes. Returns true when Main was reversed.
  */
-function strictReversal(s,at,close){
- const external=s.external,h=external.majorHigh,l=external.majorLow;
- if(external.trend==='up'&&l&&close<l.price-MSS_TOLERANCE){
-  const oldLow=l;
-  changeRole(s,at,l,'major_low','broken_major_low','external_reversal');
-  external.trend='down';external.phase='awaiting_major_low';external.majorLow=null;
-  external.breakAt=at;external.breakLevel=oldLow.price;
-  s.segmentStart=at;clearInternal(s,at);
-  log(s,at,'major_reversal','external','Cấu trúc chính đảo chiều TĂNG → GIẢM',
-      `Giá đóng ${close} thấp hơn Major Low ${oldLow.price}; giữ Major High ${h?.price??'chưa có'}, Major Low mới chờ xác nhận.`,
-      [h?.id,oldLow.id].filter(Boolean),'ADV:S3,S7,S13-14;REV:S3,S8','error',
-      {label:'S+',direction:'down',close,brokenLevel:oldLow.price,retainedLevel:h?.price??null,
-       majorPivotId:oldLow.id,confirmed:true,tolerance:MSS_TOLERANCE});
-  return true;
+function strictReversal(s,at,bar){
+ const e=s.external,down=e.trend==='up',major=down?e.majorLow:e.majorHigh,close=bar.close;
+ const {inside,range,broken}=trackRange(s,at,bar);
+ if(!major)return false;
+ const beyond=(v,edge)=>down?v<edge-MSS_TOLERANCE:v>edge+MSS_TOLERANCE;
+ const near=r=>down?r.low:r.high,escaped=r=>bar.high!==null&&bar.low!==null&&(down?bar.high>r.high:bar.low<r.low);
+ let p=s.mss.pending;
+ const crossed=beyond(close,major.price);
+ // This Close is held: an inside bar, or a bar that left the range without closing beyond its reversal side.
+ const holder=inside?range:broken&&!beyond(close,near(broken))?broken:null;
+ if(crossed&&holder){
+  const edge=near(holder);
+  const moved=p&&beyond(edge,p.edge)?p.edge:null;
+  if(!p||moved!==null){
+   // A new range may only move the confirm level away from the Major and never narrows the opposite edge.
+   p=s.mss.pending=p?{...p,edge,motherIndex:holder.mother,rangeHigh:Math.max(p.rangeHigh,holder.high),rangeLow:Math.min(p.rangeLow,holder.low)}:{direction:down?'down':'up',at,majorPivotId:major.id,majorLevel:major.price,edge,motherIndex:holder.mother,rangeHigh:holder.high,rangeLow:holder.low};
+   log(s,at,'mss_pending','external','MSS chờ xác nhận · Close còn trong Inside Bar',
+     `Close ${close} đã vượt ${down?'Major Low':'Major High'} ${major.price} nhưng còn trong phạm vi nến mẹ [${holder.low}; ${holder.high}]. Chờ Close ${down?'<':'>'} ${edge}; Main giữ nguyên.`,
+     [major.id],'FB3:S5-S7','warning',{direction:p.direction,close,majorLevel:major.price,majorPivotId:major.id,confirmLevel:edge,movedFrom:moved,motherIndex:holder.mother,confirmed:false});
+  }
+  return false;
  }
- if(external.trend==='down'&&h&&close>h.price+MSS_TOLERANCE){
-  const oldHigh=h;
-  changeRole(s,at,h,'major_high','broken_major_high','external_reversal');
-  external.trend='up';external.phase='awaiting_major_high';external.majorHigh=null;
-  external.breakAt=at;external.breakLevel=oldHigh.price;
-  s.segmentStart=at;clearInternal(s,at);
-  log(s,at,'major_reversal','external','Cấu trúc chính đảo chiều GIẢM → TĂNG',
-      `Giá đóng ${close} cao hơn Major High ${oldHigh.price}; giữ Major Low ${l?.price??'chưa có'}, Major High mới chờ xác nhận.`,
-      [oldHigh.id,l?.id].filter(Boolean),'ADV:S3,S7,S14;REV:S3,S8','success',
-      {label:'S+',direction:'up',close,brokenLevel:oldHigh.price,retainedLevel:l?.price??null,
-       majorPivotId:oldHigh.id,confirmed:true,tolerance:MSS_TOLERANCE});
-  return true;
+ if(inside)return false;
+ if(p&&!beyond(close,p.edge)){
+  if(!crossed&&escaped({high:p.rangeHigh,low:p.rangeLow}))cancelPending(s,at,'range_broken_opposite');
+  return false;
  }
- return false;
+ if(!crossed)return false;
+ const brokenLevel=p?p.edge:major.price,kept=down?e.majorHigh:e.majorLow;
+ changeRole(s,at,major,down?'major_low':'major_high',down?'broken_major_low':'broken_major_high','external_reversal');
+ e.trend=down?'down':'up';e.phase=down?'awaiting_major_low':'awaiting_major_high';
+ if(down)e.majorLow=null;else e.majorHigh=null;
+ e.breakAt=at;e.breakLevel=brokenLevel;const pullback=e.pullback;e.pullback=null;
+ s.mss.pending=null;s.segmentStart=at;clearInternal(s,at);
+ log(s,at,'major_reversal','external',down?'Cấu trúc chính đảo chiều TĂNG → GIẢM':'Cấu trúc chính đảo chiều GIẢM → TĂNG',
+   `Giá đóng ${close} ${down?'thấp':'cao'} hơn ${p?`biên nến mẹ Inside Bar ${brokenLevel} (${down?'Major Low':'Major High'} gốc ${major.price})`:`${down?'Major Low':'Major High'} ${brokenLevel}`}; `+
+   `giữ ${down?'Major High':'Major Low'} ${kept?.price??'chưa có'}, ${down?'Major Low':'Major High'} mới chờ xác nhận.`,
+   down?[kept?.id,major.id].filter(Boolean):[major.id,kept?.id].filter(Boolean),
+   (down?'ADV:S3,S7,S13-14;REV:S3,S8':'ADV:S3,S7,S14;REV:S3,S8')+(p?';FB3:S7':''),down?'error':'success',
+   {label:'S+',direction:down?'down':'up',close,brokenLevel,retainedLevel:kept?.price??null,majorPivotId:major.id,confirmed:true,tolerance:MSS_TOLERANCE,
+    majorLevel:major.price,confirmation:p?'inside_bar_breakout':'direct_close',pendingSince:p?p.at:null,motherIndex:p?p.motherIndex:null,pullback});
+ return true;
+}
+function cancelPending(s,at,reason){
+ const p=s.mss.pending;s.mss.pending=null;
+ log(s,at,'mss_cancelled','external','Hủy MSS chờ xác nhận',
+   reason==='range_broken_opposite'?`Phạm vi Inside Bar bị phá về phía ngược lại; ${p.direction==='down'?'Major Low':'Major High'} ${p.majorLevel} vẫn hiệu lực.`:
+   `Major ${p.majorLevel} không còn hiệu lực; MSS chờ xác nhận bị hủy.`,
+   [p.majorPivotId],'FB3:S5-S7','info',{direction:p.direction,majorLevel:p.majorLevel,confirmLevel:p.edge,pendingSince:p.at,reason,confirmed:false});
 }
 function cross(prev,now,threshold,direction){
  if(threshold===null||threshold===undefined)return false;
@@ -357,9 +436,10 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  const prev=s.previousClose,external=s.external,internal=s.internal;
  const majorBefore={trend:external.trend,majorHigh:external.majorHigh,majorLow:external.majorLow};
  // Price breaches are evaluated against levels known BEFORE the current candle closed.
+ const reversed=strictReversal(s,at,bar);
  if(external.trend!=='unknown'){
   const h=external.majorHigh,l=external.majorLow;
-  if(strictReversal(s,at,close)){
+  if(reversed){
   }else if(external.phase==='confirmed'&&h&&l){
    if(external.trend==='up'&&cross(prev,close,h.price,'up')){
     external.phase='awaiting_major_high';external.breakAt=at;external.breakLevel=h.price;
@@ -430,12 +510,14 @@ function advance(s,at,candleOrClose,newlyConfirmed=[],supersededIds=[]){
  // MSS_CISD_RULEBOOK: a candle's Close is judged against the Major that was
  // active BEFORE that candle. A pair that becomes active on this candle (roll
  // or initialization) is first tested by the NEXT closed candle.
+ const wait=s.mss.pending;
+ if(wait&&(wait.direction==='down'?external.majorLow:external.majorHigh)?.id!==wait.majorPivotId)cancelPending(s,at,'major_changed');
  if(external.phase==='confirmed')refreshInternal(s,at);
  s.at=at;s.previousClose=close;
  if(!VALID_TRENDS.has(external.trend)||!VALID_TRENDS.has(s.internal.trend))throw Error('Xu hướng không hợp lệ.');
  return s;
 }
-function analysisFromAccepted(candles,accepted,upto){
+function analysisFromAccepted(candles,accepted,upto,policy){
  if(!Array.isArray(candles)||!candles.length)throw Error('Không có nến đã đóng.');
  const end=upto===undefined?candles.length-1:Math.min(candles.length-1,Math.max(0,upto));
  const grouped=new Map(),removed=new Map();
@@ -452,22 +534,23 @@ function analysisFromAccepted(candles,accepted,upto){
    removed.get(gone).push(p.id);
   }
  }
- const state=makeState();
+ const state=makeState(policy);
  for(let t=0;t<=end;t++)advance(state,t,candles[t],grouped.get(t)||[],removed.get(t)||[]);
  return snapshot(state);
 }
 function snapshot(state){
  return {end:state.at,external:state.external,internal:state.internal,
-         mss:{tolerance:MSS_TOLERANCE,last:state.mss.last,lastWeak:state.mss.lastWeak},
+         mss:{tolerance:MSS_TOLERANCE,last:state.mss.last,lastWeak:state.mss.lastWeak,pending:state.mss.pending},
          cisd:{reference:state.cisd.reference,last:state.cisd.last},
          events:state.events,roleChanges:state.roleChanges,fvgs:state.fvgs,
          acceptedCount:state.history.length,policy:{source:'ADV PPT S3-S14',majorSelection:'confirmed swing outside Major -> new edge + preceding opposite swing (user rule 2026-11-21)',
-            initialMajor:'latest confirmed trend pair',closeBreak:'strict',tolerance:0,
+            initialMajor:'latest confirmed trend pair',closeBreak:'strict',tolerance:0,deltaMin:state.policy.deltaMin,deltaMax:state.policy.deltaMax,
+            pullbackSource:'FB3 S8-S11',insideBarGate:'FB3 S5-S7',
             mssSource:'REV S3-S4,S8',cisdSource:'REV S5-S8',
             cisdWaveBoundary:'latest eligible opposite pivot (provisional)',fvgSource:'REV2 S3-S5',fvgWindow:'3rd candle within [event-2, event] (provisional)',noLookahead:true},
          _state:state};
 }
-function analyzeAdvancedPrefix(candles,upto,base){
+function analyzeAdvancedPrefix(candles,upto,base,policy){
  const end=upto===undefined?candles.length-1:Math.min(candles.length-1,Math.max(0,upto));
  if(!base){
   const L=(typeof require==='function' ? require('./engine.js') :
@@ -483,11 +566,11 @@ function analyzeAdvancedPrefix(candles,upto,base){
   if(!L)throw Error('Thiếu nhật ký Swing nhân quả (accepted).');
   base=L.analyzePrefix(candles,end);
  }
- return analysisFromAccepted(candles,base.accepted,end);
+ return analysisFromAccepted(candles,base.accepted,end,policy);
 }
 // Append-only LIVE head. The result is a borrowed view, not a historical
 // snapshot. Rebuild the stream from durable source on correction or reset.
-const ENGINE_VERSION='v6.0',CHECKPOINT_FORMAT='msas-stream-checkpoint';
+const ENGINE_VERSION='v7.2',CHECKPOINT_FORMAT='msas-stream-checkpoint';
 const engineApi=()=>typeof require==='function'?require('./engine.js'):globalThis.MarketStructureEngine;
 // Deterministic pure-JS FNV-1a (two independent 32-bit halves) over the closed
 // candles in order; identical in browsers, Node and QuickJS.
@@ -504,7 +587,7 @@ const enc=v=>v===undefined?{$u:1}:typeof v==='number'&&(!Number.isFinite(v)||Obj
  Array.isArray(v)?v.map(enc):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)])):v;
 const dec=v=>Array.isArray(v)?v.map(dec):v&&typeof v==='object'?('$u' in v?undefined:'$n' in v?Number(v.$n):
  Object.fromEntries(Object.entries(v).map(([k,x])=>[k,dec(x)]))):v;
-function createStream(){return streamOf(engineApi().createCursor(),makeState(),[],null);}
+function createStream(policy){return streamOf(engineApi().createCursor(),makeState(policy),[],null);}
 function streamOf(basic,state,events,head){
  return {current:()=>head,append(candle){
   if(!candle||!['open','high','low','close'].every(k=>Number.isFinite(candle[k])))throw Error('Invalid closed OHLC');
@@ -520,7 +603,8 @@ function streamOf(basic,state,events,head){
    prefixHash:prefixHash(candles),basic:basic.snapshot(),advanced:enc(state),events:enc(events)};
  }};
 }
-function restoreStream(snap,candles){
+// `policy`: when given, a checkpoint computed under another policy is refused.
+function restoreStream(snap,candles,policy){
  if(!snap||snap.format!==CHECKPOINT_FORMAT)throw Error('Checkpoint: wrong format.');
  if(snap.version!==1)throw Error('Checkpoint: unsupported version '+snap.version+'.');
  if(snap.engineVersion!==ENGINE_VERSION)throw Error('Checkpoint: engine version '+snap.engineVersion+' != '+ENGINE_VERSION+'.');
@@ -530,8 +614,10 @@ function restoreStream(snap,candles){
  if((view?view.candles.length:0)!==snap.count||prefixHash(view?view.candles:[])!==snap.prefixHash)throw Error('Checkpoint: corrupted cursor candles.');
  const state=dec(snap.advanced),events=dec(snap.events);
  if(!state||!Array.isArray(events)||state.at!==snap.count-1||!Array.isArray(state.closed)||state.closed.length!==snap.count)throw Error('Checkpoint: corrupted advanced state.');
+ const kept=normalizePolicy(state.policy);
+ if(policy!==undefined){const want=normalizePolicy(policy);if(kept.deltaMin!==want.deltaMin||kept.deltaMax!==want.deltaMax)throw Error('Checkpoint: structure policy changed.');}
  return streamOf(basic,state,events,view?{...view,advanced:snapshot(state),events}:null);
 }
-return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
+return {createStream,restoreStream,ENGINE_VERSION,prefixHash,makeState,advance,classifyFVG,FVG_MIN_BODY_RATIO,analysisFromAccepted,analyzeAdvancedPrefix,DEFAULT_POLICY,DELTA_LIMIT,normalizePolicy,assessPullback,pairTrend,lastOldDirectionCluster,MSS_TOLERANCE};
 });
 

@@ -21,7 +21,7 @@ const PALETTE={up:THEME.candles.up.body,down:THEME.candles.down.body,line:'#285b
 let lang='en';
 try{if(localStorage.getItem('msas-ui-language')==='vi')lang='vi';}catch(_){}
 const t=(key,params={})=>I.text(key,lang,params);
-const eventText=(ev,opts)=>I.eventText(ev,lang,opts);   // opts.primary: no raw-FVG sentence (only projected-eligible FVG may appear on primary surfaces)
+const eventText=(ev,opts)=>I.eventText(ev,lang,{timeOf:i=>candles[i]?candles[i].time.slice(0,16).replace('T',' '):'#'+i,...opts});   // opts.primary: no raw-FVG sentence (only projected-eligible FVG may appear on primary surfaces)
 const eventLabel=kind=>I.eventLabel(kind,lang);
 function refreshStaticLocale(){
  document.documentElement.lang=lang;
@@ -64,6 +64,8 @@ let ann=null,lastBadges=null;     // what the last frame drew for the active rev
 // Fallback keeps the page working if settings.js is not shipped (e.g. an older staged payload).
 const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,reversal:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true},cbs=[];
  return {layers:l,onChange:f=>cbs.push(f),set(k,v){l[k]=!!v;cbs.forEach(f=>f());},relabel(){},setLiveStatus(){}};})();
+// Feedback 3: the MSS pullback filter (delta) is the one setting that changes the CALCULATION. undefined = the engine default (20 / 40 %).
+const structPolicy=()=>P.structure?P.structure.policy():undefined;
 const layers=P.layers;
 // Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
 let zoomF=40,visibleBars=40,viewRight=null,gesture=null,dragMoved=false;
@@ -80,7 +82,8 @@ function severity(ev){
  if(ev.kind==='swing'&&ev.severity==='error')return '#f87988';
  if(ev.kind==='swing'&&ev.severity==='neutral')return '#9cabb8';
  if(ev.kind==='major_reversal')return ev.data?.direction==='up'?'#55e4be':'#fa7989';
- if(ev.kind==='mss_weak')return '#ecc17f';
+ if(ev.kind==='mss_weak'||ev.kind==='mss_pending')return '#ecc17f';
+ if(ev.kind==='mss_cancelled')return '#9cabb8';
  if(ev.kind==='cisd')return '#9bb6ff';
  if(ev.kind.startsWith('major_'))return '#80b7ff';
  if(ev.kind.startsWith('internal_'))return '#e8bc82';
@@ -107,7 +110,7 @@ const noteInput=evt=>{if(diagnostics&&!inputTs)inputTs=evt.timeStamp;};
 function rebuildHead(){
  stream=null;headAnalysis=null;
  if(!liveMode)return;
- stream=ADV.createStream();
+ stream=ADV.createStream(structPolicy());
  for(const candle of candles)stream.append(candle);
  headAnalysis=stream.current();
 }
@@ -115,7 +118,7 @@ function getAnalysis(i){
  if(headAnalysis&&i===candles.length-1)return headAnalysis;
  if(cache.has(i))return cache.get(i);
  const result=E.analyzePrefix(candles,i);
- const advanced=ADV.analyzeAdvancedPrefix(candles,i,result);
+ const advanced=ADV.analyzeAdvancedPrefix(candles,i,result,structPolicy());
  result.advanced=advanced;
  result.events=[...result.events,...advanced.events].sort((a,b)=>a.at-b.at);
  cache.set(i,result);if(cache.size>(liveMode?4:140))cache.delete(cache.keys().next().value);
@@ -180,9 +183,25 @@ function pivotWithTime(p){
  const raw=candles[p.index]?.time;
  return pivotPrice(p.price)+(raw?' · '+raw.slice(0,16).replace('T',' ')+(datasetDetails?.meta?.timezone?' '+datasetDetails.meta.timezone:''):'');
 }
+const stampOf=i=>candles[i]?candles[i].time.slice(0,16).replace('T',' '):'#'+i;
+// Feedback 3: the delta of the CURRENT Major pair (external.pullback) and the pending MSS (mss.pending), both from the analysis at the cursor.
+// Pending is a status only: it never reaches the reversal slot, the banner, the primary notification or the chart's MSS line.
+function renderPullbackAndPending(a){
+ const pb=a.external.pullback,el=$('feedPullback'),line=pb?I.pullbackText(pb,lang,{timeOf:stampOf}):'';
+ el.hidden=!line;el.textContent=line;el.title=pb?I.pullbackTip(pb,lang):'';el.dataset.verdict=line?pb.verdict:'';
+ const p=a.mss&&a.mss.pending,box=$('mssPending'),chip=$('mssPendingChip');
+ box.hidden=chip.hidden=!p;
+ if(!p){box.dataset.direction=chip.dataset.direction='';$('mssPendingText').textContent=$('mssPendingDetail').textContent=chip.textContent='';return;}
+ const down=p.direction==='down',level=I.num(p.edge);
+ box.dataset.direction=chip.dataset.direction=p.direction;
+ $('mssPendingText').textContent=t(down?'pendingBelow':'pendingAbove',{level});
+ $('mssPendingDetail').textContent=t('pendingDetail',{which:t(down?'pendingLow':'pendingHigh'),major:I.num(p.majorLevel),main:t(a.external.trend==='up'?'metaUp':'metaDown'),level});
+ chip.textContent=t('pendingChip',{arrow:revArrow(p.direction),level});chip.title=$('mssPendingText').textContent;
+}
 function updateStructureSnapshot(){
  const a=analysis?.advanced;if(!a)return;
  const e=a.external,n=a.internal;
+ renderPullbackAndPending(a);
  for(const [name,obj,phase] of [['major',e,e.phase],['internal',n,n.phase]]){
   const strip=$(name+'Strip');strip.dataset.trend=obj.trend;
   $(name+'Direction').textContent=structureDirection(obj.trend,phase);
@@ -363,6 +382,17 @@ function updateFeed(animate){
  renderFvgPanel();
  syncPinned();
 }
+// A change of the pullback filter re-analyses the WHOLE series from candle 0 (every cached prefix, the live head and both projection memos are
+// dropped) while the cursor, zoom, pan, price range and drawings stay where they are. It is a recompute, not news: the notification high-water
+// marks restart from what the new analysis already shows, so no old MSS / FVG is announced again.
+function applyStructure(){
+ if(!candles.length)return;
+ cache=new Map();rebuildHead();projMemo=null;fvgMemo=null;auditKey='';$('fvgSection').dataset.key='';
+ notifyState={};fvgNotifyState={};notifyLast=null;transition=null;
+ analysis=getAnalysis(current);
+ updateTop();updateFeed(false);schedule();
+}
+if(P.structure)P.structure.onChange(applyStructure);
 function measure(){
  const canvas=$('chart'),r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=Math.max(0,r.width),h=Math.max(0,r.height);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
@@ -833,6 +863,9 @@ $('exportAudit').addEventListener('click',()=>{
   fvgs:a.fvgs,   // RAW ledger (audit); the display decision per zone is in fvg_projection
   fvg_projection:(p=>({version:p.version,policy:p.policy,scopeKey:p.scopeKey,cursor:p.cursor,activeLeg:p.leg,visibleIds:p.visible.map(z=>z.id),counts:p.counts,decisions:p.decisions}))(fvgProjection()),
   reversal_projection:(p=>({version:p.version,policy:p.policy,scopeKey:p.scopeKey,cursor:p.cursor,activeId:p.active?p.active.id:null,anchor:p.anchor,superseded:p.superseded,rejected:p.rejected,counts:p.counts}))(reversalProjection()),
+  structure_policy:(c=>({id:'fb3-pullback-delta-v1',deltaMin:c.deltaMin,deltaMax:c.deltaMax,deltaMinPct:P.structure?P.structure.get().minPct:20,deltaMaxPct:P.structure?P.structure.get().maxPct:40,
+                         isDefault:P.structure?P.structure.isDefault():true,insideBarGate:'fb3-inside-bar-gate-v1'}))(a.policy),
+  pullback:a.external.pullback||null,mss_pending:a.mss.pending||null,
   policy:{source:'ADV S3-14 + REV S3-8',majorSelection:'provisional',mssTolerance:0,noLookahead:true,
           majorSlot:'fb2-major-slot-v1: only confirmed S+; B, C and Internal are audit-only',fvgDisplay:'feedback2_candidate_v1 (PROPOSED, not owner-approved)'},
   note:'Replay pattern assessment. No financial advice; Main/Internal rules are provisional.'

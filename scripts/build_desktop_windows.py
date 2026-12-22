@@ -17,7 +17,7 @@ function calculate(q) {
  const {candles,end}=q;
  if(!Array.isArray(candles)||!Number.isInteger(end)||end!==candles.length-1||end<0||candles.length>25000)throw Error('Invalid closed prefix');
  const result=E.analyzePrefix(candles,end);
- const advanced=A.analyzeAdvancedPrefix(candles,end,result);
+ const advanced=A.analyzeAdvancedPrefix(candles,end,result,q.policy);
  result.advanced=advanced;
  result.events=[...result.events,...advanced.events].sort((a,b)=>a.at-b.at);
  return result;
@@ -40,6 +40,9 @@ BRIDGE = """/*MSAS native bridge (G5): persistent native engine session, asynchr
 const NB=(()=>{
  const PAGE=((window.crypto&&crypto.randomUUID)?crypto.randomUUID():Math.random().toString(36).slice(2))+'-'+Date.now().toString(36);
  let seq=0,rid=0,S=null,inflight=null,want=null,backoff=0,timer=null,shownError=false,resyncs=0;
+ /*Feedback 3: the MSS pullback policy (studio.js structPolicy) belongs to the session. A different policy is a new session revision (a full `open`),
+   never an append / rebase, and every request carries it, so the native side refuses (STALE) any result computed under another policy.*/
+ const polKey=()=>{const p=structPolicy();return p?p.deltaMin+'/'+p.deltaMax:'default';};
  const st={sent:0,ok:0,late:0,resync:0,superseded:0,errors:0,bytes:0,rt:[],parse:[],paint:[],native:[],painted:[]};
  const rec=(a,v)=>{a.push(v);if(a.length>512)a.shift();};
  /*nbRebuild*/function nbRebuild(e,base,rows){
@@ -53,13 +56,14 @@ const NB=(()=>{
  }/*end nbRebuild*/
  const EMPTY=()=>({pending:true,candles:[],zones:[],insideByIndex:[],swings:[],path:[],confirmed:[],accepted:[],events:[],trend:'unknown',reason:'',
   summary:{raw:0,insideRejected:0,ambiguous:0,superseded:0,ignored:0,isbRejected:0,confirmed:0,pending:0,insideCandles:0},lastH:null,lastL:null,end:-1,
-  advanced:{end:-1,external:{trend:'unknown',phase:'uninitialized',majorHigh:null,majorLow:null,breakAt:null,breakLevel:null},
+  advanced:{end:-1,external:{trend:'unknown',phase:'uninitialized',majorHigh:null,majorLow:null,breakAt:null,breakLevel:null,pullback:null},
    internal:{trend:'unknown',phase:'uninitialized',internalHigh:null,internalLow:null,protectedHigh:null,protectedLow:null,pendingDirection:null,pendingBreakAt:null,confirmed:false},
-   mss:{tolerance:0,last:null,lastWeak:null},cisd:{reference:null,last:null},events:[],roleChanges:[],fvgs:[],acceptedCount:0,policy:{}}});
+   mss:{tolerance:0,last:null,lastWeak:null,pending:null},cisd:{reference:null,last:null},events:[],roleChanges:[],fvgs:[],acceptedCount:0,policy:{}}});
  const lineage=()=>{const m=(datasetDetails&&datasetDetails.meta)||{};return String(m.lineage_id||m.series_key||datasetId||'');};
  const lensOf=r=>({'events':r.events.length,'advanced.events':r.advanced.events.length,'advanced.roleChanges':r.advanced.roleChanges.length,'advanced.fvgs':r.advanced.fvgs.length});
  function plan(){
-  if(!S||S.arr!==candles||S.lineage!==lineage())S={session:PAGE+':'+(++seq),arr:candles,lineage:lineage(),revision:0,acked:null};
+  if(!S||S.arr!==candles||S.lineage!==lineage())S={session:PAGE+':'+(++seq),arr:candles,lineage:lineage(),revision:0,acked:null,pol:polKey()};
+  if(S.pol!==polKey()){S.acked=null;S.pol=polKey();}   // policy changed: the native session is re-opened under the new policy, at a higher revision
   if(!S.acked)return {op:'open',candles:candles.slice()};
   const a=S.acked,n=Math.min(a.length,candles.length);let d=0;while(d<n&&a[d]===candles[d])d++;
   if(d===a.length&&d===candles.length)return null;
@@ -80,16 +84,16 @@ const NB=(()=>{
   const sync=plan();let b=-1;
   for(const k of cache.keys())if(k<i&&k>b)b=k;
   const baseResult=b>=0?cache.get(b):null,rev=sync?S.revision+1:S.revision;
-  const sent={id:++rid,session:S.session,snap:candles.slice(),sync,rev,i,base:b,baseResult,t0:performance.now()};
+  const sent={id:++rid,session:S.session,snap:candles.slice(),sync,rev,i,base:b,baseResult,pol:S.pol,t0:performance.now()};
   inflight=sent;st.sent++;
-  const body={request_id:sent.id,session:S.session,lineage:S.lineage,revision:rev,sync,
+  const body={request_id:sent.id,session:S.session,lineage:S.lineage,revision:rev,sync,policy:structPolicy(),
    analyze:{index:i,count:playing&&!liveMode?Math.min(8,candles.length-i):1,view:'ui',base:baseResult?{index:b,lens:lensOf(baseResult)}:null}};
   fetch('/api/desktop/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
    .then(r=>r.text().then(t=>done(sent,r.status,t)),err=>done(sent,0,String(err&&err.message||err)));
  }
  function done(sent,status,text){
   inflight=null;const t1=performance.now();
-  if(sent.id!==rid||!S||sent.session!==S.session){st.late++;return pump();}
+  if(sent.id!==rid||!S||sent.session!==S.session||sent.pol!==polKey()){st.late++;return pump();}   // late, or computed under a policy that is no longer the chosen one
   let reply=null;try{reply=JSON.parse(text);}catch(_){}
   const t2=performance.now();st.bytes+=text.length;
   if(!reply||reply.session!==sent.session||reply.request_id!==sent.id)return fail(status||'network');
@@ -234,7 +238,7 @@ def stage_payload(destination):
     # cold prefix (same result the incremental stream is tested to equal).
     # Live opens at the head. Avoid starting an extra native engine for bar zero.
     for old,new in (("current=0;analysis=getAnalysis(0);","current=liveMode?initialIndex:0;analysis=getAnalysis(current);"),
-                    ("stream=ADV.createStream();\n for(const candle of candles)stream.append(candle);\n headAnalysis=stream.current();\n",""),
+                    ("stream=ADV.createStream(structPolicy());\n for(const candle of candles)stream.append(candle);\n headAnalysis=stream.current();\n",""),
                     ("headAnalysis=stream.append(c);","headAnalysis=null;")):
         assert js.count(old)==1,old
         js=js.replace(old,new)
@@ -313,8 +317,9 @@ def main():
     for path in (WORK,RELEASE):
         if path.exists(): raise SystemExit("Remove previous generated build directory explicitly: "+str(path))
         path.mkdir()
-    for name in ("engine.js","advanced_engine.js"):
-        run(["git","diff","--exit-code",BASELINE,"--","static/"+name],cwd=ROOT)
+    # engine.js stays frozen at the baseline. advanced_engine.js changed on purpose in Feedback 3 (Inside Bar gate + pullback filter, v7.2):
+    # it is no longer pinned to the old commit; parity() below proves the native build equals the Node engine at every prefix.
+    run(["git","diff","--exit-code",BASELINE,"--","static/engine.js"],cwd=ROOT)
     stage()
     engine=compile_engine()
     parity(engine)

@@ -1,3 +1,5 @@
+> **Feedback 3 (2026-12-22) amends this document.** See `docs/v7/FEEDBACK3_SPEC.md`: the opposing Major is the preceding swing only when `min < delta < max` (default 20-40 %), otherwise the swing before it. The regression values below are for the filter open (0-200 %).
+
 # MSAS V5.5 — Real-time swing confirmation and immediate Major update (user rules 2026-11-21)
 
 These rules supersede the V5.4 selection policy below where they conflict. They come from the user's explicit instruction of 2026-11-21 (real-time feed, closed candles only), not from a new slide.

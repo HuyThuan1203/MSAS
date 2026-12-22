@@ -57,8 +57,8 @@ Object.assign(UI.vi,{
 });
 // V7 settings panel and live-status badge (display only; never affects calculations or alerts).
 Object.assign(UI.en,{
- settings:'Settings',settingsTitle:'Display settings',settingsClose:'Close',settingsReset:'Reset to defaults',
- settingsNote:'Display only. These switches never change calculations, events or alerts.',
+ settings:'Settings',settingsTitle:'Display settings',settingsClose:'Close',settingsReset:'Reset display settings',
+ settingsNote:'Display switches never change calculations, events or alerts. The only exception is the MSS pullback filter under Structure layers: it changes the structure calculation and is stored separately.',
  gSource:'Data source & instrument',gChart:'Chart display',gStructure:'Structure layers',gDrawings:'Drawings & tools',gAppearance:'Appearance & language',gAdvanced:'Advanced diagnostics',
  srcDataset:'Dataset',srcProvider:'Provider',srcSymbol:'Symbol',srcTimeframe:'Timeframe',srcTransport:'Transport',srcStatus:'Feed status',srcFresh:'Freshness',srcNone:'—',
  transportWs:'WebSocket',transportRest:'REST polling',transportReplay:'Offline replay',
@@ -80,8 +80,8 @@ Object.assign(UI.en,{
  presetNote:'Compact: Main trend, MH / ML and S+ alerts. Full analysis: every layer of the earlier default view. Switches below change single layers.'
 });
 Object.assign(UI.vi,{
- settings:'Cài đặt',settingsTitle:'Cài đặt hiển thị',settingsClose:'Đóng',settingsReset:'Về mặc định',
- settingsNote:'Chỉ ảnh hưởng hiển thị. Các công tắc này không đổi phép tính, sự kiện hay cảnh báo.',
+ settings:'Cài đặt',settingsTitle:'Cài đặt hiển thị',settingsClose:'Đóng',settingsReset:'Đặt lại hiển thị',
+ settingsNote:'Các công tắc hiển thị không đổi phép tính, sự kiện hay cảnh báo. Ngoại lệ duy nhất là bộ lọc nhịp hồi MSS trong nhóm Lớp cấu trúc: bộ lọc này đổi phép tính cấu trúc và được lưu riêng.',
  gSource:'Nguồn dữ liệu & công cụ',gChart:'Hiển thị biểu đồ',gStructure:'Lớp cấu trúc',gDrawings:'Vẽ & công cụ',gAppearance:'Giao diện & ngôn ngữ',gAdvanced:'Chẩn đoán nâng cao',
  srcDataset:'Bộ dữ liệu',srcProvider:'Nhà cung cấp',srcSymbol:'Mã',srcTimeframe:'Khung thời gian',srcTransport:'Kênh truyền',srcStatus:'Trạng thái nguồn',srcFresh:'Độ mới',srcNone:'—',
  transportWs:'WebSocket',transportRest:'REST định kỳ',transportReplay:'Phát lại ngoại tuyến',
@@ -147,9 +147,63 @@ Object.assign(UI.vi,{
  railShortcut:'Dòng sự kiện (E)',importShort:'Nạp file',chartSource:'Dữ liệu và công cụ',
  sheetOpen:'Dòng sự kiện: chạm để mở rộng',sheetClose:'Dòng sự kiện: chạm để thu gọn'
 });
+
+// Feedback 3 (docs/v7/FEEDBACK3_SPEC.md): MSS pullback filter (delta) setting, delta line, pending MSS. All wording is authored here for EN and VI.
+Object.assign(UI.en,{
+ structTitle:'MSS pullback filter (delta)',structMin:'Min delta (%)',structMax:'Max delta (%)',
+ structExplain:'delta = 2y/(x1+x2) measures the pullback before a new Major edge. When delta is outside the range, the Major pivot moves back one swing. 0 to 200 % accepts every pullback.',
+ structReset:'Reset delta to 20 / 40',structRange:'0 to 200',
+ structErr_required:'Enter both values as numbers.',structErr_range:'Values must be between 0 and 200.',structErr_order:'Min must be lower than max.',
+ structApplied:'Applied {min}-{max} % to the whole series.',
+ structServerNote:'Push alerts use the server configuration (realtime.mss_delta_min_pct / mss_delta_max_pct), not this setting.',
+ pbAccepted:'Delta {delta}% ({min}-{max}%): level 1 kept ({price}, {time})',
+ pbSmall:'Delta {delta}% ({min}-{max}%): pullback too small, moved back to level 2 ({price}, {time})',
+ pbDeep:'Delta {delta}% ({min}-{max}%): pullback too deep, moved back to level 2 ({price}, {time})',
+ pbFlat:'Delta undefined: the swings do not form a staircase; level 1 kept ({price}, {time})',
+ pbFew:'Delta undefined: fewer than four accepted swings; level 1 kept ({price}, {time})',
+ pbTip:'x1 {x1} · y {y} · x2 {x2}',
+ pendingBelow:'MSS pending: Close must be below {level}',pendingAbove:'MSS pending: Close must be above {level}',
+ pendingDetail:'The Close passed the Major {which} {major} while held by an Inside Bar range. Main stays {main} until a candle outside the range closes beyond {level}.',
+ pendingChip:'PENDING {arrow} {level}',pendingLow:'Low',pendingHigh:'High',
+ mssPendingTitle:'MSS pending (Inside Bar)',
+ mssPendingDetail:'Close {close} passed Major {which} {major} but is still held by the Inside Bar range of mother candle {time}. A Close {side} {level} outside the range confirms the MSS. Main is unchanged.',
+ mssMovedTitle:'MSS pending: confirm level moved',
+ mssMovedDetail:'A further Inside Bar range (mother candle {time}) moved the confirm level from {from} to {level}. A Close {side} {level} outside the range confirms the MSS. Major {which} {major} and Main are unchanged.',
+ mssCancelTitle:'Pending MSS cancelled',
+ mssCancelRange:'The Inside Bar range broke on the opposite side. Major {which} {major} stays valid.',
+ mssCancelMajor:'Major {which} {major} is no longer the active level.',
+ sideBelow:'below',sideAbove:'above',
+ mssGatedDetail:'Confirmed after an Inside Bar: a candle outside the range closed {side} the mother candle edge {level} (original Major {major}, pending since {since}).'
+});
+Object.assign(UI.vi,{
+ structTitle:'Bộ lọc nhịp hồi MSS (delta)',structMin:'Delta tối thiểu (%)',structMax:'Delta tối đa (%)',
+ structExplain:'delta = 2y/(x1+x2) đo độ sâu nhịp hồi trước đỉnh/đáy Major mới. Khi delta nằm ngoài khoảng cho phép, Major lùi về một swing. 0 đến 200 % chấp nhận mọi nhịp hồi.',
+ structReset:'Đặt lại delta về 20 / 40',structRange:'0 đến 200',
+ structErr_required:'Hãy nhập cả hai giá trị dạng số.',structErr_range:'Giá trị phải nằm trong khoảng 0 đến 200.',structErr_order:'Giá trị tối thiểu phải nhỏ hơn tối đa.',
+ structApplied:'Đã áp dụng {min}-{max} % cho toàn bộ chuỗi.',
+ structServerNote:'Cảnh báo đẩy dùng cấu hình máy chủ (realtime.mss_delta_min_pct / mss_delta_max_pct), không dùng cài đặt này.',
+ pbAccepted:'Delta {delta}% ({min}-{max}%): giữ mức 1 ({price}, {time})',
+ pbSmall:'Delta {delta}% ({min}-{max}%): nhịp hồi quá nhỏ, lùi về mức 2 ({price}, {time})',
+ pbDeep:'Delta {delta}% ({min}-{max}%): nhịp hồi quá sâu, lùi về mức 2 ({price}, {time})',
+ pbFlat:'Delta không xác định: các swing không tạo thành bậc thang; giữ mức 1 ({price}, {time})',
+ pbFew:'Delta không xác định: chưa đủ bốn swing đã chấp nhận; giữ mức 1 ({price}, {time})',
+ pbTip:'x1 {x1} · y {y} · x2 {x2}',
+ pendingBelow:'MSS chờ xác nhận: Close phải thấp hơn {level}',pendingAbove:'MSS chờ xác nhận: Close phải cao hơn {level}',
+ pendingDetail:'Giá đóng đã vượt Major {which} {major} nhưng còn nằm trong phạm vi Inside Bar. Cấu trúc chính giữ {main} cho đến khi một nến nằm ngoài phạm vi đóng cửa vượt {level}.',
+ pendingChip:'CHỜ {arrow} {level}',pendingLow:'Low',pendingHigh:'High',
+ mssPendingTitle:'MSS chờ xác nhận (Inside Bar)',
+ mssPendingDetail:'Close {close} đã vượt Major {which} {major} nhưng còn nằm trong phạm vi Inside Bar của nến mẹ {time}. Một Close {side} {level} ngoài phạm vi sẽ xác nhận MSS. Cấu trúc chính giữ nguyên.',
+ mssMovedTitle:'MSS chờ xác nhận: mức xác nhận dời',
+ mssMovedDetail:'Một phạm vi Inside Bar xa hơn (nến mẹ {time}) đã dời mức xác nhận từ {from} sang {level}. Một Close {side} {level} ngoài phạm vi sẽ xác nhận MSS. Major {which} {major} và cấu trúc chính giữ nguyên.',
+ mssCancelTitle:'Hủy MSS chờ xác nhận',
+ mssCancelRange:'Phạm vi Inside Bar bị phá về phía ngược lại. Major {which} {major} vẫn hiệu lực.',
+ mssCancelMajor:'Major {which} {major} không còn là mức đang hiệu lực.',
+ sideBelow:'thấp hơn',sideAbove:'cao hơn',
+ mssGatedDetail:'Xác nhận sau Inside Bar: một nến ngoài phạm vi đã đóng cửa {side} biên nến mẹ {level} (Major gốc {major}, chờ từ {since}).'
+});
 const KIND={
- en:{major_established:'MAIN · ESTABLISHED',major_continuation:'MAIN · CONTINUATION',major_reversal:'MSS · S+ STRONG',major_updated:'MAIN · LEVELS UPDATED',internal_established:'INTERNAL · IDENTIFIED',internal_reversal:'INTERNAL · REVERSAL',internal_confirmed:'INTERNAL · CONFIRMED',mss_weak:'MSS · C WEAK',cisd:'CISD · B EARLY',start:'REPLAY STARTED',inside:'INSIDE BAR',breakout:'MOTHER RANGE BREAK',swing:'LOCAL SWING',replace:'SWING REPLACEMENT',pair:'OPPOSITE SWING',classification:'STRUCTURE',trend:'TREND CHANGE'},
- vi:{major_established:'CHÍNH · KHỞI TẠO',major_continuation:'CHÍNH · TIẾP DIỄN',major_reversal:'MSS · S+ MẠNH',major_updated:'CHÍNH · MAJOR CẬP NHẬT',internal_established:'PHỤ · NHẬN DIỆN',internal_reversal:'PHỤ · ĐẢO CHIỀU',internal_confirmed:'PHỤ · XÁC NHẬN',mss_weak:'MSS · C YẾU',cisd:'CISD · B SỚM',start:'KHỞI TẠO',inside:'INSIDE BAR',breakout:'PHÁ BIÊN',swing:'SWING CỤC BỘ',replace:'DỜI SWING',pair:'XÁC NHẬN CẶP',classification:'CẤU TRÚC',trend:'ĐỔI XU HƯỚNG'}
+ en:{major_established:'MAIN · ESTABLISHED',major_continuation:'MAIN · CONTINUATION',major_reversal:'MSS · S+ STRONG',major_updated:'MAIN · LEVELS UPDATED',internal_established:'INTERNAL · IDENTIFIED',internal_reversal:'INTERNAL · REVERSAL',internal_confirmed:'INTERNAL · CONFIRMED',mss_weak:'MSS · C WEAK',cisd:'CISD · B EARLY',start:'REPLAY STARTED',inside:'INSIDE BAR',breakout:'MOTHER RANGE BREAK',swing:'LOCAL SWING',replace:'SWING REPLACEMENT',pair:'OPPOSITE SWING',classification:'STRUCTURE',trend:'TREND CHANGE',mss_pending:'MSS · PENDING',mss_cancelled:'MSS · PENDING CANCELLED'},
+ vi:{major_established:'CHÍNH · KHỞI TẠO',major_continuation:'CHÍNH · TIẾP DIỄN',major_reversal:'MSS · S+ MẠNH',major_updated:'CHÍNH · MAJOR CẬP NHẬT',internal_established:'PHỤ · NHẬN DIỆN',internal_reversal:'PHỤ · ĐẢO CHIỀU',internal_confirmed:'PHỤ · XÁC NHẬN',mss_weak:'MSS · C YẾU',cisd:'CISD · B SỚM',start:'KHỞI TẠO',inside:'INSIDE BAR',breakout:'PHÁ BIÊN',swing:'SWING CỤC BỘ',replace:'DỜI SWING',pair:'XÁC NHẬN CẶP',classification:'CẤU TRÚC',trend:'ĐỔI XU HƯỚNG',mss_pending:'MSS · CHỜ XÁC NHẬN',mss_cancelled:'MSS · HỦY CHỜ'}
 };
 function text(key,lang='en',params={}){
  let tmpl=(UI[lang]||UI.en)[key]??UI.en[key]??key;
@@ -162,7 +216,7 @@ function eventLabel(kind,lang='en'){return (KIND[lang]||KIND.en)[kind]||'EVENT';
 // VI text comes from the engine audit; only EN appends the note here.
 // opts.primary (hero / rail): the raw FVG sentence is dropped; only a projected-eligible FVG may be shown on a primary surface (Feedback 2).
 function eventText(e,lang='en',opts={}){
- const t=baseEventText(e,lang),f=e.data?.fvg;
+ const t=baseEventText(e,lang,opts),f=e.data?.fvg;
  if(opts.primary){
   if(lang==='vi'&&f){ // the engine appended exactly this sentence to the VI audit detail (advanced_engine.js log())
    const sfx=` FVG ${f.direction==='up'?'↑':'↓'} ${f.strength==='strong'?'mạnh':'yếu'} (nến thứ 3 đóng tại ${f.at}) bổ trợ độ mạnh đảo chiều.`;
@@ -173,7 +227,40 @@ function eventText(e,lang='en',opts={}){
  if(lang==='vi'||!f)return t;
  return {title:t.title,detail:t.detail+` ${f.strength==='strong'?'Strong':'Weak'} FVG ${f.direction==='up'?'↑':'↓'} (3rd candle closed at ${f.at}) supports the reversal strength.`};
 }
-function baseEventText(e,lang='en'){
+// Feedback 3 helpers. Numbers keep the precision of the source data (no forced 2 decimals); percentages keep the precision needed so a
+// rounded delta never lands on a bound it did not reach.
+const num=v=>v==null?'-':Number(v).toLocaleString('en-US',{maximumFractionDigits:8});
+const pctPlain=v=>String(Number((v*100).toPrecision(12)));
+function pctDelta(v,bounds){
+ let t=String(Number((v*100).toFixed(2)));
+ if(bounds.some(b=>v!==b&&pctPlain(b)===t))t=String(Number((v*100).toFixed(6)));
+ return t;
+}
+const stamp=(opts,i)=>opts&&opts.timeOf&&Number.isInteger(i)?opts.timeOf(i):Number.isInteger(i)?'#'+i:'-';
+const PB_KEY={accepted:'pbAccepted',pullback_too_small:'pbSmall',pullback_too_deep:'pbDeep',not_a_staircase:'pbFlat',not_enough_swings:'pbFew'};
+/** One localized line for external.pullback (engine v7.2 `pullback`): delta, the allowed range and the level that became the opposing Major. */
+function pullbackText(pb,lang='en',opts={}){
+ if(!pb||!PB_KEY[pb.verdict])return '';
+ const lv=pb[pb.selected]||pb.level1;
+ return text(PB_KEY[pb.verdict],lang,{delta:pb.delta===null||pb.delta===undefined?'':pctDelta(pb.delta,[pb.min,pb.max]),min:pctPlain(pb.min),max:pctPlain(pb.max),
+  price:num(lv&&lv.price),time:stamp(opts,lv&&lv.index)});
+}
+function pullbackTip(pb,lang='en'){return pb&&pb.delta!==null&&pb.delta!==undefined?text('pbTip',lang,{x1:num(pb.x1),y:num(pb.y),x2:num(pb.x2)}):'';}
+/** mss_pending / mss_cancelled in both languages (never parsed from the engine's Vietnamese audit text). */
+function pendingText(e,lang,opts){
+ const d=e.data||{},down=d.direction==='down',which=text(down?'pendingLow':'pendingHigh',lang);
+ if(e.kind==='mss_pending'){
+  const moved=d.movedFrom!==null&&d.movedFrom!==undefined,side=text(down?'sideBelow':'sideAbove',lang);
+  // The first event of a pending MSS has movedFrom null; a later one moves the confirm level further from the Major (spec A5).
+  return moved?{title:text('mssMovedTitle',lang),detail:text('mssMovedDetail',lang,{time:stamp(opts,d.motherIndex),from:num(d.movedFrom),level:num(d.confirmLevel),side,which,major:num(d.majorLevel)})}:
+   {title:text('mssPendingTitle',lang),detail:text('mssPendingDetail',lang,{close:num(d.close),which,major:num(d.majorLevel),time:stamp(opts,d.motherIndex),side,level:num(d.confirmLevel)})};
+ }
+ if(e.kind==='mss_cancelled')return {title:text('mssCancelTitle',lang),
+  detail:text(d.reason==='range_broken_opposite'?'mssCancelRange':'mssCancelMajor',lang,{which,major:num(d.majorLevel)})};
+ return null;
+}
+function baseEventText(e,lang='en',opts={}){
+ const pend=pendingText(e,lang,opts);if(pend)return pend;
  if(lang==='vi')return {title:e.title,detail:e.detail};
  const d=e.data||{}, price=x=>x==null?'pending':fmt(x),up=d.direction==='up',direction=dir(d.direction);
  switch(e.kind){
@@ -191,10 +278,12 @@ function baseEventText(e,lang='en'){
  case 'trend':return {title:d.direction==='up'?'UP structure confirmed':d.direction==='down'?'DOWN structure confirmed':'Structure returned to UNKNOWN',detail:d.direction==='up'?'Latest accepted pivots satisfy HH + HL.':d.direction==='down'?'Latest accepted pivots satisfy LH + LL.':'The latest pivot pairs are not aligned; do not infer a sideways market.'};
  case 'major_established':return {title:`Main ${direction} structure established`,detail:`Major High ${price(d.majorHigh)}; Major Low ${price(d.majorLow)}. Based on accepted alternating swings and HH+HL / LH+LL.`};
  case 'major_continuation':return {title:`Main ${direction} continuation`,detail:`Close ${price(d.close)} crossed ${up?'above Major High':'below Major Low'} ${price(d.brokenLevel)}. Waiting for an eligible new swing before updating the Major pair.`};
- case 'major_reversal':return {title:`S+ · Strong MSS: Main shifts to ${direction}`,detail:`Close ${price(d.close)} ${up?'exceeds Major High':'breaks below Major Low'} ${price(d.brokenLevel)} (tolerance 0). Opposite Major retained at ${price(d.retainedLevel)}; new pivot waits for an eligible swing.`};
+ case 'major_reversal':return {title:`S+ · Strong MSS: Main shifts to ${direction}`,detail:d.confirmation==='inside_bar_breakout'?
+  `Close ${price(d.close)}. ${text('mssGatedDetail','en',{side:text(up?'sideAbove':'sideBelow','en'),level:num(d.brokenLevel),major:num(d.majorLevel),since:stamp(opts,d.pendingSince)})} Opposite Major retained at ${price(d.retainedLevel)}; new pivot waits for an eligible swing.`:
+  `Close ${price(d.close)} ${up?'exceeds Major High':'breaks below Major Low'} ${price(d.brokenLevel)} (tolerance 0). Opposite Major retained at ${price(d.retainedLevel)}; new pivot waits for an eligible swing.`};
  case 'mss_weak':return {title:'C · Weak MSS attempt (wick only)',detail:`Wick ${price(d.wick)} crossed ${up?'Major High':'Major Low'} ${price(d.brokenLevel)}, but the candle body closed back inside at ${price(d.close)}. Main ${dir(d.mainTrend)} is unchanged.`};
  case 'cisd':return {title:'B · CISD (early delivery shift)',detail:`Close ${price(d.close)} crossed the first Open ${price(d.referenceOpen)} of the last ${d.mainTrend==='down'?'bearish':'bullish'} candle cluster (bar ${d.referenceStartIndex}). Main ${dir(d.mainTrend)} is NOT reversed.`};
- case 'major_updated':return {title:'Major High / Low updated',detail:`Major High ${price(d.majorHigh)}; Major Low ${price(d.majorLow)}. ${d.selection==='confirmed_swing_outside_major'?`A confirmed swing outside the previous ${up?'Major High':'Major Low'} ${price(d.previousEdge)} becomes the new edge; the opposite Major moves to the swing immediately preceding it.`:'Levels use accepted swings of the confirmed wave.'}`};
+ case 'major_updated':return {title:'Major High / Low updated',detail:`Major High ${price(d.majorHigh)}; Major Low ${price(d.majorLow)}. ${d.selection==='confirmed_swing_outside_major'?`A confirmed swing outside the previous ${up?'Major High':'Major Low'} ${price(d.previousEdge)} becomes the new edge; the opposite Major moves to the swing immediately preceding it.`:'Levels use accepted swings of the confirmed wave.'} ${pullbackText(d.pullback,'en',opts)}`.trim()};
  case 'internal_established':return {title:`Internal ${direction} structure identified`,detail:`Accepted internal pivots satisfy ${up?'HH + HL':'LH + LL'} inside the Major range; main trend is unchanged.`};
  case 'internal_reversal':return {title:`Internal reversal to ${direction} · pending`,detail:`Close ${price(d.close)} crossed ${up?'Internal SH':'Internal SL'} ${price(d.brokenLevel)}. Main ${dir(d.majorDirection)} is unchanged; waiting for ${up?'HH + HL':'LH + LL'} confirmation.`};
  case 'internal_confirmed':return {title:`Internal ${direction} structure confirmed`,detail:'An eligible sequence of internal pivots confirms HH + HL or LH + LL in the new direction.'};
@@ -207,6 +296,6 @@ function serverError(error,lang='en'){
  if(lang==='en')return text(known[code]||'errorGeneral','en')+(code?` [${code}]`:'');
  return error?.message||text(known[code]||'errorGeneral','vi');
 }
-return {UI,KIND,text,eventLabel,eventText,serverError};
+return {UI,KIND,text,eventLabel,eventText,serverError,pullbackText,pullbackTip,num,pctPlain};
 });
 

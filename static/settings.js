@@ -4,6 +4,11 @@
  * visible). They are never read by the engines, never change an analysis object,
  * the notification feed content or any alert subscription.
  *
+ * ONE exception, kept apart on purpose (Feedback 3): the MSS pullback filter (delta min / max, %) CHANGES the structure
+ * calculation. It is not a preference: it lives under its OWN key `msas.structure.v1` ({v:1,minPct,maxPct}), is never part of
+ * `msas.prefs.v1`, is not touched by 'Reset display settings' (it has its own reset), and is handed to the engines as an explicit
+ * policy by studio.js. Invalid or corrupt stored values fall back to 20 / 40; an invalid entry is refused and never stored.
+ *
  * Preferences persist in localStorage `msas.prefs.v1` as {v:3,layers:{...}} and are
  * read synchronously at load (before studio.js draws). A tiny inline script in
  * index.html mirrors the two CSS-driven switches onto <html> before first paint.
@@ -109,7 +114,28 @@ function classifyLive(view){
  }
  return s;
 }
-return {KEY,SEEN,SCHEMA,DEFAULTS,LEGACY_DEFAULTS,KEYS,parse,serialize,effective,load,hasLegacyTraces,DELAYED_MS,STALE_MS,classifyLive};
+/* ---- MSS pullback filter (delta), Feedback 3 ------------------------------------------------------------------------------------------ */
+const STRUCT_KEY='msas.structure.v1',STRUCT_DEFAULT=Object.freeze({minPct:20,maxPct:40}),STRUCT_LIMIT=200;
+/** Validate a min / max pair (percent). Accepts numbers or numeric text; returns null when valid, else 'required' | 'range' | 'order'. */
+function checkStructure(min,max){
+ const num=v=>typeof v==='number'?v:typeof v==='string'&&v.trim()!==''?Number(v):NaN;
+ const a=num(min),b=num(max);
+ if(!Number.isFinite(a)||!Number.isFinite(b))return 'required';
+ if(a<0||b<0||a>STRUCT_LIMIT||b>STRUCT_LIMIT)return 'range';
+ return a<b?null:'order';
+}
+const pctToPolicy=(minPct,maxPct)=>({deltaMin:minPct/100,deltaMax:maxPct/100});
+/** raw localStorage text -> {minPct,maxPct,status:'none'|'ok'|'corrupt'}; anything unreadable or out of range is the default. */
+function parseStructure(raw){
+ if(raw===null||raw===undefined||raw==='')return {...STRUCT_DEFAULT,status:'none'};
+ let o;try{o=JSON.parse(raw);}catch(_){return {...STRUCT_DEFAULT,status:'corrupt'};}
+ if(!o||typeof o!=='object'||Array.isArray(o)||typeof o.minPct!=='number'||typeof o.maxPct!=='number'||checkStructure(o.minPct,o.maxPct)!==null)
+  return {...STRUCT_DEFAULT,status:'corrupt'};
+ return {minPct:o.minPct,maxPct:o.maxPct,status:'ok'};
+}
+const serializeStructure=(minPct,maxPct)=>JSON.stringify({v:1,minPct,maxPct});
+return {KEY,SEEN,SCHEMA,DEFAULTS,LEGACY_DEFAULTS,KEYS,parse,serialize,effective,load,hasLegacyTraces,DELAYED_MS,STALE_MS,classifyLive,
+ STRUCT_KEY,STRUCT_DEFAULT,STRUCT_LIMIT,checkStructure,pctToPolicy,parseStructure,serializeStructure};
 });
 
 (function(){
@@ -133,6 +159,27 @@ try{
 }catch(_){}
 const layers=Core.effective(explicit);
 const listeners=[];
+// MSS pullback filter state (own storage key; see the header).
+let struct={minPct:Core.STRUCT_DEFAULT.minPct,maxPct:Core.STRUCT_DEFAULT.maxPct};
+try{
+ const raw=localStorage.getItem(Core.STRUCT_KEY),r=Core.parseStructure(raw);
+ struct={minPct:r.minPct,maxPct:r.maxPct};
+ if(r.status==='corrupt'&&raw!==null&&localStorage.getItem(Core.STRUCT_KEY+'.corrupt')===null)localStorage.setItem(Core.STRUCT_KEY+'.corrupt',raw);
+}catch(_){}
+const structListeners=[];
+const structIsDefault=()=>struct.minPct===Core.STRUCT_DEFAULT.minPct&&struct.maxPct===Core.STRUCT_DEFAULT.maxPct;
+const structPolicy=()=>Core.pctToPolicy(struct.minPct,struct.maxPct);
+/** Apply a pair: refused (returns the error code, nothing stored, nothing recomputed) unless 0 <= min < max <= 200. */
+function setStructure(min,max){
+ const err=Core.checkStructure(min,max);if(err)return err;
+ const a=Number(min),b=Number(max);
+ if(a===struct.minPct&&b===struct.maxPct)return null;
+ struct={minPct:a,maxPct:b};
+ try{if(structIsDefault())localStorage.removeItem(Core.STRUCT_KEY);else localStorage.setItem(Core.STRUCT_KEY,Core.serializeStructure(a,b));}catch(_){}
+ for(const f of structListeners)try{f(structPolicy());}catch(e){console.error(e);}
+ return null;
+}
+const resetStructure=()=>setStructure(Core.STRUCT_DEFAULT.minPct,Core.STRUCT_DEFAULT.maxPct);
 function persist(){try{localStorage.setItem(KEY,Core.serialize(explicit));}catch(_){}}
 function applyDom(){
  const d=document.documentElement;
@@ -161,7 +208,7 @@ const presetOf=()=>Object.keys(PRESETS).find(n=>Object.keys(DEFAULTS).every(k=>l
 const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
  {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
- {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['reversal','lyReversal'],['fvg','lyFvg'],['fvgZones','lyFvgZones']]},
+ {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['reversal','lyReversal'],['fvg','lyFvg'],['fvgZones','lyFvgZones']],build:buildStructure},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
  {id:'advanced',title:'gAdvanced',open:false,rows:[['raw','lyCandidates'],['advancedPanels','lyAdvPanels']],build:buildAdvanced}
@@ -182,6 +229,32 @@ function buildPresets(sec){
  sec.append(box,span('presetNote','set-note'));
 }
 function syncPresets(){for(const b of document.querySelectorAll('#settingsDialog [data-preset]'))b.setAttribute('aria-pressed',String(b.dataset.preset===presetOf()));}
+// MSS pullback filter (delta). Both fields are validated together; a valid pair is applied at once, an invalid one only shows the message.
+function buildStructure(sec){
+ const box=document.createElement('fieldset');box.className='set-struct';box.id='structFilter';
+ const lg=document.createElement('legend');lg.dataset.i18n='structTitle';lg.textContent=t('structTitle');
+ const mk=(id,key,value)=>{
+  const l=document.createElement('label');l.className='set-row set-num';
+  const i=document.createElement('input');i.type='number';i.id=id;i.step='any';i.min='0';i.max=String(Core.STRUCT_LIMIT);i.inputMode='decimal';i.value=String(value);
+  i.setAttribute('aria-describedby','structMsg');l.append(span(key),i);return [l,i];
+ };
+ const [lMin,min]=mk('structMin','structMin',struct.minPct),[lMax,max]=mk('structMax','structMax',struct.maxPct);
+ const msg=document.createElement('p');msg.id='structMsg';msg.className='set-note set-struct-msg';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');
+ let shown=null;                                   // the error code on display (null = none), kept so a language switch re-renders it
+ const paint=()=>{
+  box.dataset.invalid=shown?'1':'0';min.setAttribute('aria-invalid',String(!!shown));max.setAttribute('aria-invalid',String(!!shown));
+  msg.textContent=shown?t('structErr_'+shown):'';
+ };
+ const commit=()=>{shown=Core.checkStructure(min.value,max.value);if(!shown)shown=setStructure(min.value,max.value);paint();};
+ for(const i of [min,max]){i.addEventListener('input',()=>{shown=Core.checkStructure(min.value,max.value);paint();});i.addEventListener('change',commit);
+  i.addEventListener('keydown',e=>{if(e.key==='Enter')commit();});}
+ const reset=document.createElement('button');reset.type='button';reset.id='structReset';reset.className='upload-btn';reset.dataset.i18n='structReset';reset.textContent=t('structReset');
+ reset.addEventListener('click',()=>{resetStructure();syncStructure();});
+ box.append(lg,lMin,lMax,msg,span('structExplain','set-note'),span('structServerNote','set-note'),reset);sec.append(box);
+ syncStructure=()=>{min.value=String(struct.minPct);max.value=String(struct.maxPct);shown=null;paint();};
+ relabelStructure=paint;
+}
+let syncStructure=()=>{},relabelStructure=()=>{};
 function buildSource(sec){
  const dl=document.createElement('dl');dl.className='set-info';
  for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh'],['continuity','srcContinuity']]){
@@ -263,7 +336,7 @@ async function loadHealth(){
 function open(){
  if(dialog.open)return;
  opener=document.activeElement instanceof HTMLElement?document.activeElement:$('openSettings');
- applyDom();syncExternal();refreshSource();renderAbout();loadHealth();dialog.showModal();
+ applyDom();syncExternal();syncStructure();refreshSource();renderAbout();loadHealth();dialog.showModal();
  dialog.querySelector('#settingsClose').focus();
 }
 function close(){if(dialog?.open)dialog.close();}
@@ -274,6 +347,7 @@ function syncExternal(){
 function relabel(){
  if(!dialog)return;
  for(const e of dialog.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
+ relabelStructure();
  for(const e of dialog.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
  $('settingsClose').setAttribute('aria-label',t('settingsClose'));
  syncExternal();refreshSource();renderBadge();renderAbout();
@@ -378,6 +452,7 @@ setInterval(()=>{
 
 build();applyDom();
 window.MSASSettings={
+ structure:{get:()=>({...struct}),policy:structPolicy,set:setStructure,reset:resetStructure,isDefault:structIsDefault,key:Core.STRUCT_KEY,onChange:f=>structListeners.push(f),sync:()=>syncStructure()},
  version:Core.SCHEMA,key:KEY,defaults:DEFAULTS,legacyDefaults:LEGACY_DEFAULTS,layers,get:k=>layers[k],set,reset,preset,open,close,relabel,
  explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,
  onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,liveInfo,delayedMs:DELAYED_MS,staleMs:STALE_MS

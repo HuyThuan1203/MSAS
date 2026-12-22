@@ -82,12 +82,17 @@ def x_of(v, i):
 WANT = lambda t: None if t < 12 else 'major_reversal:12:1' if t < 15 else 'major_reversal:15:4'
 
 
+# Feedback 3: these expectations pin the V7.1 Major selection (hand-built fixtures / owner-approved values), so the page runs with the MSS pullback
+# filter OPEN (0-200 %) via its stored setting; the default 20-40 % is covered by tests/test_fb3_ui*.py. Expected values are unchanged.
+OPEN_FILTER = "localStorage.setItem('msas.structure.v1',JSON.stringify({v:1,minPct:0,maxPct:200}))"
+
+
 class Base(unittest.TestCase):
     W, Hh, DPR = 1440, 900, 1
 
     def setUp(self):
         self.ctx, self.page = U.open_page(BROWSER, SERVER.base, self.W, self.Hh, self.DPR, init=[U.TRACE],
-                                          storage="localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{reversal:true,mhml:true,priceLabels:true}}))")
+                                          storage="localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{reversal:true,mhml:true,priceLabels:true}}));" + OPEN_FILTER)
         self.addCleanup(self.ctx.close)
 
     def tearDown(self):

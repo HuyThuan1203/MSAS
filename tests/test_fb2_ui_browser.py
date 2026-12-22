@@ -24,7 +24,10 @@ import fb_u1_support as U  # noqa: E402
 H = U.H
 PW = BROWSER = SERVER = None
 DATASETS = [('btcusd-sample', 40), ('xauusd-sample', 40), ('btcusd-20250618', 48), ('xauusd-20250618', 48)]
-PREFS = "localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{reversal:true,mhml:true,priceLabels:true,fvg:true,fvgZones:true}}));localStorage.setItem('msas.feedCollapsed','0')"
+# Feedback 3: these expectations pin the V7.1 Major selection (hand-built fixtures / owner-approved values), so the page runs with the MSS pullback
+# filter OPEN (0-200 %) via its stored setting; the default 20-40 % is covered by tests/test_fb3_ui*.py. Expected values are unchanged.
+OPEN_FILTER = "localStorage.setItem('msas.structure.v1',JSON.stringify({v:1,minPct:0,maxPct:200}))"
+PREFS = "localStorage.setItem('msas.prefs.v1',JSON.stringify({v:3,layers:{reversal:true,mhml:true,priceLabels:true,fvg:true,fvgZones:true}}));localStorage.setItem('msas.feedCollapsed','0');" + OPEN_FILTER
 WATCH = """
 window.__live=[];
 document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(()=>window.__live.push(document.getElementById('railLive').textContent)).observe(document.getElementById('railLive'),{childList:true,characterData:true,subtree:true});});

@@ -29,10 +29,26 @@ from pathlib import Path
 SESSION_JS = Path(__file__).with_name('desktop_session.js')
 MUTATING = ('open', 'append', 'rebase', 'close')
 MAX_CANDLES = 25000
+DEFAULT_POLICY = {'deltaMin': 0.2, 'deltaMax': 0.4}   # Feedback 3 MSS pullback filter (static/advanced_engine.js DEFAULT_POLICY)
+DELTA_LIMIT = 2
 
 
 class EngineUnavailable(RuntimeError):
     pass
+
+
+def normalize_policy(policy) -> dict:
+    """None -> the default; {'deltaMin','deltaMax'} (fractions, 0 <= min < max <= 2) -> a validated copy. Raises ValueError.
+    Unknown keys are refused rather than silently ignored (a typo must not fall back to the default)."""
+    out = dict(DEFAULT_POLICY)
+    if policy is not None:
+        if not isinstance(policy, dict) or set(policy) - set(out):
+            raise ValueError('structure policy must be an object with deltaMin / deltaMax')
+        out.update(policy)
+    a, b = out['deltaMin'], out['deltaMax']
+    if any(type(v) not in (int, float) or not math.isfinite(v) for v in (a, b)) or not 0 <= a < b <= DELTA_LIMIT:
+        raise ValueError('structure policy: 0 <= deltaMin < deltaMax <= 2 required')
+    return {'deltaMin': a, 'deltaMax': b}
 
 
 def valid_candles(rows) -> bool:
@@ -196,7 +212,7 @@ class NativeEngine:
         self._spawn()
         for sid, s in list(self.sessions.items()):
             hdr, _ = self._exchange({'op': 'open', 'session': sid, 'lineage': s['lineage'],
-                                     'revision': s['revision'], 'candles': s['candles']})
+                                     'revision': s['revision'], 'candles': s['candles'], 'policy': s.get('policy')})
             if not hdr.get('ok'):
                 raise EngineUnavailable(f"reopen failed: {hdr.get('code')}")
 
@@ -205,7 +221,7 @@ class NativeEngine:
         op, sid = msg['op'], msg.get('session')
         if op == 'open':
             self.sessions[sid] = {'lineage': msg.get('lineage', ''), 'revision': msg['revision'],
-                                  'candles': list(msg['candles'])}
+                                  'candles': list(msg['candles']), 'policy': msg.get('policy')}
             while len(self.sessions) > self.max_sessions:
                 old, _ = self.sessions.popitem(last=False)
                 try:
@@ -279,6 +295,11 @@ def handle_request(engine: NativeEngine, body: dict) -> tuple[int, bytes]:
     if not isinstance(sid, str) or not 0 < len(sid) <= 120 or type(body.get('revision')) is not int:
         return 422, b'{"ok":false,"code":"BAD_REQUEST"}'
     out = {'request_id': rid, 'session': sid, 'revision': body['revision'], 'ok': True}
+    try:       # the pullback policy of this request: a bad one is refused here, before the engine sees anything
+        policy = normalize_policy(body.get('policy'))
+    except ValueError:
+        return 422, b'{"ok":false,"code":"BAD_POLICY"}'
+    out['policy'] = policy
     sync = body.get('sync')
     if sync is not None:
         if not isinstance(sync, dict) or sync.get('op') not in ('open', 'append', 'rebase') \
@@ -286,6 +307,8 @@ def handle_request(engine: NativeEngine, body: dict) -> tuple[int, bytes]:
             return 422, b'{"ok":false,"code":"BAD_CANDLE"}'
         msg = {'op': sync['op'], 'session': sid, 'lineage': str(body.get('lineage') or '')[:200],
                'revision': body['revision'], 'candles': sync['candles']}
+        if sync['op'] == 'open':
+            msg['policy'] = policy
         if sync['op'] == 'append':
             msg['base'] = sync.get('base')
         elif sync['op'] == 'rebase':
@@ -300,7 +323,7 @@ def handle_request(engine: NativeEngine, body: dict) -> tuple[int, bytes]:
         if not isinstance(req, dict):
             return 422, b'{"ok":false,"code":"BAD_REQUEST"}'
         msg = {'op': 'analyze', 'session': sid, 'revision': body['revision'], 'index': req.get('index'),
-               'count': req.get('count', 1), 'view': 'full' if req.get('view') == 'full' else 'ui'}
+               'count': req.get('count', 1), 'view': 'full' if req.get('view') == 'full' else 'ui', 'policy': policy}
         base = req.get('base')
         if isinstance(base, dict) and type(base.get('index')) is int and isinstance(base.get('lens'), dict):
             msg['base'] = {'index': base['index'], 'lens': {str(k): v for k, v in base['lens'].items() if type(v) is int}}
@@ -316,6 +339,6 @@ def _err(out: dict, hdr: dict) -> tuple[int, bytes]:
     code = hdr.get('code') or 'ENGINE_ERROR'
     out.update(ok=False, code=code)
     status = {'BUSY': 503, 'ENGINE_UNAVAILABLE': 503, 'TIMEOUT': 503, 'STOPPED': 503, 'SUPERSEDED': 200}.get(code, 409)
-    if code in ('BAD_CANDLE', 'BAD_REQUEST', 'TOO_LARGE', 'BAD_INDEX', 'UNKNOWN_OP'):
+    if code in ('BAD_CANDLE', 'BAD_REQUEST', 'BAD_POLICY', 'TOO_LARGE', 'BAD_INDEX', 'UNKNOWN_OP'):
         status = 422
     return status, json.dumps(out, separators=(',', ':')).encode('utf-8')

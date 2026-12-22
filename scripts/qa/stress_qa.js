@@ -9,14 +9,18 @@ const fs=require('node:fs'), path=require('node:path'), crypto=require('node:cry
 const assert=require('node:assert/strict');
 const E=require('../../static/engine.js'), A=require('../../static/advanced_engine.js');
 const ROOT=path.resolve(__dirname,'../..');
-const cfg={cases:240,bars:96,seed:20261118,out:'qa-artifacts/stress-report.json',emitFixtures:null,fixtures:16,prefixes:9};
+const cfg={cases:240,bars:96,seed:20261118,out:'qa-artifacts/stress-report.json',emitFixtures:null,fixtures:16,prefixes:9,policy:'default'};
 for(let i=2;i<process.argv.length;i++){
- const m=process.argv[i].match(/^--(cases|bars|seed|out|emit-fixtures|fixtures|prefixes)=(.*)$/);
+ const m=process.argv[i].match(/^--(cases|bars|seed|out|emit-fixtures|fixtures|prefixes|policy)=(.*)$/);
  if(!m)throw Error('Unknown argument: '+process.argv[i]);
  const key=m[1]==='emit-fixtures'?'emitFixtures':m[1];
- cfg[key]=['out','emitFixtures'].includes(key)?m[2]:Number(m[2]);
+ cfg[key]=['out','emitFixtures','policy'].includes(key)?m[2]:Number(m[2]);
 }
-if(!Number.isInteger(cfg.cases)||cfg.cases<12||cfg.cases>4000||!Number.isInteger(cfg.bars)||cfg.bars<16||cfg.bars>600||!Number.isInteger(cfg.seed)||!Number.isInteger(cfg.fixtures)||cfg.fixtures<0||cfg.fixtures>100||!Number.isInteger(cfg.prefixes)||cfg.prefixes<2||cfg.prefixes>30)throw Error('Invalid QA parameters');
+if(!Number.isInteger(cfg.cases)||cfg.cases<12||cfg.cases>4000||!Number.isInteger(cfg.bars)||cfg.bars<16||cfg.bars>600||!Number.isInteger(cfg.seed)||!Number.isInteger(cfg.fixtures)||cfg.fixtures<0||cfg.fixtures>100||!Number.isInteger(cfg.prefixes)||cfg.prefixes<2||cfg.prefixes>30||!['default','open'].includes(cfg.policy))throw Error('Invalid QA parameters');
+// Feedback 3: `--policy=default` (production, pullback delta 20-40 %) or `--policy=open` (deltaMin 0, deltaMax 2 = V7.1 Major selection).
+// The S+ oracle reads the ACTIVE Major from the engine state, so it does not depend on the pullback filter; it models the Inside-Bar
+// MSS gate (docs/v7/FEEDBACK3_SPEC.md A1-A8) on its own, from OHLC only, and is compared with the engine on every candle.
+const POLICY=cfg.policy==='open'?{deltaMin:0,deltaMax:2}:undefined;
 const TYPES=['up','down','range','volatile','whipsaw','inside','spike','gaps','plateau','reversal','squeeze','mixed'];
 function rng(seed){let x=seed>>>0;return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;};}
 const decimal=n=>Math.round(n*10000)/10000;
@@ -52,7 +56,7 @@ function generate(index){
 }
 let assertions=0;
 function check(cond,label){assert(cond,label);assertions++;}
-let cWickCases=0;
+let cWickCases=0;const gateCounts={direct:0,pending:0,moved:0,delayed:0,cancelled:0};
 function equal(a,b,label){assert.deepStrictEqual(a,b,label);assertions++;}
 function refCheckEvent(e,b){
  const d=e.data||{};
@@ -88,10 +92,47 @@ function stateInvariant(state,limit){
  check(state.roleChanges.every(e=>e.at<=limit&&e.pivot_index<=e.at),'no future role change');
 }
 function extractPrefix(state){return {external:state.external,internal:state.internal,events:state.events,roles:state.roleChanges};}
+
+/** Independent model of the Feedback 3 Inside-Bar gate (A1-A8). Written from the spec, not from the engine: its own mother-range
+ * tracker, its own pending state. One frame for both directions (Main DOWN is mirrored by sign). step() is called for EVERY candle with
+ * the Major that was active BEFORE the candle. */
+function gateOracle(){
+ let mother=null,pending=null;const cancels=[];
+ const fits=(b,m)=>b.high<=m.high&&b.low>=m.low;
+ return {
+  pendingState:()=>pending,cancels,
+  step(t,prevBar,bar,trend,major){
+   const sign=trend==='up'?1:-1,fr=b=>sign>0?{high:b.high,low:b.low,close:b.close}:{high:-b.low,low:-b.high,close:-b.close};
+   if(pending&&(!major||major.id!==pending.majorId)){cancels.push({at:t-1,reason:'major_changed'});pending=null;}
+   let inside=false,left=null;
+   if(mother&&fits(bar,mother))inside=true;
+   else{left=mother;mother=null;if(prevBar&&fits(bar,prevBar)){mother={high:prevBar.high,low:prevBar.low};inside=true;}}
+   const out={spl:false,pendingStarted:false,pendingMoved:null,level:null,confirmation:null};
+   if(!major||trend==='unknown')return out;
+   const B=fr(bar),L=sign*major.price,crossed=B.close<L;
+   let held=null;
+   if(inside)held=fr(mother);
+   else if(left){const R=fr(left);if(!(B.close<R.low))held=R;}                      // A3: left the range on either side, Close not beyond the mother edge
+   if(crossed&&held){
+    if(!pending){pending={majorId:major.id,edge:held.low,rangeHigh:held.high};out.pendingStarted=true;}
+    else if(held.low<pending.edge){out.pendingMoved=pending.edge;pending={...pending,edge:held.low,rangeHigh:Math.max(pending.rangeHigh,held.high)};}   // A5: only further from ML, union of ranges
+    return out;
+   }
+   if(inside)return out;                                                                   // A7: inside bars never end a pending MSS
+   if(pending&&!(B.close<pending.edge)){
+    if(!crossed&&B.high>pending.rangeHigh){cancels.push({at:t,reason:'range_broken_opposite'});pending=null;}   // A6a: only once the Close is back on the safe side of ML
+    return out;
+   }
+   if(crossed){out.spl=true;out.confirmation=pending?'inside_bar_breakout':'direct_close';out.level=sign*(pending?pending.edge:L);pending=null;}
+   return out;
+  },
+  finish(t,trend,major){if(pending&&(!major||major.id!==pending.majorId)){cancels.push({at:t,reason:'major_changed'});pending=null;}}
+ };
+}
 function checkCase(x){
  const assertionsBefore=assertions;
  const bars=x.candles,n=bars.length;
- const base=E.analyzePrefix(bars,n-1),full=A.analyzeAdvancedPrefix(bars,n-1,base);
+ const base=E.analyzePrefix(bars,n-1),full=A.analyzeAdvancedPrefix(bars,n-1,base,POLICY);
  check(full.policy.noLookahead&&full.policy.tolerance===0&&A.MSS_TOLERANCE===0,'no lookahead / zero tolerance');
  stateInvariant(full,n-1);
  for(const p of base.confirmed){
@@ -106,7 +147,7 @@ function checkCase(x){
  // Prior-close-outside events are recorded as regression coverage (not PASS
  // by themselves), because old code could miss exactly these reversals.
  const grouped=new Map();for(const p of base.confirmed){if(!grouped.has(p.structConfirmedAt))grouped.set(p.structConfirmedAt,[]);grouped.get(p.structConfirmedAt).push(p);}
- const stream=A.makeState();let prevWeakKey=null;
+ const stream=A.makeState(POLICY),gate=gateOracle();let prevWeakKey=null;
  for(let t=0;t<n;t++){
   const before=stream.external;
   const outside=(before.trend==='down'&&before.majorHigh&&bars[t].close>before.majorHigh.price) ||
@@ -119,10 +160,23 @@ function checkCase(x){
   // C oracle inputs are read BEFORE advance(): `before` aliases live state
   const cLvl=before.trend==='down'?before.majorHigh?.price:before.majorLow?.price,cId=before.trend==='down'?before.majorHigh?.id:before.majorLow?.id,cTrend=before.trend;
   const oldEventCount=stream.events.length;
+  const gateStep=gate.step(t,bars[t-1]||null,bars[t],before.trend,before.trend==='down'?before.majorHigh:before.trend==='up'?before.majorLow:null);
   A.advance(stream,t,bars[t],grouped.get(t)||[]);
-  const newStrong=stream.events.slice(oldEventCount).filter(e=>e.kind==='major_reversal');
-  check(Boolean(outside)===Boolean(newStrong.length),`REV S3/S8 missed/false S+ ${x.id} at ${t}: expectedCloseOutside=${!!outside} actual=${newStrong.length}, prior=${before.trend} close=${bars[t].close}`);
-  if(outside){equal(newStrong[0].data.direction,expectedDirection,'S+ flip direction');check(stream.external.trend===expectedDirection,'S+ changes main');}
+  const newEvents=stream.events.slice(oldEventCount),newStrong=newEvents.filter(e=>e.kind==='major_reversal');
+  // S+ = strict Close beyond the active Major AND not held by an Inside-Bar range (A1-A8); the gate model is independent of the engine.
+  check(gateStep.spl===Boolean(newStrong.length),`REV S3/S8 + FB3 gate missed/false S+ ${x.id} at ${t}: expected=${gateStep.spl} closeOutside=${!!outside} actual=${newStrong.length}, prior=${before.trend} close=${bars[t].close}`);
+  equal(newEvents.filter(e=>e.kind==='mss_pending').length,gateStep.pendingStarted||gateStep.pendingMoved!==null?1:0,`FB3 mss_pending at ${x.id} ${t}`);
+  if(gateStep.pendingMoved!==null)equal(newEvents.find(e=>e.kind==='mss_pending').data.movedFrom,before.trend==='up'?gateStep.pendingMoved:-gateStep.pendingMoved,`FB3 movedFrom ${x.id} ${t}`);
+  if(!outside)check(!gateStep.spl&&!gateStep.pendingStarted&&gateStep.pendingMoved===null,'FB3 gate only acts on a Close beyond the Major');
+  if(gateStep.spl){
+   equal(newStrong[0].data.direction,expectedDirection,'S+ flip direction');check(stream.external.trend===expectedDirection,'S+ changes main');
+   equal(newStrong[0].data.brokenLevel,gateStep.level,`FB3 S+ level ${x.id} ${t}`);equal(newStrong[0].data.confirmation,gateStep.confirmation,'FB3 confirmation kind');
+   if(gateStep.confirmation==='inside_bar_breakout')gateCounts.delayed++;else gateCounts.direct++;
+  }
+  if(gateStep.pendingStarted)gateCounts.pending++;
+  if(gateStep.pendingMoved!==null)gateCounts.moved++;
+  // while a pending MSS exists Main, MH and ML must not have changed because of it
+  if(gate.pendingState())check(!newStrong.length&&stream.external.trend===before.trend,'FB3 pending keeps Main');
   // Independent completeness oracle for C (G10 finding 3): a wick beyond the ACTIVE opposing Major with Open and Close back inside, on a candle
   // that is not an S+, must emit exactly one C; the per-event contract above can only prove the C that WAS emitted.
   {const lvl=cLvl,b=bars[t];
@@ -133,11 +187,14 @@ function checkCase(x){
    check(newWeak.length===expected,`REV S4/S8 C completeness ${x.id} at ${t}: wick=${wick} beyond ${lvl}, expected ${expected} emitted ${newWeak.length}`);
    check(wick||!newWeak.length||newWeak.every(e=>e.data.direction===(cTrend==='down'?'up':'down')),`REV C direction ${x.id} at ${t}`);}
  }
+ gate.finish(n-1,stream.external.trend,stream.external.trend==='down'?stream.external.majorHigh:stream.external.trend==='up'?stream.external.majorLow:null);
+ equal(stream.events.filter(e=>e.kind==='mss_cancelled').map(e=>({at:e.at,reason:e.data.reason})),gate.cancels,`FB3 mss_cancelled ${x.id}`);
+ gateCounts.cancelled+=gate.cancels.length;
  const indices=new Set([0,1,2,3,Math.floor(n/4),Math.floor(n/2),Math.floor(n*3/4),n-2,n-1]);
  const rand=rng(x.seed^0x9e3779b9);for(let j=0;j<cfg.prefixes;j++)indices.add(choose(rand,n));
  const fullEvents=full.events,fullRoles=full.roleChanges;
  for(const i of Array.from(indices).sort((a,b)=>a-b)){
-  const prefix=bars.slice(0,i+1),p0=E.analyzePrefix(prefix,i),p1=A.analyzeAdvancedPrefix(prefix,i,p0);
+  const prefix=bars.slice(0,i+1),p0=E.analyzePrefix(prefix,i),p1=A.analyzeAdvancedPrefix(prefix,i,p0,POLICY);
   equal(p1.events,fullEvents.filter(e=>e.at<=i),`events no-lookahead ${x.id} at ${i}`);
   equal(p1.roleChanges,fullRoles.filter(e=>e.at<=i),`roles no-lookahead ${x.id} at ${i}`);
   stateInvariant(p1,i);
@@ -200,9 +257,9 @@ function csvOf(x){return 'Timestamp,Open,High,Low,Close\n'+x.candles.map(b=>`${b
 function outputJson(filename,obj){const target=path.resolve(ROOT,filename);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,JSON.stringify(obj,null,2)+'\n');}
 const policyGaps={alreadyOutsideAfterRoleAssignment:0,status:'regression_covered',examples:[]};
 const started=Date.now();const report={tool:'msas-deterministic-stress-qa',version:'1.0.0',source:'REV slides 3-8; ADV slides 5-14; Basic Swing/Inside slides',
-  synthetic:true,seed:cfg.seed,config:{cases:cfg.cases,bars:cfg.bars,prefixes:cfg.prefixes,randomGenerativeModes:TYPES},
+  synthetic:true,seed:cfg.seed,config:{cases:cfg.cases,bars:cfg.bars,prefixes:cfg.prefixes,policy:cfg.policy,randomGenerativeModes:TYPES},
   status:'RUNNING',cases:[],coverage:{labels:{'S+':0,C:0,B:0},main:{up:0,down:0,unknown:0},internal:{up:0,down:0,unknown:0},modes:{}},errors:[],
-  oracle:{sourceLocked:['strict three-closed-bar pivot','Inside Bar invalidation retained','S+ Close across opposing Major','C wick only, no trend switch','B last bearish/bullish cluster Open','tolerance=0','no future knowledge'],
+  oracle:{sourceLocked:['strict three-closed-bar pivot','Inside Bar invalidation retained','S+ Close across opposing Major','FB3 Inside-Bar MSS gate A1-A8 (independent model)','C wick only, no trend switch','B last bearish/bullish cluster Open','tolerance=0','no future knowledge'],
           provisional:['Major candidate tie-break','Internal protected level/wave segmentation','C body-open requirement'],unverified:['exact PPT numeric 1-14 OHLC prices not supplied']} };
 try{
  const target=targeted(cfg.seed^0x55aa33,Math.max(20,Math.ceil(cfg.cases/3)));
@@ -218,9 +275,15 @@ try{
  }
  check(report.coverage.modes&&Object.keys(report.coverage.modes).length===12,'coverage 12 regimes');
  check(cWickCases>0,'C completeness oracle actually exercised');
+ report.gate=gateCounts;
+ // Feedback 3 gate oracle must really see all four outcomes (direct S+, pending, delayed S+, cancelled) on the default stress configuration.
+ if(cfg.cases>=240)check(gateCounts.direct>0&&gateCounts.pending>0&&gateCounts.delayed>0&&gateCounts.cancelled>0,'FB3 gate oracle exercised: '+JSON.stringify(gateCounts));
  // Pinned label totals for the DEFAULT configuration (G10 finding 3): a silently missing C or B changes these numbers. A deliberate rule
  // change must update them in the same commit as its fixture and its source/decision reference.
- if(cfg.cases===240&&cfg.bars===96&&cfg.seed===20261118&&cfg.prefixes===9)equal(report.coverage.labels,{'S+':335,C:684,B:1689},'pinned S+/C/B totals for the default stress configuration');
+ // Feedback 3: V7.1 pinned {S+:335,C:684,B:1689} (no Inside-Bar gate). With the gate and the filter OPEN (--policy=open, V7.1 Major selection)
+ // the only cause of change is the Inside-Bar gate (held Closes become pending: fewer/later S+, so more C and B on the unchanged Main): 293/751/1734.
+ // The production default (pullback 20-40 %) additionally moves the Major selection: 246/582/1737. Both were verified by the independent gate oracle.
+ if(cfg.cases===240&&cfg.bars===96&&cfg.seed===20261118&&cfg.prefixes===9)equal(report.coverage.labels,cfg.policy==='open'?{'S+':293,C:751,B:1734}:{'S+':246,C:582,B:1737},'pinned S+/C/B totals for the default stress configuration ('+cfg.policy+' policy)');
  check(report.coverage.labels['S+']>=target.labels['S+']&&report.coverage.labels.C>=target.labels.C&&report.coverage.labels.B>=target.labels.B,'source label coverage');
  if(cfg.emitFixtures){
   const dir=path.resolve(ROOT,cfg.emitFixtures);fs.mkdirSync(dir,{recursive:true});const manifest=[];
@@ -232,7 +295,7 @@ try{
   report.sampleManifest=path.relative(ROOT,dir).replaceAll('\\','/');
  }
  report.policyGaps=policyGaps;report.assertions=assertions;report.status='PASS';report.finishedUtc=new Date().toISOString();report.durationMs=Date.now()-started;
- console.log('PASS deterministic-stress-qa',JSON.stringify({cases:cfg.cases,targeted:target.cases,assertions,coverage:report.coverage.labels,policyGaps:policyGaps.alreadyOutsideAfterRoleAssignment,durationMs:report.durationMs}));
+ console.log('PASS deterministic-stress-qa',JSON.stringify({cases:cfg.cases,targeted:target.cases,assertions,coverage:report.coverage.labels,gate:gateCounts,policyGaps:policyGaps.alreadyOutsideAfterRoleAssignment,durationMs:report.durationMs}));
 }catch(err){
  report.policyGaps=policyGaps;report.status='FAIL';report.errors.push({message:String(err),stack:err.stack});report.assertions=assertions;report.finishedUtc=new Date().toISOString();report.durationMs=Date.now()-started;
  console.error('FAIL deterministic-stress-qa',err.stack||String(err));

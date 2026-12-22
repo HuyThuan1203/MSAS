@@ -34,7 +34,9 @@
         "internal_reversal",
         "internal_confirmed",
         "mss_weak",
-        "cisd"
+        "cisd",
+        "mss_pending",
+        "mss_cancelled"
       ]
     },
     "layer": {
@@ -60,7 +62,7 @@
     },
     "source": {
       "type": "string",
-      "pattern": "^(ADV|REV):"
+      "pattern": "^(ADV|REV|FB3):"
     },
     "refs": {
       "type": "array",

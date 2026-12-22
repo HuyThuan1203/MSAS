@@ -59,7 +59,7 @@ window.__g2={ops:[],path:[]};
 ORACLE = r"""i=>{
  const S=MSASStudio.snapshot(),rows=S.candles.slice(0,i+1);
  const b=MarketStructureEngine.analyzePrefix(rows,i);
- b.advanced=AdvancedStructureEngine.analyzeAdvancedPrefix(rows,i,b);
+ b.advanced=AdvancedStructureEngine.analyzeAdvancedPrefix(rows,i,b,MSASSettings.structure.policy());   // the structure policy the page runs with (Feedback 3)
  b.events=[...b.events,...b.advanced.events].sort((x,y)=>x.at-y.at);
  const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
  const r=document.getElementById('chart').getBoundingClientRect(),w=r.width,h=r.height,L=S.layers;
@@ -276,11 +276,17 @@ def main():
                     goto(page, 24)
                     pinned = page.evaluate("['majorDirection','majorHighValue','majorLowValue'].map(i=>document.getElementById(i).textContent)")
                     print('XAU40 25/40 chart readout', pinned, flush=True)
+                    if pinned != ['DOWN', '4,001.50', '3,991.00']:   # Feedback 3 default (pullback 20-40 %); V7.1 / filter open showed 3,996.50
+                        fails.append(f'XAU40 25/40 readout {pinned}')
                 if ds == 'xauusd-20250618':
                     goto(page, n - 1)
                     pinned = page.evaluate("['majorDirection','majorHighValue','majorLowValue'].map(i=>document.getElementById(i).textContent)")
                     print('XAU48 final chart readout', pinned, flush=True)
-            # Synthetic coincident C+B (same fixture as scripts/v6_browser_parity.py), in REPLAY mode.
+                    if pinned != ['UP', '3,396.648', '3,378.745']:   # delta 43.6 % at index 35 is too deep: ML 3,378.745, no S+ at 37
+                        fails.append(f'XAU48 final readout {pinned}')
+            # Synthetic coincident C+B (same fixture as scripts/v6_browser_parity.py), in REPLAY mode. Feedback 3: this hand-built fixture pins
+            # the V7.1 Major selection (S+ down @12, S+ up @15), so it runs with the pullback filter open (0-200 %); reset afterwards.
+            page.evaluate("MSASSettings.structure.set(0,200)")
             rows = [{'index': k, 'time': f'2026-12-01T00:{k:02d}:00Z', 'open': o, 'high': h, 'low': l, 'close': c, 'volume': None}
                     for k, (o, h, l, c) in enumerate(CB)]
             page.evaluate("rows=>MSASStudio.load({dataset:{id:'g2-cb',filename:'g2-cb.csv',builtin:true},meta:{timeframe:'M1',rows:rows.length},warnings:[],candles:rows})", rows)
@@ -305,6 +311,7 @@ def main():
             fails += check(page.evaluate(ORACLE, len(rows) - 1), len(rows) - 1, 'synthetic vi reversal-layer-on')
             stats['frames'] += 3
             page.select_option('#languageSelect', 'en')
+            page.evaluate("MSASSettings.structure.reset()")
             results.append(('synthetic-up-down-up', len(rows), fails, sorted(sig)))
             if errors:
                 results.append(('page-errors', 0, errors, []))

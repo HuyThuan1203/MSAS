@@ -329,6 +329,9 @@ def section_coincident(browser, base):
     UI-05 where B took the slot): only a confirmed S+ occupies the Major slot, so neither C nor B is drawn; the audit keeps both events."""
     ctx, page = open_page(browser, base)
     page.evaluate("MSASSettings.preset('full')")
+    # Feedback 3: this hand-built fixture pins the V7.1 Major selection (ML 98 -> wick C + CISD B on the same bar), so it runs with the
+    # pullback filter open (0-200 %). With the default 20-40 % the Major pair differs and C no longer coincides with B.
+    page.evaluate("MSASSettings.structure.set(0,200)")
     rows = [(p - .5, p + 1, p - 1, p) for p in [105, 90, 120, 100, 160]]
     rows += [(115, 139, 114, 138), (138, 146, 137, 145), (142, 143, 117, 118), (118, 119, 98, 104)]
     payload = page.evaluate("""rows=>({candles:rows.map((r,i)=>({index:i,time:'2026-11-11 00:'+String(i).padStart(2,'0')+':00',source_time:'',open:r[0],high:r[1],low:r[2],close:r[3],volume:null})),

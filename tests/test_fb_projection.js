@@ -22,7 +22,10 @@ const DATASETS=['BTCUSD_M15_sample.csv','XAUUSD_M15_10Hours.csv',
 const SIGNAL=new Set(['major_reversal','mss_weak','cisd']);
 const VIEW=40; // studio.js default visibleBars, used for the "before" count only
 
-const adv=(rows,t)=>A.analyzeAdvancedPrefix(rows,t,E.analyzePrefix(rows,t));
+// Feedback 3: pins the V7.1 Major selection on the approved datasets and hand-built fixtures -> run with the pullback filter open
+// (deltaMin 0, deltaMax 2 = V7.1); the Inside-Bar gate stays on. Expectations are unchanged.
+const OPEN={deltaMin:0,deltaMax:2};
+const adv=(rows,t)=>A.analyzeAdvancedPrefix(rows,t,E.analyzePrefix(rows,t),OPEN);
 const view=p=>JSON.stringify({active:p.active?p.active.id:null,anchor:p.anchor,superseded:p.superseded,reason:p.reason,scopeKey:p.scopeKey,cursor:p.cursor});
 const clone=v=>JSON.parse(JSON.stringify(v));
 
@@ -110,9 +113,9 @@ function runAll(P,{log=()=>{}}={}){
   }
   assert.equal(sel(dup,n).counts.duplicates,2*full.filter(e=>e.kind==='major_reversal'||e.kind==='cisd').length,'T03 duplicate count');
   // live stream with a checkpoint reconnect at bar 13 and re-delivery of every projection twice
-  const notified=[];let key=null,s=A.createStream(),head;
+  const notified=[];let key=null,s=A.createStream(OPEN),head;
   for(let i=0;i<n;i++){
-   if(i===13){const snap=JSON.parse(JSON.stringify(s.snapshot()));s=A.restoreStream(snap,rows.slice(0,13));}
+   if(i===13){const snap=JSON.parse(JSON.stringify(s.snapshot()));s=A.restoreStream(snap,rows.slice(0,13),OPEN);}
    head=s.append(rows[i]);
    for(let k=0;k<2;k++){const r=note(sel(head.events,i+1),key);key=r.state;if(r.notify)notified.push(r.event.id);}
   }
@@ -155,11 +158,11 @@ function runAll(P,{log=()=>{}}={}){
  const counts=[];
  for(const [name,rows] of series){
   const n=rows.length,full=adv(rows,n-1).events,frozen=clone(full);
-  let s=A.createStream(),restored=null,beforeMax=0,afterMax=0;
+  let s=A.createStream(OPEN),restored=null,beforeMax=0,afterMax=0;
   const mid=Math.floor(n/2);
   for(let t=0;t<n;t++){
    const step=adv(rows,t).events,head=s.append(rows[t]);
-   if(t===mid)restored=A.restoreStream(clone(s.snapshot()),rows.slice(0,t+1));
+   if(t===mid)restored=A.restoreStream(clone(s.snapshot()),rows.slice(0,t+1),OPEN);
    else if(restored)restored.append(rows[t]);
    const ref=view(sel(full,t+1));
    assert.equal(view(sel(step,t+1)),ref,`T09 ${name} replay-step @${t}`);

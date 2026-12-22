@@ -10,7 +10,10 @@
 const assert=require('node:assert/strict');
 const E=require('../static/engine.js'),A=require('../static/advanced_engine.js');
 const P=require('../static/reversal_projection.js'),F=require('./test_fb_fixtures.js');
-const adv=(rows,t)=>A.analyzeAdvancedPrefix(rows,t,E.analyzePrefix(rows,t));
+// Feedback 3: pins the V7.1 Major selection on hand-built fixtures -> run with the pullback filter open (deltaMin 0, deltaMax 2 = V7.1);
+// the Inside-Bar gate stays on. Expectations are unchanged.
+const OPEN={deltaMin:0,deltaMax:2};
+const adv=(rows,t)=>A.analyzeAdvancedPrefix(rows,t,E.analyzePrefix(rows,t),OPEN);
 const ext=(rows,t)=>{const x=adv(rows,t).external;return [x.trend,x.phase,x.majorHigh?.price??null,x.majorLow?.price??null];};
 const ids=(rows,kind)=>adv(rows,rows.length-1).events.filter(e=>e.kind===kind).map(e=>e.id);
 

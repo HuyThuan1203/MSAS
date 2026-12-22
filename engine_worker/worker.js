@@ -6,7 +6,10 @@
  * notification records with the SAME scripts/notify/extract_signals.js
  * functions (one signal logic, not two). JSON lines on stdin/stdout:
  *
- *   {"op":"open","key","provider","symbol","tf","lineage","candles":[...]}  -> {"op":"opened",...}
+ *   {"op":"open","key","provider","symbol","tf","lineage","policy"?,"candles":[...]}  -> {"op":"opened",...}
+ *        policy = {deltaMin,deltaMax} MSS pullback filter of the server (config realtime.mss_delta_*_pct); absent = engine default.
+ *        It is part of every open / rebase, so a restarted worker is re-opened under the same policy, and a rebase under a DIFFERENT
+ *        policy is rebuilt from candle 0 (never appended onto a stream computed under the old one).
  *        history is analysed causally; its signals seed the dedupe map but are
  *        NOT emitted (no bootstrap spam)
  *   {"op":"append","key","seq","candle"}     exact next CLOSED candle -> {"op":"appended","records":[new]}
@@ -29,11 +32,15 @@ const series = new Map();
 
 function out(msg) { process.stdout.write(JSON.stringify(msg) + '\n'); }
 
+const policyOf = (m) => A.normalizePolicy(m.policy);
+const samePolicy = (a, b) => a.deltaMin === b.deltaMin && a.deltaMax === b.deltaMax;
+
 function context(m) {
   const rows = []; rows.meta = {dataset_id: m.lineage}; rows.file = m.lineage;
   const ctx = X.analyse(rows, {provider: m.provider, symbol: m.symbol, tf: m.tf}, CAT);
   if (m.lineage_override) ctx.lineage = m.lineage_override;
   ctx.engineVersion = A.ENGINE_VERSION;
+  ctx.policy = policyOf(m);
   ctx.candles = [];
   return ctx;
 }
@@ -66,7 +73,7 @@ function step(st, raw) {
 }
 
 function build(m) {
-  const st = {ctx: context(m), stream: A.createStream(), seen: 0, prevMain: 'unknown', active: new Map(), meta: m};
+  const st = {ctx: context(m), stream: A.createStream(policyOf(m)), seen: 0, prevMain: 'unknown', active: new Map(), meta: m};
   let last = null;
   for (const raw of m.candles || []) {
     last = step(st, raw);
@@ -120,7 +127,7 @@ function handle(m) {
     const t0 = process.hrtime.bigint(), st = build(m);
     series.set(m.key, st);
     return out({op: 'opened', key: m.key, count: st.ctx.candles.length, seeded: st.active.size, state: st.state,
-      engine_version: A.ENGINE_VERSION, ms: Number(process.hrtime.bigint() - t0) / 1e6});
+      engine_version: A.ENGINE_VERSION, policy: policyOf(m), ms: Number(process.hrtime.bigint() - t0) / 1e6});
   }
   const st = series.get(m.key);
   if (!st) return out({op: 'error', key: m.key, seq: m.seq, code: 'NOT_OPEN'});
@@ -128,7 +135,7 @@ function handle(m) {
     const t0 = process.hrtime.bigint(), known = st.ctx.candles, same = ['open_ms', 'open', 'high', 'low', 'close', 'volume', 'revision'];
     let records = [];
     // Usual restart: the known candles are a prefix of the new history. Then only the rest has to be analysed.
-    if (known.length <= m.candles.length && known.every((c, i) => same.every((f) => c[f] === m.candles[i][f]))) {
+    if (samePolicy(policyOf(st.meta), policyOf(m)) && known.length <= m.candles.length && known.every((c, i) => same.every((f) => c[f] === m.candles[i][f]))) {
       for (const c of m.candles.slice(known.length)) records = records.concat(append(st, c).records);
     } else records = diff(st, build(m), -Infinity);
     st.meta = m;
@@ -161,7 +168,10 @@ rl.on('line', (line) => {
   if (!line.trim()) return;
   let m;
   try { m = JSON.parse(line); } catch (e) { return out({op: 'error', code: 'BAD_JSON'}); }
-  try { handle(m); } catch (e) { out({op: 'error', key: m.key, seq: m.seq, code: 'EXCEPTION', message: String(e && e.message || e).slice(0, 300)}); }
+  try { handle(m); } catch (e) {
+    const msg = String(e && e.message || e).slice(0, 300);
+    out({op: 'error', key: m.key, seq: m.seq, code: /^Structure policy/.test(msg) ? 'BAD_POLICY' : 'EXCEPTION', message: msg});
+  }
 });
 rl.on('close', () => process.exit(0));
 out({op: 'ready', engine_version: A.ENGINE_VERSION, pid: process.pid});

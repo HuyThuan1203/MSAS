@@ -33,7 +33,8 @@ function check(e){
  assert(typeof en.title==='string'&&en.title.length>2,`EN title missing: ${e.kind}`);
  assert(typeof en.detail==='string'&&en.detail.length>8,`EN detail missing: ${e.kind}`);
  assert(!/[À-ỹ]/.test(en.title+' '+en.detail),`Vietnamese leaked in EN event ${e.kind}: ${en.title}`);
- assert(!/(undefined|\bNaN\b|\[object Object\])/.test(en.title+' '+en.detail),`Broken EN interpolation ${e.kind}: ${JSON.stringify(en)}`);
+ // Feedback 3: the EN pullback text says 'Delta undefined: ...' on purpose (no staircase). Only that exact phrase is allowed; any other 'undefined' still fails.
+ assert(!/(undefined|\bNaN\b|\[object Object\])/.test((en.title+' '+en.detail).replaceAll('Delta undefined:','Delta not defined:')),`Broken EN interpolation ${e.kind}: ${JSON.stringify(en)}`);
  assert(vi.title===e.title&&vi.detail===e.detail,`Vietnamese audit changed ${e.kind}`);
  assert(I.eventLabel(e.kind,'en')!=='EVENT',`EN category missing: ${e.kind}`);
  assert(I.eventLabel(e.kind,'vi')!=='EVENT',`VI category missing: ${e.kind}`);

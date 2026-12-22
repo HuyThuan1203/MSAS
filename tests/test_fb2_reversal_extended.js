@@ -10,7 +10,10 @@ const {load}=require('../scripts/live_causal_check.js');
 const F=require('./test_fb_fixtures.js');
 const ROOT=path.resolve(__dirname,'..');
 const DATASETS=['BTCUSD_M15_sample.csv','XAUUSD_M15_10Hours.csv','normalized/BTCUSD_M15_12h_2025-06-18_UTC.json','normalized/XAUUSD_M15_12h_2025-06-18_UTC.json'];
-const adv=(rows,t)=>A.analyzeAdvancedPrefix(rows,t,E.analyzePrefix(rows,t));
+// Feedback 3: pins the V7.1 Major selection on hand-built fixtures -> run with the pullback filter open (deltaMin 0, deltaMax 2 = V7.1);
+// the Inside-Bar gate stays on. Expectations are unchanged.
+const OPEN={deltaMin:0,deltaMax:2};
+const adv=(rows,t)=>A.analyzeAdvancedPrefix(rows,t,E.analyzePrefix(rows,t),OPEN);
 const clone=v=>JSON.parse(JSON.stringify(v));
 const deepFreeze=v=>{if(v&&typeof v==='object'){Object.freeze(v);Object.values(v).forEach(deepFreeze);}return v;};
 // valid S+ payload template (Main UP -> DOWN: Close 97 < broken Major Low 98 of pivot SL-6)

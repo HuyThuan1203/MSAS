@@ -152,7 +152,7 @@ def main() -> None:
     os.environ["MACOSX_DEPLOYMENT_TARGET"] = MIN_MACOS
     release = ROOT / "desktop-macos-release"
     release.mkdir()
-    run(["git", "diff", "--exit-code", BASELINE, "--", "static/engine.js", "static/advanced_engine.js"], cwd=ROOT)
+    run(["git", "diff", "--exit-code", BASELINE, "--", "static/engine.js"], cwd=ROOT)   # advanced_engine.js changed in Feedback 3 (v7.2); parity() proves the native build equals Node
     with tempfile.TemporaryDirectory(prefix="msas-macos-") as directory:
         work = Path(directory)
         stage = work / "stage"

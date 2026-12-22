@@ -89,9 +89,18 @@ async def main() -> None:
                     await page.locator("#scrubber").fill("24")
                     await page.locator("#scrubber").dispatch_event("input")
                     assert (await page.locator("#majorDirection").inner_text()).startswith("DOWN")
-                    # V5.5 immediate roll at 25/40. V5.4 displayed 4,001.50 / 3,991.10.
+                    # Feedback 3: with the default pullback filter (20-40 %) the Major pair at 25/40 is 4,001.50 / 3,991.00 (delta 67.9 % at
+                    # index 23 is too deep). V5.5 / V7.1 (filter open, 0-200 %) displayed 3,996.50 / 3,991.00; V5.4 displayed 4,001.50 / 3,991.10.
+                    assert (await page.locator("#feedMajorHigh").inner_text()).startswith("4,001.50 ·")
+                    assert (await page.locator("#feedMajorLow").inner_text()).startswith("3,991.00 ·")
+                    await page.evaluate("MSASSettings.structure.set(0,200)")
+                    await page.wait_for_timeout(250)
+                    assert (await page.locator("#majorDirection").inner_text()).startswith("DOWN")
                     assert (await page.locator("#feedMajorHigh").inner_text()).startswith("3,996.50 ·")
                     assert (await page.locator("#feedMajorLow").inner_text()).startswith("3,991.00 ·")
+                    await page.evaluate("MSASSettings.structure.reset()")
+                    await page.wait_for_timeout(250)
+                    assert (await page.locator("#feedMajorHigh").inner_text()).startswith("4,001.50 ·")
                     await page.locator("#datasetSelect").select_option("xauusd-20250618")
                     await page.wait_for_function("document.querySelector('#progressCount').textContent.includes('48')")
                     await page.locator("#scrubber").fill("30")

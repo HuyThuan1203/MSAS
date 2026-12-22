@@ -1,5 +1,7 @@
 # MSAS — Reversal semantics: MSS S+, weak C, early CISD B (V5.2)
 
+> **Feedback 3 (2026-12-22) amends this document.** See `docs/v7/FEEDBACK3_SPEC.md`: a Close beyond the Major that is still held by an Inside-Bar range is a pending MSS, not S+.
+
 **Canonical source**: user-supplied `Mau_hinh_xac_nhan_ao_chieu_-_Final (1).pptx`, 8 slides (18 November 2026 task). The slide deck **is not published** to this public GitHub repository. Companion: `Cau_truc_nang_cao_-_Final.pptx` slides 3–14; Basic: 3-bar Swing and Inside Bar PPTs. **This is structural replay only**, not a trading strategy, forecast or entry/exit recommendation.
 
 **Evidence status:** `S` = explicit slide text/diagram; `I` = operational interpretation, needs confirmation on labeled candles; `U` = unresolved.

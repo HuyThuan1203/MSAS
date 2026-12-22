@@ -275,7 +275,7 @@ class Series:
 
     def engine_meta(self) -> dict:
         return {'provider': self.provider.id, 'symbol': self.symbol, 'tf': self.tf, 'lineage': self.lineage_id,
-                'lineage_override': self.lineage_id}
+                'lineage_override': self.lineage_id, 'policy': C.structure_policy(self.mgr.rt)}
 
     def _feed_engine(self, typ: str, ev: dict) -> None:   # lock held; enqueue only, never blocks
         eng = self.mgr.engine

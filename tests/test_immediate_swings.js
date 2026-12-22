@@ -10,6 +10,10 @@
 const assert=require('node:assert/strict');
 const E=require('../static/engine.js');
 const A=require('../static/advanced_engine.js');
+// Feedback 3: pins the V7.1 Major selection -> run with the pullback filter open (deltaMin 0, deltaMax 2 = V7.1); the Inside-Bar gate
+// stays on. Expectations are unchanged.
+const OPEN={deltaMin:0,deltaMax:2};
+
 function bars(rows){return rows.map(([high,low],i)=>({time:'2026-11-19T'+String(i).padStart(2,'0')+':00:00Z',open:(high+low)/2,high,low,close:(high+low)/2}));}
 const ids=out=>out.confirmed.map(p=>p.id);
 // Right candle is NOT inside: confirmed at the right candle.
@@ -79,7 +83,7 @@ const ids=out=>out.confirmed.map(p=>p.id);
 // Major rolls on the candle that confirms a swing outside the active range:
 // MH -> new SH, ML -> the SL immediately preceding that SH.
 {
- const s=A.makeState();
+ const s=A.makeState(OPEN);
  s.external={trend:'up',phase:'confirmed',majorHigh:{id:'SH-0',index:0,type:'SH',price:110,confirmedAt:0},
    majorLow:{id:'SL-0',index:0,type:'SL',price:100,confirmedAt:0},breakAt:null,breakLevel:null};
  A.advance(s,0,{open:105,high:106,low:104,close:105});
@@ -104,7 +108,7 @@ const ids=out=>out.confirmed.map(p=>p.id);
  const rows=[[98.6,99.0,94.9,98.2],[99.2,110.5,94.9,99.4],[98.1,108.4,89.6,106.7],[110.1,118.4,103.2,108.1],
    [106.2,115.0,96.4,102.0],[104.6,110.4,100.7,109.2],[112.1,119.0,101.1,101.3],[98.9,99.4,93.6,93.7]];
  const data=rows.map(([open,high,low,close],i)=>({time:'2026-11-21T0'+i+':00:00Z',open,high,low,close}));
- const base=E.analyzePrefix(data,6),s=A.makeState();
+ const base=E.analyzePrefix(data,6),s=A.makeState(OPEN);
  // Seed Main UP like the trace (MH SH-3 118.4, ML SL-2 89.6) and replay causal swings.
  const grouped=new Map();for(const p of base.accepted){if(!grouped.has(p.structConfirmedAt))grouped.set(p.structConfirmedAt,[]);grouped.get(p.structConfirmedAt).push(p);}
  for(let t=0;t<=6;t++)A.advance(s,t,data[t],grouped.get(t)||[]);
@@ -125,14 +129,14 @@ const ids=out=>out.confirmed.map(p=>p.id);
 }
 // Codex review P2: invalid input throws BEFORE mutating reusable state.
 {
- const s=A.makeState();
+ const s=A.makeState(OPEN);
  assert.throws(()=>A.advance(s,1,{close:100}));
  assert.equal(s.closed.length,0);A.advance(s,0,{close:100});assert.equal(s.closed.length,1);
 }
 // Codex review P2 suggested labelling Close == MH as C; REJECTED: the rulebook
 // (REV slide 4, MSS_CISD_RULEBOOK) defines C with Close strictly back inside.
 {
- const s=A.makeState();
+ const s=A.makeState(OPEN);
  s.external={trend:'down',phase:'confirmed',majorHigh:{id:'SH-m',index:0,type:'SH',price:110,confirmedAt:0},
    majorLow:{id:'SL-m',index:0,type:'SL',price:90,confirmedAt:0},breakAt:null,breakLevel:null};
  A.advance(s,0,{open:108,high:112,low:107,close:110});

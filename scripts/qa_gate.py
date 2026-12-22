@@ -39,6 +39,8 @@ NODE_SUITES = (
     # Feedback 2 (Major slot = confirmed S+ only; FVG display eligibility): kit acceptance, extended REV/FVG, raw-chronology pin, 40 mutants
     "tests/test_fb2_kit_acceptance.js", "tests/test_fb2_reversal_extended.js", "tests/test_fb2_fvg_extended.js",
     "tests/test_fb2_engine_chronology.js", "tests/test_fb2_mutants.js", "tests/test_fb2_ui_wiring.js",
+    # Feedback 3 (engine v7.2): Inside-Bar MSS confirmation A1-A8, pullback filter B1-B7, real Bybit examples, stream/checkpoint, 30 mutants
+    "tests/test_fb3_engine.js",
     "tests/test_stream_causal.js",
     "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
 )
@@ -61,11 +63,12 @@ def save_log(label: str, text: str) -> str | None:
         return None
 
 
-def run(label: str, argv: list[str], timeout: int = 120) -> dict:
+def run(label: str, argv: list[str], timeout: int = 120, env: dict | None = None) -> dict:
     started = time.monotonic()
     try:
         completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                   timeout=timeout, check=False)
+                                   timeout=timeout, check=False,
+                                   env={**os.environ, **env} if env else None)
         detail = (completed.stdout + completed.stderr).strip()
         log = save_log(label, f"$ {' '.join(argv)}\n[exit {completed.returncode}]\n--- stdout ---\n{completed.stdout}\n--- stderr ---\n{completed.stderr}")
         status = "PASS" if completed.returncode == 0 else "FAIL"
@@ -134,6 +137,11 @@ def main() -> int:
                 [node,"scripts/qa/stress_qa.js",f"--cases={args.stress_cases}",
                  f"--bars={args.stress_bars}",f"--seed={args.stress_seed}",
                  "--out=qa-artifacts/stress-report.json"],timeout=150))
+            # Feedback 3: the same independent oracles with the pullback filter open (V7.1 Major selection); the Inside-Bar gate is checked in both.
+            results.append(run("Deterministic synthetic OHLC stress, pullback filter open (V7.1 selection)",
+                [node,"scripts/qa/stress_qa.js",f"--cases={args.stress_cases}",
+                 f"--bars={args.stress_bars}",f"--seed={args.stress_seed}","--policy=open",
+                 "--out=qa-artifacts/stress-report-open.json"],timeout=150))
             results.append(run("Generate reproducible stress dashboard and ledger",
                 [sys.executable,"scripts/qa/report_stress.py",
                  "--report","qa-artifacts/stress-report.json",
@@ -145,6 +153,14 @@ def main() -> int:
         results.append(run("Rendered chart vs engine parity (V7.1)", [sys.executable, "scripts/qa/v71_render_parity.py"], timeout=240))
         results.append(run("Drawing tools / feed toggle / responsive E2E", [sys.executable, "scripts/ui_tools_e2e.py"], timeout=600))
         results.append(run("V7 settings / status badge E2E", [sys.executable, "scripts/v7_ui_settings_e2e.py"], timeout=600))
+        # Chromium on the single-file offline build (S+ only in the slot; B/C audit-only; default and open pullback filter). Built into
+        # qa-artifacts so the committed dist/ file is not touched by a local gate run.
+        offline = ROOT / "qa-artifacts" / "MSAS_Standalone_Offline.gate.html"
+        built = run("Build offline single-file HTML (gate copy)", [sys.executable, "scripts/build_standalone.py", "--output", str(offline)], timeout=120)
+        results.append(built)
+        if built["status"] == "PASS":
+            results.append(run("Chromium offline single-file UI: EN/VI, S+ only, B/C audit, import, no-network",
+                               [sys.executable, "scripts/offline_smoke.py"], timeout=300, env={"MSAS_OFFLINE_HTML": str(offline)}))
     if args.docker:
         docker = shutil.which("docker")
         if docker:
