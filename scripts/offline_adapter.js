@@ -161,6 +161,17 @@ const api={
    return {ok:true,status,json:async()=>result};
   }catch(e){const status=e.code==='NOT_FOUND'?404:e.code==='TOO_LARGE'?413:422;return {ok:false,status,json:async()=>({error:e.message||String(e),code:e.code||'INVALID_DATA',columns:e.columns,preview:e.preview,suggested:e.suggested})};}
  },
+ // Two-chart layout: imports live in one document only, so the other chart is given a copy (static/layout.js `list`).
+ imported(){return [...originals].filter(([id])=>!builtin.some(b=>b.id===id)).map(([,p])=>p);},
+ // The list is taken as a whole or not at all: one entry that this page could not have imported itself refuses it, and nothing is removed.
+ adopt(list){
+  const fin=Number.isFinite,candle=(c,i)=>c&&c.index===i&&typeof c.time==='string'&&[c.open,c.high,c.low,c.close].every(fin)&&c.low<=Math.min(c.open,c.close)&&c.high>=Math.max(c.open,c.close)&&(c.volume===null||fin(c.volume)&&c.volume>=0);
+  const valid=p=>/^local-[a-z0-9-]{1,60}$/.test(p?.dataset?.id)&&typeof p.dataset.name==='string'&&!!p.meta&&typeof p.meta==='object'&&Array.isArray(p.candles)&&p.candles.length>0&&p.candles.length<=MAX_ROWS&&p.candles.every(candle);
+  if(!Array.isArray(list)||!list.every(valid)||new Set(list.map(p=>p.dataset.id)).size!==list.length)return false;
+  for(const id of [...originals.keys()])if(!builtin.some(b=>b.id===id))originals.delete(id);
+  for(const p of list)originals.set(p.dataset.id,p);
+  return true;
+ },
  get datasetCount(){return originals.size},
  info(){return {offline:true,persistent:false,version:'5.2.0-standalone'};}
 };

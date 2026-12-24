@@ -34,7 +34,9 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .scrubber::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:17px;height:17px;border-radius:50%;background:#edfdf8;border:4px solid #32bd9f;box-shadow:0 1px 10px #000b}
 .scrubber::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:#edfdf8;border:4px solid #32bd9f}
 .stream-heading{display:flex;align-items:center;gap:9px}.beacon{height:8px;width:8px;border-radius:50%;background:#46dfbb;box-shadow:0 0 0 4px #3bdbb31f;flex:none}.beacon.running{animation:glow 1.2s ease-in-out infinite}
-@keyframes glow{50%{box-shadow:0 0 0 8px #3bdbb30a;opacity:.55}}
+@keyframes glow{50%{transform:scale(1.35);opacity:.5}}   /* transform and opacity only: runs without the main thread */
+#scanLine{position:absolute;left:0;top:0;width:1px;z-index:1;pointer-events:none;opacity:.65;background:#276a64;box-shadow:0 0 6px #2e716c;will-change:transform}#scanLine[hidden]{display:none}
+#scanLine::after{content:"";position:absolute;left:-2px;bottom:-5px;width:5px;height:5px;border-radius:50%;background:#286b63}
 .stream-top h2{margin:0;font-size:16px;letter-spacing:-.028em}.stream-top p{margin:6px 0 0;font-size:11px;color:#8098a8}
 .mode{border:1px solid #354d5a;padding:3px 7px;border-radius:6px;font-size:9px;font-weight:820;color:#9db1bc;letter-spacing:.1em}
 .asof{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:13px 22px;background:#0e1d27;border-bottom:1px solid #263947;color:#7795a7;font-size:10px;font-weight:750;letter-spacing:.1em}
@@ -189,7 +191,8 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 .set-info{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:4px 12px 0;font-size:11px}
 .set-info dt{color:#8ba4b4}.set-info dd{margin:0;color:#e6f5fa;text-align:right;overflow-wrap:anywhere}
 .set-foot{display:flex;justify-content:space-between;gap:10px;padding:12px 18px 16px;border-top:1px solid #263846}
-.set-foot .modal-primary{height:29px;padding:0 16px}
+.set-foot .modal-primary{height:29px;padding:0 16px;border:1px solid #48d8b7;border-radius:8px;background:#48d8b7;color:#082b24;font-weight:720}
+#settingsClose{width:28px;height:28px;border:1px solid var(--ctl-line);border-radius:8px;background:var(--ctl);color:#d3e6ef;font-size:16px;line-height:1}
 @media (max-width:550px){.settings-drawer{width:100vw}}
 html[data-hide-draw] .draw-tools{display:none}
 html[data-hide-adv] .internal-strip,html[data-hide-adv] .snapshot-internal,html[data-hide-adv] .snapshot-internal+.snapshot-pivots{display:none}
@@ -310,6 +313,8 @@ body.feed-collapsed .feed-toggle{right:4px}body.feed-collapsed .feed-toggle svg{
 @media (max-width:1599px){.workspace{grid-template-columns:minmax(0,1fr) 280px}}
 @media (max-width:1499px){.data-details{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);padding:0}}
 @media (max-width:1280px){.workspace{grid-template-columns:minmax(0,1fr) 256px}.tool-text .lbl{display:none}.tool-text{width:32px;padding:0}.chart-tools{gap:4px}.tb-btn:not(.tb-help) .lbl{display:none}.tb-btn:not(.tb-help){width:32px;padding:0;justify-content:center}}
+/* Live mode adds the feed badge, and Vietnamese labels are longer: icons only (the names stay in the tooltips), so Help keeps its place in the row. */
+@media (max-width:1500px){html[lang=vi] body.is-live :is(.tool-text,.tb-btn:not(.tb-help)) .lbl{display:none}html[lang=vi] body.is-live :is(.tool-text,.tb-btn:not(.tb-help)){width:32px;padding:0;justify-content:center}}
 @media (max-width:1100px){.mode{display:none}.brand-mark{padding:0 7px}.layers-kicker{display:none}}
 @media (max-width:1100px){body.feed-collapsed .workspace{grid-template-columns:minmax(0,1fr) 36px}}
 @media (max-width:840px){

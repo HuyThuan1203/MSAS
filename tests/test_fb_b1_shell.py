@@ -270,7 +270,7 @@ class TestParity(unittest.TestCase):
             .filter(e=>getComputedStyle(e).display!=='none').map(e=>({id:e.id||e.className,name:(e.getAttribute('aria-label')||e.title||e.innerText||(e.labels&&e.labels[0]&&e.labels[0].innerText)||'').trim()}))""")
         self.assertGreater(len(names), 20)
         self.assertEqual([n['id'] for n in names if not n['name']], [], 'every control has an accessible name')
-        src = ''.join((ROOT / 'static' / f).read_text(encoding='utf8') for f in ('studio.js', 'settings.js', 'live_controller.js', 'drawings.js', 'help.js') if (ROOT / 'static' / f).exists())
+        src = ''.join((ROOT / 'static' / f).read_text(encoding='utf8') for f in ('studio.js', 'settings.js', 'live_controller.js', 'drawings.js', 'help.js', 'layout.js') if (ROOT / 'static' / f).exists())
         dead = [i for i in re.findall(r'<button[^>]*\bid="(\w+)"', (ROOT / 'static' / 'index.html').read_text(encoding='utf8'))
                 if f"'{i}'" not in src and f'"{i}"' not in src and '#' + i not in src]
         self.assertEqual(dead, [], 'a button in index.html that no script references is a dead control')

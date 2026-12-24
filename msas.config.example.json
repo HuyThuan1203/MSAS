@@ -21,6 +21,9 @@
       {"provider": "binance", "symbol": "ETHUSDT", "timeframes": ["M15"]}
     ]
   },
+  "news": {
+    "enabled": true
+  },
   "storage": {
     "data_dir": "market_data",
     "retention_days": 30,

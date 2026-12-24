@@ -16,7 +16,7 @@ MSAS interpretation that the article flags), **EXPERIMENTAL** (shown with the "t
 |---|---|---|---|---|---|---|---|
 | H01 | Getting started / Bắt đầu | UI of this revision: `static/index.html`, `static/studio.js` | n/a | n/a | SVG layout schematic (numbered) | en, vi | UI GUIDE |
 | H02 | Live / Replay / Import / Trực tiếp / Phát lại / Nhập dữ liệu | UI + `docs/ingestion_contract.md`, `docs/live/`, former static `#helpDialog` text (format, mapping, privacy) | n/a | n/a | none (text, status list, CSV sample) | en, vi | UI GUIDE |
-| H03 | Chart controls / Điều khiển biểu đồ | `static/studio.js` (pointer, wheel, `+ - End R U Space arrows`), `static/drawings.js` (`Alt+T R H V F M B`, Delete, Ctrl+Z) | n/a | n/a | SVG controls schematic | en, vi | UI GUIDE |
+| H03 | Chart controls / Điều khiển biểu đồ | `static/studio.js` (pointer, wheel, `+ - End R U Space arrows`), `static/drawings.js` (`Alt+T R H V F M B`, Delete, Ctrl+Z), `static/layout.js` (two charts), `static/news.js` (USD news); `FEEDBACK4_SPEC.md` | n/a | n/a | SVG controls schematic | en, vi | UI GUIDE |
 | H04 | Swing High / Swing Low | A4; `docs/market_structure_rules_ppt.md`, `docs/advanced/MAJOR_PIVOT_SELECTION.md` | h04-sh-accepted, h04-sl-accepted (mirror) | h04-equal-rejected | candles + swing dot + known-at line | en, vi | ACTIVE |
 | H05 | Mother bar / Inside Bar | A6, A7; `docs/market_structure_rules_ppt.md` | h05-inside-breakout | h05-child-rejected | mother zone + breakout dot | en, vi | ACTIVE |
 | H06 | Structural eligibility | B2, B3, USER 2026-11-21 #2/#3; `docs/advanced/MAJOR_PIVOT_SELECTION.md` | h06-isb-accepted, h06-same-type-superseded | h06-isb-rejected, h06-same-type-ignored | swing dots (rejected styled), known-at | en, vi | ACTIVE / PROVISIONAL |

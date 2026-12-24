@@ -1,0 +1,66 @@
+/* Drawing tools (Feedback 4): magnet layer, floating toolbar, presets, settings dialog. Tokens from studio.css. */
+.graph canvas#drawLayer{position:absolute;inset:0;background:none;pointer-events:none}
+body.drawing-active .graph .tooltip{display:none}   /* it would cover the next anchor; the O/H/L/C row above the chart stays */
+body.draw-tip-off .graph .tooltip{display:none}
+body.draw-hover .graph #chart{cursor:pointer!important}
+.draw-history{position:absolute;z-index:5;left:6px;bottom:5px;display:flex;gap:2px}
+.draw-history .draw-btn{width:24px;height:24px;background:#0f1c26e6;border-color:#2c4454}
+html[data-hide-draw] .draw-history{display:none}
+.graph .axis-legend{left:62px}
+.draw-ui [hidden],.draw-ui[hidden]{display:none!important}
+.draw-bar{position:absolute;z-index:7;display:flex;align-items:center;gap:3px;width:max-content;max-width:calc(100% - 4px);padding:2px 4px;background:var(--panel);border:1px solid var(--ctl-line);border-radius:8px;box-shadow:0 6px 18px #0006}
+.draw-bar .draw-btn,.draw-settings .draw-btn{width:28px;height:28px}
+.draw-bar .draw-btn svg{width:16px;height:16px}
+.draw-bar #drawPresetManage{width:20px;margin-left:-3px}
+.draw-bar #drawDelete:not(:disabled){color:var(--red)}
+.draw-ui select,.draw-ui input[type=text],.draw-ui textarea{height:28px;padding:0 6px;border:1px solid var(--ctl-line);border-radius:6px;background:var(--ctl);color:var(--text);font-size:12px;min-width:0}
+.draw-bar #drawPresetSelect{width:96px}.draw-bar #drawWidth{width:60px}.draw-bar #drawDash{width:106px}
+.draw-ui input[type=color]{flex:none;width:28px;height:28px;padding:3px;border:1px solid var(--ctl-line);border-radius:6px;background:var(--ctl);cursor:pointer}
+.draw-ui input[type=color]::-webkit-color-swatch-wrapper{padding:0}.draw-ui input[type=color]::-webkit-color-swatch{border:1px solid #ffffff55;border-radius:3px}
+.draw-ui button:not(.draw-btn){height:28px;padding:0 10px;border:1px solid var(--ctl-line);border-radius:6px;background:var(--ctl);color:var(--text);font-size:12px;white-space:nowrap}
+.draw-ui button:not(.draw-btn):hover:not(:disabled){background:var(--ctl-hot)}
+.draw-ui button.ok{background:#0f6b55;border-color:#2fb592;color:#fff;font-weight:700}
+.draw-ui [aria-invalid=true]{border-color:var(--bad)}
+.draw-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.draw-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);cursor:pointer}
+.draw-check input,.draw-level input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#2fb592;flex:none}
+.draw-preset-panel{position:absolute;left:0;top:calc(100% + 5px);z-index:1;display:grid;gap:8px;width:250px;padding:10px;background:var(--panel);border:1px solid var(--ctl-line);border-radius:8px;box-shadow:0 10px 26px #0008}
+.draw-bar.up .draw-preset-panel{top:auto;bottom:calc(100% + 5px)}
+.draw-preset-panel .draw-row{flex-wrap:nowrap}.draw-preset-panel #drawPresetName{flex:1}
+.draw-settings{position:fixed;inset:auto;z-index:40;margin:0;width:min(372px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:0;border:1px solid var(--ctl-line);border-radius:12px;background:var(--panel2);color:var(--text);box-shadow:0 18px 50px #000a}
+.draw-settings header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 6px 14px;cursor:move;touch-action:none;user-select:none}
+.draw-settings h3{margin:0;font-size:14px}
+/* studio.css gives everything a .01 ms transition for reduced motion: a position set by script would then apply one frame late. */
+.draw-settings,.draw-bar{transition-property:none}
+.draw-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line)}
+.draw-ui .draw-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--sub);font-weight:700}
+.draw-ui .draw-tabs button[aria-selected=true]{color:var(--text);border-color:var(--teal)}
+.draw-page{display:grid;gap:10px;padding:12px 14px}
+.draw-field{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;font-size:12px}
+.draw-settings input[type=range]{width:110px;accent-color:#2fb592}
+.draw-settings output{width:36px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:var(--sub)}
+.draw-ui textarea{width:100%;height:auto;padding:6px 8px;resize:vertical;font:13px/1.4 var(--font)}
+.draw-ui textarea:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.draw-hint{margin:-6px 0 0;font-size:11px;color:var(--sub)}
+.draw-levels{display:grid;gap:4px;max-height:min(264px,40dvh);overflow:auto;padding:2px}
+.draw-level{display:grid;grid-template-columns:20px 70px 28px 1fr 28px;align-items:center;gap:6px}
+.draw-settings footer{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--panel2)}
+.draw-settings footer span{flex:1}
+@media (max-width:480px){.draw-history{left:3px;gap:1px}.draw-history .draw-btn{width:20px;height:22px}.graph .axis-legend{left:48px}.draw-bar #drawWidth,.draw-bar #drawDash,.draw-bar #drawFillColor{display:none}}
+/* Five overlay buttons next to the live provider controls: one row again. First the kicker and the two tool labels go (their icons and
+   tooltips stay), then the buttons move into the Layers menu that studio.css uses below 840 px. */
+@media (max-width:1499px){.overlaybar:has(.live-bar) .layers-kicker{display:none}}
+@media (max-width:1439px){.overlaybar:has(.live-bar) .tool-text .lbl{display:none}.overlaybar:has(.live-bar) .tool-text{width:32px;padding:0}}
+@media (max-width:1279px){
+ .overlaybar:has(.live-bar) .layers-menu{display:inline-flex}
+ .overlaybar:has(.live-bar) .layers{display:none;position:absolute;top:calc(100% + 4px);left:12px;z-index:30;flex-direction:column;align-items:stretch;gap:5px;padding:9px;background:#0f1c26;border:1px solid #3a5565;border-radius:10px;box-shadow:0 14px 40px #000a;min-width:190px}
+ .overlaybar.layers-open:has(.live-bar) .layers{display:flex}.overlaybar:has(.live-bar) .layer{justify-content:flex-start}
+}
+/* Touch: 32 px targets. Undo / redo stand under the (scrolling) toolbar in its own column, so nothing reaches into the plot. */
+@media (pointer:coarse){
+ .draw-tools{width:36px;padding:3px 1px;bottom:78px}.draw-tools .draw-btn,.draw-history .draw-btn{width:32px;height:32px}
+ .draw-history{flex-direction:column;gap:3px}
+ .draw-bar .draw-btn,.draw-settings .draw-btn,.draw-ui input[type=color],.draw-bar #drawPresetManage{width:32px;margin-left:0}
+ .draw-ui .draw-btn,.draw-ui input[type=color],.draw-ui select,.draw-ui input[type=text],.draw-ui button:not(.draw-btn){height:34px}
+ .draw-history .draw-btn{height:32px}.draw-level{grid-template-columns:20px 62px 32px 1fr 32px}
+}

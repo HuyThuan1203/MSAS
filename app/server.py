@@ -6,6 +6,8 @@ imported files never needs the network.
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
 import hmac
 import json
 import time
@@ -15,7 +17,9 @@ import queue
 import re
 import socket
 import sys
+import threading
 import uuid
+from collections import OrderedDict
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +27,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse, urlencode
 
 from importer import DataError, MAX_UPLOAD_BYTES, SUPPORTED, normalize
+import news_calendar
 
 BASE = Path(__file__).resolve().parent.parent
 if str(BASE) not in sys.path:
@@ -59,6 +64,7 @@ LEGACY_DATA = (BASE / 'data').resolve()
 PORT = int(CONFIG['server']['port'])
 HOST = CONFIG['server']['host']
 LIVE = None  # market_gateway.manager.LiveManager when real-time is enabled
+NEWS = None  # news_calendar.NewsCalendar once services have started
 NOTIFIER = None  # notifications.Notifier when notifications.enabled
 DESKTOP_ENGINE = None  # engine_worker.native_session.NativeEngine in desktop builds only (else /api/desktop/* is 404)
 DESKTOP_MAX_BODY = 32 * 1024 * 1024
@@ -123,6 +129,43 @@ def dataset_meta(dataset_id: str):
         return None
 
 
+_DATASET_CACHE=OrderedDict()   # content + reading options -> encoded answer; the newest few, so reopening a file does not parse it again
+_DATASET_LOCK=threading.Lock()
+DATASET_CACHE_MAX=6
+_DATASET_EPOCH=0     # +1 per delete: an answer that was being built meanwhile is not kept
+
+
+def _dataset_key(m: dict, raw: bytes):
+    return hashlib.sha256(raw).digest(),json.dumps([public(m),m.get('mapping'),m.get('date_order')],sort_keys=True,default=str)
+
+
+def _dataset_put(key, output: dict, epoch: int):
+    payload=json.dumps(output,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
+    entry=(payload,gzip.compress(payload,1,mtime=0))
+    with _DATASET_LOCK:
+        if epoch!=_DATASET_EPOCH: return entry
+        _DATASET_CACHE[key]=entry;_DATASET_CACHE.move_to_end(key)
+        while len(_DATASET_CACHE)>DATASET_CACHE_MAX: _DATASET_CACHE.popitem(last=False)
+    return entry
+
+
+def forget_datasets():
+    """Deleted data does not stay in memory, not even when another request is reading it right now."""
+    global _DATASET_EPOCH
+    with _DATASET_LOCK: _DATASET_EPOCH+=1;_DATASET_CACHE.clear()
+
+
+def dataset_answer(m: dict):
+    """(JSON bytes, gzip bytes) of one dataset. The key is the SHA-256 of the stored file, so changed content is always read again."""
+    epoch=_DATASET_EPOCH;raw=m['path'].read_bytes();key=_dataset_key(m,raw)
+    with _DATASET_LOCK:
+        hit=_DATASET_CACHE.get(key)
+        if hit: _DATASET_CACHE.move_to_end(key);return hit
+    output=normalize(raw,m['filename'],mapping=m.get('mapping'),date_order=m.get('date_order','auto'))
+    output['dataset']=public(m)
+    return _dataset_put(key,output,epoch)
+
+
 def public(m: dict) -> dict:
     return {k:v for k,v in m.items() if k not in ('path','mapping','meta_file')}
 
@@ -181,6 +224,33 @@ def _host_name(value: str):
 
 def token_ok(value: str) -> bool:
     return bool(API_TOKEN) and bool(value) and hmac.compare_digest(value.encode(),API_TOKEN.encode())
+
+
+GZIP_MIN=1024        # smaller bodies gain nothing
+_STATIC_CACHE={}     # file -> (ETag, gzip bytes or None); one entry per file that exists under static/
+
+
+def accepts_gzip(value: str) -> bool:
+    """Accept-Encoding allows gzip: named, or covered by '*', with q > 0 (an explicit gzip entry wins over '*')."""
+    q={}
+    for part in (value or '').lower().split(','):
+        name,*params=[x.strip() for x in part.split(';')]
+        weight=next((x[2:] for x in params if x.startswith('q=')),'1')
+        try: q[name]=float(weight)
+        except ValueError: q[name]=0.0
+    return q.get('gzip',q.get('*',0.0))>0
+
+
+def static_entry(target: Path, compressible: bool):
+    """(raw, gzip or None, ETag) of a static file. It is read every time (well under a millisecond): time and size alone do not prove that the
+    content is the same. Only the compression is kept, by content."""
+    raw=target.read_bytes()
+    etag='W/"'+hashlib.sha256(raw).hexdigest()[:32]+'"'   # weak: one validator for the plain and the gzip form
+    hit=_STATIC_CACHE.get(target)
+    if hit is None or hit[0]!=etag:
+        packed=gzip.compress(raw,6,mtime=0) if compressible and len(raw)>=GZIP_MIN else None
+        hit=_STATIC_CACHE[target]=(etag,packed if packed and len(packed)<len(raw) else None)
+    return raw,hit[1],etag
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -265,12 +335,18 @@ class Handler(BaseHTTPRequestHandler):
         line=_SECRET_QS.sub(r'\1***',fmt%args)     # never log the API token or any other credential-looking query value
         print('%s %s' % (self.address_string(),line),file=sys.stderr,flush=True)
 
-    def reply_json(self, status: int, data):
+    def reply_json(self, status: int, data, compress: bool = False):
+        """`compress` is opted in per route, for candle data only: a body that could hold a credential is never compressed
+        next to request-controlled text (BREACH)."""
         payload=json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':')).encode('utf-8')
-        self.reply(status,payload,'application/json; charset=utf-8')
+        self.reply(status,payload,'application/json; charset=utf-8',compress)
 
-    def reply(self, status: int, payload: bytes, ctype: str):
+    def reply(self, status: int, payload: bytes, ctype: str, compress: bool = False, gz: bytes | None = None):
+        packed=compress and len(payload)>=GZIP_MIN and accepts_gzip(self.headers.get('Accept-Encoding'))
+        if packed: payload=gz or gzip.compress(payload,1,mtime=0)   # level 1: most of the gain for a few ms of CPU
         self.send_response(status)
+        if packed: self.send_header('Content-Encoding','gzip')
+        if compress: self.send_header('Vary','Accept-Encoding')
         self.send_header('Content-Type',ctype)
         self.send_header('Content-Length',str(len(payload)))
         self.send_header('Cache-Control','no-store')
@@ -281,46 +357,47 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     # ---- live market data (optional) -------------------------------------
-    def live_series(self, qs):
+    def live_series(self, qs, live):
         key=(qs.get('subscription_id') or [''])[0]
-        s=LIVE.get(key) if LIVE else None
+        s=live.get(key)
         if not s: self.reply_json(404,{'error':'Unknown live subscription.','code':'NO_SUBSCRIPTION'})
         return s
 
     def live_get(self, path, qs):
+        live=LIVE   # one reference for the whole request: stop_services() clears the global while streams are open
         if path=='/api/live/config':
-            if not LIVE:
+            if not live:
                 return self.reply_json(200,{'enabled':False,'reason':'Real-time data is disabled (realtime.enabled=false). Start with: python run.py --realtime true'})
-            return self.reply_json(200,LIVE.public_config())
-        if not LIVE:
+            return self.reply_json(200,live.public_config())
+        if not live:
             return self.reply_json(503,{'error':'Real-time data is disabled.','code':'REALTIME_DISABLED'})
         if path=='/api/live/series':
-            return self.reply_json(200,{'series':[s.status_view() for s in list(LIVE.series.values())]})
+            return self.reply_json(200,{'series':[s.status_view() for s in list(live.series.values())]})
         if path=='/api/live/history':
-            s=self.live_series(qs)
-            return s and self.reply_json(200,s.snapshot())
+            s=self.live_series(qs,live)
+            return s and self.reply_json(200,s.snapshot(),compress=True)
         if path=='/api/live/status':
-            s=self.live_series(qs)
+            s=self.live_series(qs,live)
             return s and self.reply_json(200,s.status_view())
         if path=='/api/live/events':
-            s=self.live_series(qs)
-            return s and self.stream_events(s,qs)
+            s=self.live_series(qs,live)
+            return s and self.stream_events(s,qs,live)
         if path=='/api/live/signals':
             # V7: notification records from the server-side canonical engine (closed candles only)
             key=(qs.get('subscription_id') or [None])[0]
             try: limit=int((qs.get('limit') or ['100'])[0])
             except ValueError: limit=100
-            return self.reply_json(200,{'engine':LIVE.engine.status() if LIVE.engine else None,
-                                        'signals':LIVE.recent_signals(key,limit)})
+            return self.reply_json(200,{'engine':live.engine.status() if live.engine else None,
+                                        'signals':live.recent_signals(key,limit)})
         if path=='/api/diagnostics/snapshot':
             from market_gateway import diagnostics
-            return self.reply_json(200,diagnostics.snapshot(LIVE,LIVE.plugin_host))
+            return self.reply_json(200,diagnostics.snapshot(live,live.plugin_host))
         if path=='/api/diagnostics/metrics':
             from market_gateway import diagnostics
-            return self.reply(200,diagnostics.metrics(LIVE,LIVE.plugin_host).encode('utf-8'),'text/plain; version=0.0.4; charset=utf-8')
+            return self.reply(200,diagnostics.metrics(live,live.plugin_host).encode('utf-8'),'text/plain; version=0.0.4; charset=utf-8')
         return self.reply_json(404,{'error':'API không tồn tại.'})
 
-    def stream_events(self, s, qs):
+    def stream_events(self, s, qs, live):
         """Server-Sent Events from a cursor: `after` (query) or Last-Event-ID
         (browser reconnect). Missed events are replayed from the series ring;
         if they are no longer available a `resync` event tells the client to
@@ -341,8 +418,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Connection','keep-alive')
             self.end_headers()
+            self.close_connection=True   # that header made http.server wait 60 s for another request after the stream has ended
             self.wfile.write(b'retry: 3000\n\n');self.wfile.flush()
-            while not LIVE.stopped.is_set() and not s.stopped.is_set():
+            while not live.stopped.is_set() and not s.stopped.is_set():
                 if lst.overflow:
                     self.wfile.write(b'event: resync\ndata: {"type":"resync","reason":"events not replayable"}\n\n');self.wfile.flush()
                     return
@@ -364,6 +442,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path.startswith('/api/live/') or path.startswith('/api/diagnostics/'):
                 return self.live_get(path,parse_qs(parsed.query))
+            if path=='/api/news':
+                return self.reply_json(*news_calendar.respond(NEWS,parse_qs(parsed.query)))
             if path=='/api/health':
                 return self.reply_json(200,{'ok':True,'service':'market-structure','version':APP_VERSION,'schema_version':'1.0.0','datasets':len(datasets()),
                                             'realtime':bool(LIVE),'live_series':len(LIVE.series) if LIVE else 0,
@@ -374,9 +454,8 @@ class Handler(BaseHTTPRequestHandler):
                 dataset_id=path.removeprefix('/api/datasets/')
                 m=dataset_meta(dataset_id)
                 if not m: return self.reply_json(404,{'error':'Không tìm thấy bộ dữ liệu.'})
-                output=normalize(m['path'].read_bytes(),m['filename'],mapping=m.get('mapping'),date_order=m.get('date_order','auto'))
-                output['dataset']=public(m)
-                return self.reply_json(200,output)
+                payload,gz=dataset_answer(m)
+                return self.reply(200,payload,'application/json; charset=utf-8',compress=True,gz=gz)
             if path.startswith('/api/'):
                 return self.reply_json(404,{'error':'API không tồn tại.'})
             return self.send_static(path)
@@ -453,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
                 raw_file.unlink(missing_ok=True)
                 raise
             result['dataset']={'id':identifier,'name':label,'filename':name,'builtin':False}
-            return self.reply_json(201,result)
+            return self.reply_json(201,result,compress=True)
         except DataError as exc:
             return self.reply_json(422,exc.as_payload())
         except (ValueError,TypeError) as exc:
@@ -480,6 +559,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             m['path'].unlink(missing_ok=True)
             m['meta_file'].unlink(missing_ok=True)
+            forget_datasets()
             return self.reply_json(200,{'deleted':identifier})
         except OSError:
             return self.reply_json(500,{'error':'Không thể xóa tệp đã lưu.'})
@@ -489,18 +569,27 @@ class Handler(BaseHTTPRequestHandler):
         target=(STATIC/relative).resolve()
         if not target.is_relative_to(STATIC.resolve()) or not target.is_file():
             return self.reply_json(404,{'error':'Không tìm thấy trang.'})
-        content=target.read_bytes()
         mime = 'text/javascript' if target.suffix.lower()=='.js' else mimetypes.guess_type(str(target))[0] or 'application/octet-stream'
         if mime.startswith('text/') or target.suffix.lower() in ('.js','.json'):
             mime += '; charset=utf-8'
-        self.send_response(200)
-        self.send_header('Content-Type',mime)
-        self.send_header('Content-Length',str(len(content)))
+        raw,packed,etag=static_entry(target,'charset=' in mime or mime=='image/svg+xml')
+        known=[x.strip().removeprefix('W/') for x in self.headers.get('If-None-Match','').split(',')]
+        fresh='*' in known or etag.removeprefix('W/') in known
+        content=packed if packed and accepts_gzip(self.headers.get('Accept-Encoding')) else raw
+        self.protocol_version='HTTP/1.1'   # browsers keep an ETag only from an HTTP/1.1 reply; the connection still closes after it
+        self.send_response(304 if fresh else 200)
+        self.send_header('Connection','close')
+        if not fresh:
+            self.send_header('Content-Type',mime)
+            self.send_header('Content-Length',str(len(content)))
+            if content is packed: self.send_header('Content-Encoding','gzip')
+        self.send_header('ETag',etag)
+        self.send_header('Vary','Accept-Encoding')
         self.send_header('Cache-Control','no-cache')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
         self.end_headers()
-        self.wfile.write(content)
+        if not fresh: self.wfile.write(content)
 
 def serve(cfg: dict | None = None, on_ready=None) -> None:
     """Start the HTTP server; start the live gateway when realtime.enabled."""
@@ -525,9 +614,10 @@ def serve(cfg: dict | None = None, on_ready=None) -> None:
 def start_services(cfg: dict, notifications: bool = True) -> None:
     """Gateway, storage, trusted plugins (when enabled) and, if allowed, notifications. Shared by the web
     server and the desktop lifecycle (app/desktop_service.py, which passes notifications=False)."""
-    global LIVE, NOTIFIER
+    global LIVE, NOTIFIER, NEWS
     if LIVE is not None:
         raise RuntimeError('services already started')
+    NEWS=_news(cfg)
     if not cfg['realtime']['enabled']:
         print('Real-time data OFF (replay/import only). Enable: python run.py --realtime true',flush=True)
         return
@@ -551,11 +641,22 @@ def start_services(cfg: dict, notifications: bool = True) -> None:
         stop_services()
         raise
     print(f'Real-time data ON  -> {LIVE.root} (retention {cfg["storage"]["retention_days"]} days)',flush=True)
+    NEWS.start()
+
+
+def _news(cfg: dict):
+    """Forex Factory calendar. It reaches the network only with real-time on; the simulator is an offline feed."""
+    rt=cfg['realtime']
+    folder=DATA if os.environ.get('DATA_DIR') or not gateway_config else gateway_config.data_dir(cfg)
+    return news_calendar.NewsCalendar(folder/'news',enabled=bool((cfg.get('news') or {}).get('enabled',True)),
+                                      fetch=bool(rt['enabled']) and not rt.get('simulator'))
 
 
 def stop_services() -> None:
     """Idempotent: notifier, then gateway (its threads, hubs, engine worker and storage)."""
-    global LIVE, NOTIFIER
+    global LIVE, NOTIFIER, NEWS
+    news,NEWS=NEWS,None
+    if news: news.stop()
     notifier,NOTIFIER=NOTIFIER,None
     live,LIVE=LIVE,None
     if notifier: notifier.stop()

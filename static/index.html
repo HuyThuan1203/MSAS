@@ -10,8 +10,12 @@
 <!-- Tab icon: inline data URI (three closed candles in the chart tokens), so the browser never requests /favicon.ico and the single-file offline build stays network-free. -->
 <link href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23c6d2df'/%3E%3Cg stroke='%23000' stroke-opacity='.6' stroke-width='1.2'%3E%3Cpath d='M9 5v22M16 8v18M23 4v22' stroke-opacity='1'/%3E%3Crect x='6.5' y='9' width='5' height='11' fill='%23fff'/%3E%3Crect x='13.5' y='11' width='5' height='10' fill='%2366bb6a' fill-opacity='.9'/%3E%3Crect x='20.5' y='8' width='5' height='12' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E" rel="icon" type="image/svg+xml"/>
 <script>/* First paint of the two CSS-driven layers. Mirrors MSASPrefsCore (settings.js): v1 or a legacy upgrade = old defaults (shown), v2 / clean profile = compact defaults (hidden); tests/test_v71_ui_settings.js keeps the two in step. */(function(){var d=document.documentElement,hide=function(){d.setAttribute('data-hide-draw','');d.setAttribute('data-hide-adv','');};try{var s=localStorage,raw=s.getItem('msas.prefs.v1'),p=raw?JSON.parse(raw):null,ok=p&&typeof p==='object'&&p.layers&&typeof p.layers==='object',old=false,i;if(raw&&!ok){hide();return;}if(!raw&&s.getItem('msas.prefs.seen')===null){old=s.getItem('msas.feedCollapsed')!==null||s.getItem('msas-ui-language')!==null;for(i=0;i<s.length&&!old;i++)old=String(s.key(i)).indexOf('msas.drawings.v1:')===0;}var v=ok?(Number.isInteger(p.v)&&p.v>=1?p.v:1):2,dflt=ok?v<2:old,l=ok?p.layers:{},eff=function(k){return typeof l[k]==='boolean'?l[k]:dflt;};if(!eff('drawTools'))d.setAttribute('data-hide-draw','');if(!eff('advancedPanels'))d.setAttribute('data-hide-adv','');}catch(e){hide();}})();</script>
+<script>/* First paint of the chart layout: no jump on reload. Mirrors MSASLayoutCore (layout.js), which validates again. */(function(){var d=document.documentElement;if(window.parent!==window&&/[?&]pane=2(&|$)/.test(location.search)){d.setAttribute('data-pane','2');return;}try{var s=JSON.parse(localStorage.getItem('msas.layout.v1')),r;if(s&&(s.layout==='2v'||s.layout==='2h')){r=s.ratio>=20&&s.ratio<=80?+s.ratio:50;d.setAttribute('data-layout',s.layout);d.style.setProperty('--pa',r+'fr');d.style.setProperty('--pb',100-r+'fr');}}catch(e){}})();</script>
 <link href="/studio.css" rel="stylesheet"/>
 <link href="/help.css" rel="stylesheet"/>
+<link href="/drawings.css" rel="stylesheet"/>
+<link href="/news.css" rel="stylesheet"/>
+<link href="/layout.css" rel="stylesheet"/>
 </head>
 <body>
 <input accept=".csv,.tsv,.txt,.json,.jsonl,.xlsx" aria-label="Import price dataset" data-i18n-aria="uploadTitle" hidden="" id="csvFile" type="file"/>
@@ -66,12 +70,13 @@
 </div>
 <div class="chip chip-lang"><svg aria-hidden="true" class="ico"><use href="#i-globe"/></svg><label class="lang-control" for="languageSelect"><span class="sr-only">Language / Ngôn ngữ</span><select aria-label="Language / Ngôn ngữ" id="languageSelect"><option value="en" selected>EN</option><option value="vi">VI</option></select></label></div>
 <button aria-controls="feedPanel" aria-expanded="true" aria-keyshortcuts="E" class="tb-icon" data-i18n-aria="railShortcut" data-i18n-title="railShortcut" id="railToggle" title="Event stream (E)" type="button"><svg aria-hidden="true" class="ico"><use href="#i-panel-right"/></svg></button>
+<button aria-controls="layoutPanel" aria-expanded="false" aria-haspopup="dialog" aria-label="Chart layout" class="tb-icon" id="layoutMenu" title="Chart layout" type="button"><svg aria-hidden="true" class="ico" viewBox="0 0 24 24"><rect height="16" rx="2" width="20" x="2" y="4"/><path d="M12 4v16"/></svg></button>
 <button aria-haspopup="dialog" class="tb-icon" data-i18n-title="settings" id="openSettings" title="Settings" type="button"><svg aria-hidden="true" class="ico"><use href="#i-settings"/></svg><span class="sr-only" data-i18n="settings">Settings</span></button>
 <button aria-keyshortcuts="?" class="tb-btn tb-help" data-i18n-title="helpOpenTitle" id="helpData" title="Help and data format" type="button"><svg aria-hidden="true" class="ico"><use href="#i-help"/></svg><span class="lbl lbl-keep" data-i18n="helpButton">Help</span></button>
 </header>
 <div class="overlaybar" id="overlaybar">
 <button aria-controls="layersPanel" aria-expanded="false" class="layers-menu" data-i18n-title="layersMenuTitle" id="layersMenu" title="Chart layers" type="button"><svg aria-hidden="true" class="ico"><use href="#i-layers"/></svg><span data-i18n="layersMenu">Layers</span><svg aria-hidden="true" class="ico ico-s"><use href="#i-chevron-down"/></svg></button>
-<div class="layers" id="layersPanel"><span class="layers-kicker"><svg aria-hidden="true" class="ico"><use href="#i-layers"/></svg><span data-i18n="overlays">OVERLAYS</span></span><button aria-pressed="true" class="layer" data-color="gold" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" id="toggleReversal" type="button"><i></i><span data-i18n="toggleReversal">Major reversal</span></button><button aria-pressed="false" class="layer" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button></div>
+<div class="layers" id="layersPanel"><span class="layers-kicker"><svg aria-hidden="true" class="ico"><use href="#i-layers"/></svg><span data-i18n="overlays">OVERLAYS</span></span><button aria-pressed="true" class="layer" data-color="gold" data-i18n-title="insideTitle" id="toggleInside" type="button"><i></i><span data-i18n="inside">Inside bar</span></button><button aria-pressed="true" class="layer" data-i18n-title="reversalTitle" id="toggleReversal" type="button"><i></i><span data-i18n="toggleReversal">Major reversal</span></button><button aria-pressed="false" class="layer" data-i18n-title="rawTitle" id="toggleRaw" type="button"><i></i><span data-i18n="candidates">Candidates</span></button><button aria-pressed="false" class="layer" id="toggleDraw" type="button"><i></i><span data-i18n="drawToggle">Drawing tools</span></button></div>
 <div class="live-slot" id="liveSlot"></div>
 <div class="topbar-spacer"></div>
 <div aria-label="Chart tools" class="chart-tools" data-i18n-aria="chartTools" role="group">
@@ -119,6 +124,8 @@
 <div class="readout mono"><span class="index" id="progressCount">-- / --</span><strong id="timeLabel">--:--</strong></div></div>
 </div>
 </section>
+<div aria-label="Resize the two charts" aria-orientation="vertical" aria-valuemax="80" aria-valuemin="20" aria-valuenow="50" class="pane-divider" id="paneDivider" role="separator" tabindex="0"></div>
+<div class="pane-frame" id="paneFrame"></div>
 <aside aria-label="Major event stream" class="stream" data-i18n-aria="railAria" id="feedPanel">
 <button aria-controls="feedPanel" aria-expanded="true" class="feed-toggle" id="feedToggle" type="button"><svg aria-hidden="true" class="ico"><use href="#i-chevron-right"/></svg><span class="feed-badge mono" hidden id="feedBadge"></span></button>
 <div class="stream-top"><div class="stream-heading"><i class="beacon" id="livePulse"></i><h2 data-i18n="streamTitle">Major event stream</h2></div><span class="stream-count mono" id="eventCount">0 events</span></div>
@@ -178,5 +185,5 @@
 
 
 
-<script defer="" src="/chart-theme.js"></script><script defer="" src="/i18n.js"></script><script defer="" src="/engine.js"></script><script defer="" src="/advanced_engine.js"></script><script defer="" src="/reversal_projection.js"></script><script defer="" src="/fvg_projection.js"></script><script defer="" src="/chart_labels.js"></script><script defer="" src="/live_controller.js"></script><script defer="" src="/drawings.js"></script><script defer="" src="/settings.js"></script><script defer="" src="/help_catalog.js"></script><script defer="" src="/studio.js"></script><script defer="" src="/help.js"></script></body>
+<script defer="" src="/chart-theme.js"></script><script defer="" src="/i18n.js"></script><script defer="" src="/engine.js"></script><script defer="" src="/advanced_engine.js"></script><script defer="" src="/reversal_projection.js"></script><script defer="" src="/fvg_projection.js"></script><script defer="" src="/chart_labels.js"></script><script defer="" src="/resample.js"></script><script defer="" src="/layout.js"></script><script defer="" src="/live_controller.js"></script><script defer="" src="/drawing_core.js"></script><script defer="" src="/drawings.js"></script><script defer="" src="/settings.js"></script><script defer="" src="/help_catalog.js"></script><script defer="" src="/news_catalog.js"></script><script defer="" src="/news.js"></script><script defer="" src="/studio.js"></script><script defer="" src="/help.js"></script></body>
 </html>

@@ -32,7 +32,7 @@
 .mh-icon-btn{display:grid;place-items:center;width:34px;height:34px;flex:none;border:1px solid #344b5b;border-radius:8px;background:#152734}
 .mh-icon-btn:hover{background:#1c3646;border-color:#548091}
 
-.mh-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:14px 16px 26px;outline:none;scrollbar-width:thin;scrollbar-color:#2f4757 transparent}
+.mh-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overflow-anchor:none;overscroll-behavior:contain;padding:14px 16px 26px;outline:none;scrollbar-width:thin;scrollbar-color:#2f4757 transparent}
 .mh-foot{flex:none;display:flex;justify-content:space-between;gap:12px;padding:9px 16px;border-top:1px solid var(--line2,#1b2c39);background:#0d1822;font:11px/1.45 ui-monospace,Consolas,monospace;color:#8aa2b1}
 .mh-foot-l{min-width:0;overflow-wrap:anywhere}
 .mh-foot-r{flex:none;white-space:nowrap;color:#6fe0c7}

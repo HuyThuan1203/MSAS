@@ -451,7 +451,14 @@ setInterval(()=>{
 },500);
 
 build();applyDom();
+// Chart 2 (static/layout.js) shows with the host page's settings; nothing is stored here, the host owns them.
+function adopt(l,s){
+ let changed=false;for(const k of Object.keys(DEFAULTS))if(typeof l[k]==='boolean'&&layers[k]!==l[k]){layers[k]=l[k];changed=true;}
+ if(changed)notify();
+ if(s&&!Core.checkStructure(s.minPct,s.maxPct)&&(s.minPct!==struct.minPct||s.maxPct!==struct.maxPct)){struct={minPct:s.minPct,maxPct:s.maxPct};for(const f of structListeners)f(structPolicy());}
+}
 window.MSASSettings={
+ adopt,
  structure:{get:()=>({...struct}),policy:structPolicy,set:setStructure,reset:resetStructure,isDefault:structIsDefault,key:Core.STRUCT_KEY,onChange:f=>structListeners.push(f),sync:()=>syncStructure()},
  version:Core.SCHEMA,key:KEY,defaults:DEFAULTS,legacyDefaults:LEGACY_DEFAULTS,layers,get:k=>layers[k],set,reset,preset,open,close,relabel,
  explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,

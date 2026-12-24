@@ -1,3 +1,18 @@
+# MSAS 1.0
+
+One local app for replaying and watching market structure on closed candles. New in 1.0 (trace, limits and evidence:
+`docs/v7/RELEASE_STATUS_1_0.md`):
+
+- **Two charts** side by side or stacked, each with its own instrument and timeframe; symbol, interval, crosshair and visible
+  range can be synchronised separately. Offline data offers higher timeframes built from its closed candles.
+- **Drawing tools**: magnet on both anchors, Shift for exact horizontal / vertical lines, text, named presets, colours and line
+  styles, editable Fibonacci levels, undo and redo.
+- **High-impact USD news** (Forex Factory) on the time axis with a short explanation in English or Vietnamese and a countdown to
+  the next release. Switch off with `"news": {"enabled": false}` in the configuration, or per page under Layers.
+- **Speed**: replay steps, playback, pointer moves and reopening data cost a fraction of what they did.
+
+Version numbers: 1.0.0 is the first complete release and follows the internal candidates numbered up to 7.2.0-rc.1.
+
 ## V7 — WebSocket real-time path, server engine, SQLite, notifications (branch, not released)
 
 - Binance closed candles now reach the chart about 0.1 s after the candle ends, down from 2.6 s in V6. Forming candles come from trades at most every 50 ms.

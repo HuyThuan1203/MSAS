@@ -10,7 +10,6 @@ import os
 import sys
 import tempfile
 import unittest
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
@@ -56,7 +55,7 @@ class Live:
         self.series = server.LIVE.subscribe('binance', 'BTCUSDT', 'M1')
         self.n = count
         self.close_to(count)
-        self.http = ThreadingHTTPServer(('127.0.0.1', 0), server.Handler)
+        self.http = server.Server(('127.0.0.1', 0), server.Handler)   # the product's class: a plain one refuses connections of a page load (backlog 5)
         self.http.handle_error = lambda *a: None     # an SSE client closing mid-stream is not a test failure
         Thread(target=self.http.serve_forever, daemon=True).start()
         self.base = f'http://127.0.0.1:{self.http.server_port}'

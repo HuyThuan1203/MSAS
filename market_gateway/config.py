@@ -53,6 +53,9 @@ DEFAULTS = {
     # V7 alerts (notifications/__init__.py); OFF by default, real Telegram sends also need
     # env MSAS_TELEGRAM_BOT_TOKEN and notifications.telegram.enabled=true.
     'notifications': {'enabled': False},
+    # Feedback 4: Forex Factory high-impact USD events on the time axis (app/news_calendar.py). Fetched only when
+    # realtime.enabled is also true (never with the simulator); false switches the feature off entirely.
+    'news': {'enabled': True},
     # V7 plugins: list of 'id@version' from plugins/builtin; empty = plugin host not started
     'plugins': {'enabled': [], 'config': {}},
     'storage': {
@@ -130,6 +133,10 @@ def validate(cfg: dict) -> None:
     for flag in ('hold_uncertain_signals', 'strict_native_final'):
         rt[flag] = parse_bool(rt[flag])      # a typo fails loudly instead of silently flipping a safety default
     structure_policy(rt)      # raises ValueError on a bad delta pair
+    news = cfg.setdefault('news', {'enabled': True})
+    if not isinstance(news, dict):
+        raise ValueError('news must be an object: {"enabled": true|false}')
+    news['enabled'] = parse_bool(news.get('enabled', True))
     if str(rt.get('transport', 'auto')).lower() not in ('auto', 'ws', 'rest'):
         raise ValueError("realtime.transport must be 'auto', 'ws' or 'rest'")
     if float(rt['poll_seconds']) < 0.5:

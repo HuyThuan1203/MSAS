@@ -201,6 +201,16 @@ function connect(k,g,after){
  on('resync',()=>resync());
  on('source.changed',ev=>{S().popupNotice(t('liveSourceChanged'),'warning');setStatus('source_changed',ev.reason||'');resync();});
 }
+// A browser opens at most six connections to one server for all its tabs. A background tab keeps the stream of chart 1 only; chart 2 catches up
+// from a new snapshot when the tab is shown again.
+if(new URLSearchParams(location.search).get('pane')==='2'){
+ let rest=0;
+ document.addEventListener('visibilitychange',()=>{
+  clearTimeout(rest);
+  if(document.hidden)rest=setTimeout(()=>{if(es){gen++;stopStream();rest=-1;}},4000);
+  else{if(rest===-1)resync();rest=0;}
+ });
+}
 function close(){
  gen++;stopStream();
  blockGap(false);warmup=false;replay=false;key=null;lineage=seen=null;cached=uncertain=false;setStatus('offline');
@@ -285,6 +295,9 @@ const ready=(async()=>{
   return configuredKeys()[0]||null;
  }catch(_){return null;}
 })();
-window.MSASLive={view,ready,open,close,decorate,refresh:()=>setStatus(status,detail),
+// Two-chart layout: list a series before it is opened by name, and the timeframes a venue offers.
+const add=k=>{opened.add(k);const s=$('datasetSelect'),v=s.value;decorate(s);s.value=v;};
+const frames=p=>cfg?.providers?.find(x=>x.id===p)?.timeframes||[];
+window.MSASLive={enabled:()=>!!cfg?.enabled,add,frames,view,ready,open,close,decorate,refresh:()=>setStatus(status,detail),
  status:()=>({key,lineage,status,detail,generation:gen,blocked,cached,uncertain,gaps:missing,warmup})};
 })();

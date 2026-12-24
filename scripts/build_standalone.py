@@ -20,7 +20,8 @@ BUILTINS=[
  ('btcusd-20250618','BTCUSD · M15 · 18/06/2025 UTC','samples/raw/BTCUSD_M15_12h_2025-06-18_UTC.csv'),
  ('xauusd-20250618','XAUUSD · M15 · 18/06/2025 UTC','samples/raw/XAUUSD_M15_12h_2025-06-18_UTC.csv'),
 ]
-JS=['chart-theme.js','i18n.js','engine.js','advanced_engine.js','reversal_projection.js','fvg_projection.js','chart_labels.js','live_controller.js','drawings.js','settings.js','help_catalog.js','studio.js','help.js']
+CSS=['studio.css','help.css','drawings.css','news.css','layout.css']
+JS=['chart-theme.js','i18n.js','engine.js','advanced_engine.js','reversal_projection.js','fvg_projection.js','chart_labels.js','resample.js','layout.js','live_controller.js','drawing_core.js','drawings.js','settings.js','help_catalog.js','news_catalog.js','news.js','studio.js','help.js']
 
 def build() -> str:
     content=(ROOT/'static/index.html').read_text(encoding='utf8')
@@ -29,13 +30,10 @@ def build() -> str:
     # versions are exchanged. No external CDN/runtime dependency is added.
     assert '<head>' in content
     content=content.replace('<head>', '<head>\n<meta name="msas-version" content="'+version+'"/>',1)
-    style=(ROOT/'static/studio.css').read_text(encoding='utf8')
-    tag='<link href="/studio.css" rel="stylesheet"/>'
-    if content.count(tag)!=1:raise RuntimeError('Expected one local stylesheet link')
-    content=content.replace(tag,'<style>\n'+style+'\n</style>')
-    help_tag='<link href="/help.css" rel="stylesheet"/>'
-    if content.count(help_tag)!=1:raise RuntimeError('Expected one help stylesheet link')
-    content=content.replace(help_tag,'<style>\n'+(ROOT/'static/help.css').read_text(encoding='utf8')+'\n</style>')
+    for name in CSS:
+        tag=f'<link href="/{name}" rel="stylesheet"/>'
+        if content.count(tag)!=1:raise RuntimeError('Expected one local stylesheet link: '+name)
+        content=content.replace(tag,'<style>\n'+(ROOT/'static'/name).read_text(encoding='utf8')+'\n</style>')
     bundled=[]
     for dataset_id,name,rel in BUILTINS:
         f=ROOT/rel
@@ -57,7 +55,7 @@ def build() -> str:
         if re.search(r'</script\s*>',src,re.IGNORECASE):raise RuntimeError('Unsafe literal script terminator in '+name)
         content=content.replace(marker,f'<script data-module="{name}">\n{src}\n</script>')
     assert '<script defer=' not in content
-    assert 'href="/studio.css"' not in content and 'href="/help.css"' not in content
+    assert not re.search(r'<link href="/[^"]*" rel="stylesheet"',content)
     assert 'window.MSAS_BUNDLED_DATASETS=' in content
     return content
 

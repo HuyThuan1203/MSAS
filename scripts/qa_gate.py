@@ -5,16 +5,21 @@ Local (Python 3.10+, no admin or pip): python scripts/qa_gate.py
 On CI: python scripts/qa_gate.py --browser --require-node
 Docker requires a working Docker daemon: --docker
 This command has no installation side effects; a failing/missing gate is explicit.
+--jobs N runs the unittest modules and node suites N at a time (default: a third of the CPUs, at most 6); the checks and the
+exit code are the same. --jobs 1 runs everything one after another, with one unittest discovery.
 """
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,13 +46,47 @@ NODE_SUITES = (
     "tests/test_fb2_engine_chronology.js", "tests/test_fb2_mutants.js", "tests/test_fb2_ui_wiring.js",
     # Feedback 3 (engine v7.2): Inside-Bar MSS confirmation A1-A8, pullback filter B1-B7, real Bybit examples, stream/checkpoint, 30 mutants
     "tests/test_fb3_engine.js",
+    # Feedback 4 lane A: magnet, Shift lock, validation, presets, per-drawing history
+    "tests/test_fb4_drawing_core.js",
+    # Feedback 4 lane C: news placement, grouping, validation, catalogue
+    "tests/test_fb4_news_core.js",
+    # Feedback 4 B: local higher timeframes and the two-chart protocol
+    "tests/test_fb4_resample.js", "tests/test_fb4_layout_protocol.js",
     "tests/test_stream_causal.js",
     "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
+    # Feedback 4: the replay path of studio.js equals the cold engines at every index, in every visiting order
+    "tests/test_fb4_replay_parity.js",
+)
+# --jobs > 1: these assert wall-clock limits (frame cost, queue latency, "the producer never waits", server start-up), so they run
+# alone after the parallel part. A new test with a time limit belongs here; never raise its limit instead.
+EXCLUSIVE = {
+    "test_v71_ui_interaction.py", "test_v71_ui_live.py", "test_fb4_perf_browser.py", "test_api.py",
+    "test_v71_plugin_isolation.py", "test_v7_plugins.py", "test_v7_diagnostics.py", "test_v7_notify.py",
+}
+# Longest first, so no long suite is left to run alone at the end of the parallel part (measured 2026-12-24; order only).
+LONGEST = (
+    "test_fb_b1_annotation.py", "test_fb_u1_viewport.py", "test_fb2_ui_browser.py", "test_v6_checkpoint.js", "test_v71_db_cutover.py",
+    "test_fb3_ui_browser.py", "test_v71_desktop_parity.js", "test_fb4_replay_parity.js", "test_v71_parity.js",
 )
 
 
 LOG_DIR = ROOT / "qa-artifacts" / "gate-logs"     # git-ignored; CI uploads it so a red job is diagnosable in full
 _LOG_SEQ = [0]
+_REPORT = threading.Lock()    # one step prints and saves its log at a time
+# The skip reasons of the browser modules (tests/v71_ui_harness.py require_browser, tests/test_fb2_offline_file.py).
+NO_BROWSER = r"(?i)playwright not installed|chromium not launchable"
+REQUIRE_BROWSER = False       # --browser: a browser module that could not start its browser is a failure
+
+
+def unittest_verdict(text: str) -> tuple[str, list[str]]:
+    """Exit code 0 of a unittest run also means "everything was skipped": a run that executed no test is a SKIP, never a PASS."""
+    skipped = [line.strip()[:400] for line in text.splitlines() if re.search(r"\bskipped ['\"]", line)]
+    if REQUIRE_BROWSER and any(re.search(NO_BROWSER, line) for line in skipped):
+        return "FAIL", [line for line in skipped if re.search(NO_BROWSER, line)][:40]
+    ran = re.findall(r"^Ran (\d+) tests?", text, re.M)
+    # A skipped setUpModule / setUpClass is reported as one skip but is no test of the "Ran N" count.
+    tests = sum(not line.startswith(("setUpModule", "setUpClass")) for line in skipped)
+    return ("SKIP" if ran and int(ran[-1]) <= tests else "PASS"), []
 
 
 def save_log(label: str, text: str) -> str | None:
@@ -63,34 +102,58 @@ def save_log(label: str, text: str) -> str | None:
         return None
 
 
+def report_step(label: str, argv: list[str], completed, seconds: float) -> dict:
+    detail = (completed.stdout + completed.stderr).strip()
+    log = save_log(label, f"$ {' '.join(argv)}\n[exit {completed.returncode}]\n--- stdout ---\n{completed.stdout}\n--- stderr ---\n{completed.stderr}")
+    status = "PASS" if completed.returncode == 0 else "FAIL"
+    # The tail alone can hide the one line that matters: always show (and report) the failing checks.
+    failed = [line[:400] for line in detail.splitlines()
+              if line.startswith(("FAIL", "ERROR:"))][:40] if status == "FAIL" else []
+    if status == "PASS" and "unittest" in argv:
+        status, failed = unittest_verdict(completed.stderr)
+    if detail:
+        print(detail[-2500:])
+    if failed:
+        print("failing checks:", *failed, sep="\n  ")
+    print(f"[{status}] {label} ({seconds:.2f}s)")
+    result = {"name": label, "status": status, "exit_code": completed.returncode}
+    if log:
+        result["log"] = log
+    if status == "FAIL":
+        result.update(failed=failed, tail=detail[-2500:])
+        if log:
+            print(f"full log: {log}")
+    return result
+
+
 def run(label: str, argv: list[str], timeout: int = 120, env: dict | None = None) -> dict:
     started = time.monotonic()
     try:
         completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    timeout=timeout, check=False,
                                    env={**os.environ, **env} if env else None)
-        detail = (completed.stdout + completed.stderr).strip()
-        log = save_log(label, f"$ {' '.join(argv)}\n[exit {completed.returncode}]\n--- stdout ---\n{completed.stdout}\n--- stderr ---\n{completed.stderr}")
-        status = "PASS" if completed.returncode == 0 else "FAIL"
-        # The tail alone can hide the one line that matters: always show (and report) the failing checks.
-        failed = [line[:400] for line in detail.splitlines()
-                  if line.startswith(("FAIL", "ERROR:"))][:40] if status == "FAIL" else []
-        if detail:
-            print(detail[-2500:])
-        if failed:
-            print("failing checks:", *failed, sep="\n  ")
-        print(f"[{status}] {label} ({time.monotonic() - started:.2f}s)")
-        result = {"name": label, "status": status, "exit_code": completed.returncode}
-        if log:
-            result["log"] = log
-        if status == "FAIL":
-            result.update(failed=failed, tail=detail[-2500:])
-            if log:
-                print(f"full log: {log}")
-        return result
+        with _REPORT:
+            return report_step(label, argv, completed, time.monotonic() - started)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        print(f"[FAIL] {label}: {exc}")
+        with _REPORT:
+            print(f"[FAIL] {label}: {exc}")
         return {"name": label, "status": "FAIL", "error": str(exc)}
+
+
+def run_all(steps: list[tuple], jobs: int) -> list[dict]:
+    """Run (label, argv, timeout) steps; results in the given order. With jobs > 1 the EXCLUSIVE ones run alone at the end."""
+    if jobs == 1:
+        return [run(*step) for step in steps]
+    name = lambda i: Path(steps[i][1][-1]).name
+    rank = lambda i: LONGEST.index(name(i)) if name(i) in LONGEST else len(LONGEST)
+    # compileall too: on Windows it cannot replace a .pyc file that a running suite is reading.
+    tail = [i for i in range(len(steps)) if name(i) in EXCLUSIVE or "compileall" in steps[i][1]]
+    with ThreadPoolExecutor(jobs) as pool:
+        # The timeout only stops a hanging suite; on a loaded machine a healthy one needs several times its usual time.
+        futures = {i: pool.submit(run, *steps[i][:2], steps[i][2] * 5) for i in sorted(set(range(len(steps))) - set(tail), key=rank)}
+        results = {i: f.result() for i, f in futures.items()}
+    results.update((i, run(*steps[i])) for i in tail)
+    return [results[i] for i in range(len(steps))]
 
 
 def main() -> int:
@@ -112,19 +175,28 @@ def main() -> int:
                         help="Candles in each generated scenario (default 128)")
     parser.add_argument("--stress-seed", type=int, default=20261118,
                         help="Fixed random seed (default 20261118)")
+    parser.add_argument("--jobs", type=int, default=max(1, min(6, (os.cpu_count() or 1) // 3)),
+                        help="Suites to run at the same time (default: a third of the CPUs, at most 6); 1 = one after another")
     parser.add_argument("--json-report", type=Path, help="Write machine-readable QA report")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be at least 1")
+    global REQUIRE_BROWSER
+    REQUIRE_BROWSER = args.browser
     results: list[dict] = []
-    results.append(run("Python unittest: data/API/schema", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], timeout=1800))
-    results.append(run("Python compile: backend and tests", [sys.executable, "-m", "compileall", "-q", "app", "scripts", "tests"]))
-    results.append(run("Secret scan: tracked files and git history", [sys.executable, "scripts/v71_secret_scan.py", "--history"], timeout=300))
+    unittests = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]
+    # Per file through discovery, not `python -m unittest tests.x`: the modules import each other from tests/.
+    steps = [("Python unittest: data/API/schema", unittests, 1800)] if args.jobs == 1 else [
+        (f"Python unittest: {file.name}", [*unittests, "-p", file.name], 1800) for file in sorted((ROOT / "tests").glob("test*.py"))]
+    steps += [("Python compile: backend and tests", [sys.executable, "-m", "compileall", "-q", "app", "scripts", "tests"], 120),
+              ("Secret scan: tracked files and git history", [sys.executable, "scripts/v71_secret_scan.py", "--history"], 300)]
     node = shutil.which("node")
     if node:
         for file in sorted((ROOT / "static").glob("*.js")):
-            results.append(run(f"Syntax {file.name}", [node, "--check", str(file)]))
-        for suite in NODE_SUITES:
-            results.append(run(suite, [node, suite]))
-    else:
+            steps.append((f"Syntax {file.name}", [node, "--check", str(file)], 120))
+        steps += [(suite, [node, suite], 120) for suite in NODE_SUITES]
+    results += run_all(steps, args.jobs)
+    if not node:
         status = "FAIL" if args.require_node else "SKIP"
         print(f"[{status}] Node.js not available; JS regression suite not executed")
         results.append({"name": "Node.js regression suite", "status": status,

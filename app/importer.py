@@ -180,6 +180,12 @@ def parse_timestamp(value: Any, date_order: str = 'auto') -> datetime:
     s = str(value).strip()
     if not s:
         raise ValueError('Timestamp trống')
+    if s[4:5]=='-' and s[7:8]=='-':      # plain ISO, by far the most common form: same result as the steps below
+        try:
+            result=datetime.fromisoformat(s)
+            if 1970<=result.year<=2200: return result
+        except ValueError:
+            pass
     if re.fullmatch(r'\d{14}',s):
         return datetime.strptime(s,'%Y%m%d%H%M%S')
     if re.fullmatch(r'\d{8}',s):
@@ -228,6 +234,11 @@ def parse_number(value: Any) -> float:
     if isinstance(value, (float,int)):
         result=float(value)
     else:
+        try:                             # a plain number needs none of the clean-up below
+            result=float(value)
+            if math.isfinite(result): return result
+        except (ValueError,TypeError):
+            pass
         s=str(value).strip().replace('\u00a0','').replace(' ','').replace("'",'')
         if not s or s.lower() in {'null','none','n/a','nan','-'}:
             raise ValueError('Giá trị trống / NA')
@@ -411,7 +422,6 @@ def normalize(raw: bytes, filename: str, mapping: dict | None = None, date_order
     gaps=sum(1 for d in positive if round(d)!=period) if period else 0
     if gaps: notices.append(f'Có {gaps} khoảng thời gian lệch nhịp chuẩn; giữ nguyên dữ liệu, không tạo nến giả.')
     if 'volume' not in found: notices.append('Không có Volume: bỏ qua; nhận diện chỉ dùng OHLC.')
-    if len(candles)>3000: notices.append('Dữ liệu dài; replay theo tiền tố có thể chậm ở những mốc cuối.')
     tz = timestamps[0].strftime('%z') if timestamps[0].tzinfo is not None else ''
     timezone_label = 'UTC'+tz[:3]+':'+tz[3:] if tz else None
     if period and period%86400==0: frame=f'D{period//86400}'
