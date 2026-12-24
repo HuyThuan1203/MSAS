@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from build_desktop_windows import BASELINE, CORE, ROOT, assert_no_build_paths, native_source, parity, run, stage_payload, stage_plugins, write_build_info
@@ -96,6 +97,32 @@ def bundle_app(work: Path, stage: Path, engine: Path, arch: str) -> Path:
     return app
 
 
+def create_dmg_with_retry(staging: Path, work: Path, dmg: Path) -> None:
+    """Retry only transient DiskImages contention; never accept an unverified image."""
+    delays = (5, 10, 20, 30)
+    for attempt in range(len(delays) + 1):
+        # Each attempt uses a fresh destination so an incomplete image cannot
+        # poison the next attempt or appear in the release directory.
+        candidate = work / f"candidate-{attempt + 1}.dmg"
+        command = ["hdiutil", "create", "-fs", "HFS+", "-format", "UDZO",
+                   "-volname", f"MSAS {VERSION}", "-srcfolder", staging, candidate]
+        print("+", " ".join(map(str, command)), flush=True)
+        result = subprocess.run(list(map(str, command)), capture_output=True, text=True)
+        print(result.stdout, end="", flush=True)
+        print(result.stderr, end="", file=sys.stderr, flush=True)
+        if result.returncode == 0:
+            run(["hdiutil", "verify", candidate])
+            shutil.move(candidate, dmg)
+            return
+        candidate.unlink(missing_ok=True)
+        busy = "resource busy" in (result.stdout + result.stderr).lower()
+        if not busy or attempt == len(delays):
+            raise subprocess.CalledProcessError(result.returncode, command, result.stdout, result.stderr)
+        delay = delays[attempt]
+        print(f"DiskImages resource busy; retrying in {delay}s ({attempt + 1}/{len(delays)})", flush=True)
+        time.sleep(delay)
+
+
 def create_and_test_dmg(app: Path, work: Path, release: Path, arch: str) -> Path:
     staging = work / "image"
     staging.mkdir()
@@ -112,8 +139,7 @@ def create_and_test_dmg(app: Path, work: Path, release: Path, arch: str) -> Path
         encoding="utf-8",
     )
     dmg = release / f"MSAS_{VERSION}_macOS_{arch}.dmg"
-    run(["hdiutil", "create", "-fs", "HFS+", "-format", "UDZO",
-         "-volname", f"MSAS {VERSION}", "-srcfolder", staging, dmg])
+    create_dmg_with_retry(staging, work, dmg)
     run(["hdiutil", "verify", dmg])
     mount = work / "mounted"
     run(["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, dmg])
