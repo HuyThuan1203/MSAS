@@ -52,6 +52,12 @@ assert.deepEqual(C.planRange(viewOf(m15,2,2,40),h1.t,h1.step),{none:true},'nothi
 {const later=series(T0+100*86400000,50,60);assert.deepEqual(C.planRange(viewOf(m15,50,50,40),later.t,later.step),{none:true});}
 {const old=series(T0-50*3600000,50,60),p=C.planRange(viewOf(m15,99,99,40),old.t,old.step);assert.equal(p.cursor,49);assert.equal(p.limited,true);}
 {const wk=series(T0,400,60,i=>i>=100&&i<148),p=C.planRange(viewOf(h1,200,200,120),wk.t,wk.step);assert.equal(wk.t.open[p.right-p.count+1],h1.t.open[81],'a session gap does not shift the left edge');}
+// ---- the empty time right of the newest candle skips the weekend this series is known to close on (Friday 21:00 to Sunday 22:00)
+{const DAY=86400000,shut=i=>{const w=(i%WK+WK)%WK;return w>=4*DAY+21*3600000&&w<6*DAY+22*3600000;},WK=7*DAY,mon=Date.UTC(2025,0,6);
+ const make=m=>{const c=[];for(let x=mon;x<mon+18*DAY+18*3600000;x+=m*MIN)if(!shut(x-mon))c.push({time:R.formatTime(x,0)});return {c,t:R.times(c,m*MIN),step:m*MIN};};
+ const a=make(15),b=make(60),n=a.c.length-1,v={from:a.t.open[n-39],to:mon+21*DAY,cursor:a.t.close[n],slots:60,step:15*MIN};
+ const p=C.planRange(v,b.t,b.step,b.c);assert.equal(p.cursor,b.c.length-1);assert.equal(p.right-p.cursor,5,'3 hours of Friday and 2 of the new week, not 54 hours');
+ assert.equal(C.planRange({...v,to:mon+18*DAY+21*3600000},b.t,b.step,b.c).right-p.cursor,3,'the Friday close itself');}
 let checked=0,seed=5;const rnd=n=>{seed=(seed*1664525+1013904223)>>>0;return seed%n;};
 const all=[m15,h1,h4,series(T0+7*MIN,3000,5),series(T0+86400000,900,30,i=>i%97<20)];
 for(let k=0;k<20000;k++){

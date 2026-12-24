@@ -185,6 +185,59 @@ test('A11/A13 undo and saving touch only the fields that were changed (review P2
  assert.deepEqual(C.applyChanges([other],mine,'before')[0],edit(line,{pts:[pts[1],pts[0]],locked:true},{dash:'dotted'}));
  assert.deepEqual(C.applyChanges([edit(line,{pts:[pts[1],pts[0]]},{dash:'dotted'})],mine,'after')[0],edit(other,{locked:false}));
 });
+const fib=()=>C.normalizeItem({id:'f',type:'fib',color:'#111111',pts,style:{}},'f');
+const copy=v=>JSON.parse(JSON.stringify(v)),changed=(d,fn)=>{const c=copy(d);fn(c.style.levels,c);return c;};
+const at=(d,v)=>d.style.levels.find(l=>l.v===v);
+test('A10/A13 Fibonacci level edits, undo and redo work per level and field (review 3-1)',()=>{
+ const f=fib(),mine=changed(f,l=>{l[2].text='mine';}),ch=C.diff([f],[mine]);
+ const both=changed(mine,l=>{l[4].color='#c0392b';l[2].on=false;});                    // the other pane: another level, and another field of the same level
+ const undone=C.applyChanges([both],ch,'before')[0];
+ assert.deepEqual([undone.style.levels[2].text,undone.style.levels[2].on,undone.style.levels[4].color],['',false,'#c0392b']);
+ assert.equal(C.applyChanges([undone],ch,'after')[0].style.levels[2].text,'mine');
+ // removed by me, meanwhile recoloured neighbours; undo puts it back at its place and keeps the colours
+ const less=changed(f,l=>l.splice(3,1)),cut=C.diff([f],[less]),later=changed(less,l=>{l[3].color='#c0392b';l.push({id:'theirs',v:3.5,on:true,color:'',text:''});});
+ const back=C.applyChanges([later],cut,'before')[0].style.levels;
+ assert.deepEqual(back.map(l=>l.v),[...f.style.levels.map(l=>l.v),3.5]);assert.equal(back[4].color,'#c0392b');assert.deepEqual(back[3],f.style.levels[3]);
+ // added by me; the other pane added one too; undo removes only mine
+ const more=changed(f,l=>l.push({id:'mine',v:1.414,on:true,color:'',text:''})),add=C.diff([f],[more]);
+ const two=C.applyChanges([changed(f,l=>l.push({id:'theirs',v:1.414,on:true,color:'',text:'t'}))],add,'after')[0];
+ assert.equal(two.style.levels.filter(l=>l.v===1.414).length,2);
+ assert.deepEqual(C.applyChanges([two],add,'before')[0].style.levels.filter(l=>l.v===1.414).map(l=>l.text),['t']);
+ // an edit of a level that was deleted elsewhere does not bring it back; the values of two levels may be equal
+ assert.equal(C.applyChanges([changed(f,l=>l.splice(2,1))],ch,'after')[0].style.levels.length,f.style.levels.length-1);
+ const full=changed(f,l=>{while(l.length<C.LIMITS.levels)l.push({id:'o'+l.length,v:5,on:true,color:'',text:''});});
+ assert.equal(C.applyChanges([full],add,'after')[0].style.levels.length,C.LIMITS.levels,'never more than the limit');
+});
+test('A10/A13 random level edits in two panes: do / undo are exact alone and leave the other pane alone together',()=>{
+ const pick=l=>l[Math.floor(rnd()*l.length)];let n=0;
+ for(let k=0;k<1500;k++){
+  const f=fib(),half=f.style.levels.map(l=>l.id),edit=(ids,tag)=>d=>changed(d,l=>{for(let j=0;j<4;j++){const r=rnd(),id=pick(ids),i=l.findIndex(x=>x.id===id);
+   if(r<.15)l.splice(Math.floor(rnd()*l.length),0,{id:tag+n++,v:between(-5,5),on:true,color:'',text:tag});else if(i<0)continue;else if(r<.3)l.splice(i,1);else if(r<.5)l[i].text=tag+j;else if(r<.7)l[i].on=!l[i].on;else if(r<.85)l[i].v=between(-5,5);else l[i].color='#c0392b';}});
+  const a=edit(half.slice(0,5),'a')(f),chA=C.diff([f],[a]);
+  assert.deepEqual(C.applyChanges([f],chA,'after')[0],a);assert.deepEqual(C.applyChanges([a],chA,'before')[0],f);
+  const ab=edit(half.slice(5),'b')(a),chB=C.diff([a],[ab]),only=C.applyChanges([f],chB,'after')[0];   // B's work without A's
+  const by=d=>Object.fromEntries(d.style.levels.map(l=>[l.id,l]));
+  assert.deepEqual(by(C.applyChanges([ab],chA,'before')[0]),by(only),'undo of A leaves exactly B');
+ }
+});
+test('A10 level ids: old drawings get the same ones in both panes, looks compare without them',()=>{
+ const old={id:'f',type:'fib',color:'#111111',pts,style:{levels:[{v:0,on:true},{v:0,on:true},{v:1,on:false,color:'#ff0000',text:'x'}]}};
+ const a=C.normalizeItem(old,'f'),ids=a.style.levels.map(l=>l.id);
+ assert.equal(new Set(ids).size,3);assert.ok(ids.every(i=>/^[\w-]{1,64}$/.test(i)));assert.deepEqual(C.normalizeItem(old,'f'),a);assert.deepEqual(C.normalizeItem(copy(a),'f'),a);
+ const hostile=C.normalizeItem({...old,style:{levels:[{id:'<b>',v:1},{id:'a',v:1},{id:'a',v:2},{id:7,v:3}]}},'f').style.levels.map(l=>l.id);
+ assert.equal(new Set(hostile).size,4);assert.ok(hostile.every(i=>/^[\w-]{1,64}$/.test(i)));
+ const b=changed(a,l=>l.forEach((x,i)=>{x.id='z'+i;}));assert.ok(C.sameLook(a,b));assert.ok(!C.sameLook(a,changed(b,l=>{l[0].text='y';})));
+});
+test('A11/A13 undo and redo leave a field alone that the other pane changed since',()=>{
+ const f=C.normalizeItem({id:'a',type:'trend',color:'#111111',text:'old',pts,style:{width:2,textSize:12}},'a');
+ const mine={...copy(f),color:'#c0392b',text:'mine',style:{...f.style,width:5,textSize:20}},ch=C.diff([f],[mine]);
+ const now={...copy(mine),text:'theirs',pts:[pts[1],pts[0]],style:{...mine.style,width:7}},u=C.applyChanges([now],ch,'before',true)[0];
+ assert.deepEqual([u.color,u.text,u.style.width,u.style.textSize,u.pts],['#111111','theirs',7,12,[pts[1],pts[0]]]);
+ const r=C.applyChanges([u],ch,'after',true)[0];assert.deepEqual([r.color,r.text,r.style.width,r.style.textSize],['#c0392b','theirs',7,20]);
+ const g=fib(),lv=changed(g,l=>{l[1].text='mine';l[1].color='#c0392b';}),d2=C.diff([g],[lv]);
+ const v=C.applyChanges([changed(lv,l=>{l[1].text='theirs';})],d2,'before',true)[0].style.levels[1];assert.deepEqual([v.text,v.color],['theirs','']);
+ assert.equal(C.applyChanges([now],ch,'after')[0].text,'mine','a new edit still wins');
+});
 test('A6 Shift + magnet on the free axis has the same enter / leave radius (review P2-2)',()=>{
  const q=chart({bars:8}),i=q.current,edge=q.geo.xAt(i)+q.geo.step*.4,anchor={t:time(i-3),d:0,p:q.candles[i-3].high},y=q.geo.yAt(anchor.p);
  const go=(x,prev)=>point(q,{x,y,anchor,shift:true,prev});

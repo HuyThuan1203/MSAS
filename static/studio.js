@@ -214,9 +214,9 @@ function setPlaying(value){
  playShown=lang+playing;$('play').classList.toggle('running',playing);$('playText').textContent=t(playing?'pause':'play');$('playIcon').innerHTML=playing?PAUSE_ICON:PLAY_ICON;$('play').setAttribute('aria-label',t(playing?'pause':'play'));$('livePulse').classList.toggle('running',playing);
 }
 function stop(){setPlaying(false);}
-function stepTo(index,{animate=true,flash=false}={}){
+function stepTo(index,{animate=true,flash=false,next=false}={}){   // next: one step on, by the user or by playback
  if(!candles.length)return;
- if(early!==null){if(index===current+1)index=current;early=null;}   // the first step out of `early` shows the first closed candle
+ if(early!==null){if(index<current)return;if(next)index=current;early=null;}   // out of `early`: nothing lies before it, and one step on shows the first closed candle
  index=Math.max(0,Math.min(candles.length-1,Math.round(index)));held=false;if(index<candles.length-1)ahead=0;
  const changed=index!==current;
  const now=performance.now();
@@ -795,7 +795,7 @@ function draw(now=performance.now()){
   ctx.strokeStyle='rgba(26,111,87,'+(glow*.55)+')';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(xnow,yAt(last.close),7+(1-glow)*17,0,Math.PI*2);ctx.stroke();
  }
  paintScan();
- axisDecimals=closeDecimals();refreshHover();paintCrosshair();
+ axisDecimals=closeDecimals();refreshHover();window.MSASLayout?.hovered(hover);paintCrosshair();
  // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
  window.MSASDraw?.render(ctx,geo,{candles,current,key:datasetId});   // the series on screen, not the one the list already names while it loads
  syncFollow();
@@ -822,7 +822,7 @@ function tick(now){
  if(playing){
   acc+=dt;const period=1200/speed;
   let safety=0;
-  while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true});}
+  while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true,next:true});}
   if(current>=candles.length-1){setPlaying(false);}
  }
  const t0=diagnostics?performance.now():0,full=dirty||!!transition;
@@ -834,7 +834,8 @@ function tick(now){
  transition=null;
  if(playing){asleep=Math.max(0,1200/speed-acc);wake=setTimeout(frame,Math.max(0,asleep-8));}   // wakes one frame early at most
 }
-function loadDataset(payload, initialIndex=0, moment=null){   // moment: see `early`
+// initialIndex null = the start of a dataset, the newest candle of a live series. moment: see `early`; hold: see `held`.
+function loadDataset(payload, initialIndex=null, moment=null, hold=false){
  payload=framed(payload);early=null;
  const data=payload.candles;
  if(!Array.isArray(data)||!data.length)throw Error(t('invalidCandles'));
@@ -844,8 +845,8 @@ function loadDataset(payload, initialIndex=0, moment=null){   // moment: see `ea
  // D09: a manual price range lives only inside one data context (dataset, timeframe, symbol, provider, live or replay).
  {const key=contextKey();if(key!==yContext){yContext=key;yManual=null;}}
  viewRight=null;ahead=0;rebuildHead();resetLists();
- if(liveMode){initialIndex=data.length-1;}
- else window.MSASLive?.close();
+ if(!liveMode)window.MSASLive?.close();
+ initialIndex??=liveMode?data.length-1:0;
  cache=new Map();current=0;analysis=getAnalysis(0);transition=null;lastFrame=0;feedSignature='';hover=pointer=null;
  $('scrubber').max=String(candles.length-1);$('firstTime').textContent=time(candles[0].time);$('lastTime').textContent=time(candles.at(-1).time);
  $('canvasTimeframe').textContent=inferFrame()+' / '+t('closed');
@@ -854,6 +855,7 @@ function loadDataset(payload, initialIndex=0, moment=null){   // moment: see `ea
  $('removeData').hidden=!!payload.dataset.builtin;
  setError('');syncYUi();
  stepTo(Math.min(initialIndex,candles.length-1),{animate:false});early=moment;
+ if(hold){held=true;livePartial=null;}
  window.MSASLayout?.loaded();
 }
 async function apiJSON(path,options){
@@ -965,7 +967,7 @@ function updateTooltip(){
 $('play').addEventListener('click',()=>{if(playing){stop();return;}if(current>=candles.length-1)stepTo(0,{animate:false});setPlaying(true);});
 $('restart').addEventListener('click',()=>{stop();stepTo(0);});
 $('prev').addEventListener('click',()=>{stop();stepTo(current-1);});
-$('next').addEventListener('click',()=>{stop();stepTo(current+1);});
+$('next').addEventListener('click',()=>{stop();stepTo(current+1,{next:true});});
 $('scrubber').addEventListener('input',e=>{stop();stepTo(Number(e.target.value),{animate:true});});
 $('speed').addEventListener('change',e=>{speed=Number(e.target.value)||1;acc=0;lastFrame=0;if(playing)schedule();});
 const LAYER_BUTTONS=[['toggleInside','inside'],['toggleRaw','raw'],['toggleReversal','reversal']];
@@ -1051,7 +1053,7 @@ function setZoom(next,anchorX){
 // Move the right edge by `shift` slots: replay keeps the cursor and only moves the window; a live series moves
 // its (replay) cursor, so a pan never reveals candles that are not closed yet. Past the newest candle there is only empty time.
 function panTo(right){
- if(liveMode){stop();held=false;if(Math.max(0,Math.min(candles.length-1,right))!==current)stepTo(right,{animate:false});right=Math.max(current,right);}
+ if(liveMode){stop();if(Math.max(0,Math.min(candles.length-1,right))!==current)stepTo(right,{animate:false});right=Math.max(current,right);}
  setEdge(right);
  schedule();
 }
@@ -1243,7 +1245,7 @@ document.addEventListener('keydown',evt=>{
  else if(evt.key==='-'||evt.key==='_'){evt.preventDefault();setZoom(zoomF*1.25,null);}
  else if(evt.key==='End'){evt.preventDefault();returnLive();}
  else if(evt.key==='r'||evt.key==='R'){evt.preventDefault();resetY();}else if(evt.key==='e'||evt.key==='E'){evt.preventDefault();$('feedToggle').click();}else if(evt.key==='c'||evt.key==='C'){evt.preventDefault();setCrosshair(!crosshairOn);}
- else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
+ else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1,{next:true});}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
 });
 $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // ---- two charts on one screen (static/layout.js) and local higher timeframes (static/resample.js) -----------------------------------------------
@@ -1268,10 +1270,14 @@ const pane={
  geo:()=>geo,candles:()=>candles,cursor:()=>current,early:()=>early,times:paneTimes,base:()=>basePayload,derived:()=>datasetDetails.meta?.derived||null,refreshList:()=>syncDatasetList(),
  view(){   // the edges of the window and the replay cursor, as instants; `to` is past the cursor when slots right of it are empty
   if(!candles.length)return null;
-  const sp=viewSpan(current),tm=paneTimes(),end=sp.first+sp.count-1,last=Math.min(current,end),i=pane.info();
-  const slot=i.step||(tm.close[last]-tm.open[sp.first])/(last-sp.first+1);
-  return {from:tm.open[sp.first],to:tm.close[last]+(end-last)*slot,cursor:early??tm.close[current],slots:sp.count,step:i.step,ahead,base:i.base,known:i.known,
+  const sp=viewSpan(current),tm=paneTimes(),end=sp.first+sp.count-1,i=pane.info();
+  return {from:tm.open[sp.first],to:end>current?pane.edge(end-current):tm.close[end],cursor:early??tm.close[current],slots:sp.count,step:i.step,ahead,base:i.base,known:i.known,
    live:liveMode&&!held&&viewRight===null&&current===candles.length-1};
+ },
+ /** The instant at which the slot `k` after the cursor candle ends, on the time axis of the empty space (it skips the weekend the series closes on). */
+ edge(k){
+  const tm=paneTimes(),step=RS.stepOf(datasetDetails);
+  return step>0?tm.open[current]+RS.future(candles,step,current).open(k)+step:tm.close[current]+k*(tm.close[current]-tm.open[0])/(current+1);
  },
  seek({cursor,right,count,moment=null}){   // `right` may lie past the cursor (empty future space) or before it (a replay panned back)
   stop();early=null;if(count)visibleBars=zoomF=count;
@@ -1316,6 +1322,14 @@ window.MSASStudio={
   const oldTime=same&&(held||current<candles.length-1)?candles[current].time:null;
   const space=same&&!oldTime&&viewRight===null?ahead:0;                  // reading the future space at the newest candle
   const hold=oldTime&&held?{at:early??paneTimes().close[current],right:viewRight===null?ahead:viewRight-current}:null;
+  // Another timeframe of the instrument that is read in the past: the last candle closed by the same moment, known before the view is given away.
+  const name=id=>String(id).split(':').slice(0,3).join(':');
+  if(liveMode&&!same&&name(datasetId)===name(payload.dataset.id)&&(held||early!==null||current<candles.length-1)){
+   const at=early??paneTimes().close[current],i=RS.lastAtOrBefore(RS.times(payload.candles,RS.stepOf(payload)).close,at),synced=!!window.MSASLayout?.holds();
+   loadDataset(payload,Math.max(0,i),i<0&&synced?at:null,synced);
+   if(i<0&&!synced)popupNotice(t('frameAhead',{tf:pane.info().tf}),'warning');
+   return;
+  }
   loadDataset(payload);
   let index=oldTime?candles.findIndex(c=>c.time===oldTime):-1;
   if(hold){                                                              // a reconnect is not a move: the other chart still holds this one

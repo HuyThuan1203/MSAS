@@ -14,7 +14,7 @@ follows the internal candidates numbered up to 7.2.0-rc.1. Windows installs over
 | 5-6 | B1-B11, B5b | One or two charts, draggable divider, own instrument and timeframe, four sync switches, higher timeframes from closed candles, state kept across a reload | `layout.js`, `resample.js`, `studio.js` (`pane`) | `test_fb4_layout_protocol.js`, `test_fb4_resample.js`, `test_fb4_layout_browser.py` |
 | 7 | C1-C9, C5b, C5c | USD high-impact markers at the exact time, also in the future; explanation EN / VI; countdown | `news_calendar.py`, `news.js`, `news_catalog.js` | `test_fb4_news_core.js`, `test_fb4_news_server.py`, `test_fb4_news_browser.py`, `test_fb4_future_browser.py` |
 | owner message | D1-D5 | Speed, see below | `studio.js` (`createReplay`, playback loop), `server.py`, `importer.py` | `test_fb4_replay_parity.js`, `test_fb4_perf_browser.py`, `test_fb4_http_cache.py`, `test_fb4_dataset_cache.py` |
-| 8 | E1-E6 | Separate S/R study with a PDF; not wired into the app | `research/sr_model/` | `test_fb4_sr_model.py` |
+| 8 | E1-E6 | Separate S/R study with its own PDF (kept outside this repository); not wired into the app | `research/sr_model/` | `test_fb4_sr_model.py` |
 
 `tests/test_fb4_acceptance.py` was written from the specification by a reviewer who did not write the features.
 

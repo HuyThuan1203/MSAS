@@ -2867,13 +2867,15 @@ function clocks(a,b){return a.base===b.base?'same':a.known&&b.known?'absolute':!
 /** What a chart with candles `t` ({open[],close[]}, interval `step`) shows for the other chart's view `v` (from / to = the edges of its window as
  *  instants; `to` is later than `cursor` when there is empty space right of its newest candle, and `right` is then past this chart's cursor too):
  *  {cursor, right, count, limited} or {none:true} when no candle of it had closed by then. The cursor is the last candle CLOSED at or before
- *  the source cursor's close. `limited` = its data or the zoom limits do not cover the whole span. */
-function planRange(v,t,step){
+ *  the source cursor's close. `candles` (those of `t`) give the time axis right of the cursor, which skips weekends. `limited` = its data or the zoom limits do not cover the whole span. */
+function planRange(v,t,step,candles=null){
  const n=t.open.length,cursor=R.lastAtOrBefore(t.close,v.cursor);
  if(cursor<0)return {none:true};
  const right=Math.max(0,R.lastAtOrBefore(t.close,v.to,cursor)),edge=Math.min(v.to,v.cursor);
  const late=cursor===n-1&&edge-t.close[n-1]>=(step||1);                   // this data ends earlier: its last candle stays at the edge
- const after=!late&&v.to>v.cursor&&step>0?Math.round((v.to-t.close[right])/step):0;
+ // `v.to` past the cursor: `right` is this chart's cursor candle, and slot 1 of its axis begins where that candle ends.
+ const slots=()=>candles?R.future(candles,step,right).slot(v.to-t.open[right])-1:(v.to-t.close[right])/step;
+ const after=!late&&v.to>v.cursor&&step>0?Math.round(slots()):0;
  let left=R.lastAtOrBefore(t.open,v.from),before=0;
  if(left<0){left=0;before=step>0?(t.open[0]-v.from)/step:0;}
  else if(t.close[left]<=v.from)left++;                                    // the span starts in a gap of this series
@@ -2949,7 +2951,7 @@ window.addEventListener('message',ev=>{
 });
 const ON={
  hello(){ready=true;sendConfig();sendList(true);if(mine)post('source',mine);},
- active(){setActive(2);closeMenu(false);},
+ active(){if(document.activeElement===frame)setActive(2);closeMenu(false);},      // a late message never undoes a click on chart 1 that came after it
  config(m){
   const was=st.sync;st.sync=m.sync;hostSeries=m.series;
   if(html.lang!==m.lang){$('languageSelect').value=m.lang;$('languageSelect').dispatchEvent(new Event('change',{bubbles:true}));}
@@ -3061,12 +3063,12 @@ function adopt(v){
   s.follow(k?Math.max(C.MIN_BARS,Math.min(C.MAX_BARS,Math.round(v.slots*k))):null,slots);
   setCover('');note(s.view().ahead<slots);
  }else{
-  const tm=s.times(),p=C.planRange(v,tm,mine.step);
+  const tm=s.times(),p=C.planRange(v,tm,mine.step,s.candles());
   if(how==='soft'&&(p.none||tm.close.at(-1)<=v.from)){    // the user picked data from another period: that choice stands, the other chart follows it
    setCover('');lastSig='';window.MSASStudio.redraw();return;
   }
   if(p.none){s.seek({cursor:0,right:0,count:null,moment:v.cursor});setCover('none');note(false);lastSig='';return;}
-  s.seek(p);setCover('');note(p.limited||(v.to>v.cursor&&s.view().to<=v.to-(mine.step||1)));
+  s.seek(p);setCover('');note(p.limited||(p.right>p.cursor&&s.view().to<s.edge(p.right-p.cursor)));
  }
  lastSig=sigOf(s.view());
 }
@@ -3083,21 +3085,24 @@ function note(on){
 }
 
 /* ---- crosshair by time ------------------------------------------------------------------------------------------------------------------------ */
-let crossSent=null,crossNext=null,crossFrame=0;
+let crossSent=null,crossNext=null,crossFrame=0,aiming=false;       // aiming: the mouse rests or moves over this chart with no button down
 function crossMoved(instant){
+ if(instant===crossNext&&(crossFrame||instant===crossSent))return;
  crossNext=instant;
  if(!crossFrame)crossFrame=requestAnimationFrame(()=>{crossFrame=0;if(crossNext===crossSent)return;crossSent=crossNext;post('cross',crossSent===null?{t:null}:{t:crossSent,base:mine.base,known:mine.known});});
 }
+/** studio.js, every drawn frame: the candle now under a resting pointer (null = none), as this chart's own crosshair shows it. */
+function hovered(i){if(aiming&&st.sync.crosshair&&two()&&mine)crossMoved(i===null||cover||!crosshairOn()?null:S().times().open[i]);}
 const crosshairOn=()=>$('toolCrosshair').getAttribute('aria-pressed')==='true';
 function watchPointer(){
  const c=$('chart');
  c.addEventListener('mousemove',ev=>{
-  if(!st.sync.crosshair||!two()||!mine)return;
-  const g=S().geo(),x=ev.clientX-c.getBoundingClientRect().left;if(!g)return;
-  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&x>=g.left&&i>=g.first&&i<g.first+g.count&&i<=S().cursor();
+  aiming=!ev.buttons;if(!st.sync.crosshair||!two()||!mine)return;
+  const g=S().geo(),r=c.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;if(!g)return;
+  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&y>=g.top&&y<=g.bottom&&x>=g.left&&i>=g.first&&i<g.first+g.count&&i<=S().cursor();
   crossMoved(ok?S().times().open[i]:null);
  });
- c.addEventListener('mouseleave',()=>{if(crossSent!==null||crossNext!==null)crossMoved(null);});
+ c.addEventListener('mouseleave',()=>{aiming=false;if(crossSent!==null||crossNext!==null)crossMoved(null);});
 }
 // The mark is one DOM element over the canvas: a synced crosshair never redraws the other chart's candles.
 function paintMark(){
@@ -3274,7 +3279,7 @@ async function boot(){
  if(window.MSASOfflineAPI)await Promise.race([firstList,new Promise(r=>setTimeout(r,3000))]);      // offline imports come from chart 1
  return wanted=C.parseState(JSON.stringify({pane2:{id:query.get('src'),tf:query.get('tf')}})).pane2;
 }
-window.MSASLayout={boot,loaded,drawn,muted,holds,setLayout,setRatio,setSync,
+window.MSASLayout={boot,loaded,drawn,hovered,muted,holds,setLayout,setRatio,setSync,
  state:()=>({layout:st.layout,ratio:st.ratio,sync:{...st.sync},active}),stats:()=>structuredClone(stats)};
 document.addEventListener('DOMContentLoaded',()=>{watchPointer();(PANE2?startPane:startHost)();});
 })();
@@ -3485,7 +3490,7 @@ function connect(k,g,after){
 }
 // A browser opens at most six connections to one server for all its tabs. A background tab keeps the stream of chart 1 only; chart 2 catches up
 // from a new snapshot when the tab is shown again.
-if(new URLSearchParams(location.search).get('pane')==='2'){
+if(/[?&]pane=2(&|$)/.test(window.location?.search||'')){
  let rest=0;
  document.addEventListener('visibilitychange',()=>{
   clearTimeout(rest);
@@ -3615,15 +3620,18 @@ const hex=(v,def)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase(
 const num=(v,min,max,def)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):def;
 const bool=(v,def)=>typeof v==='boolean'?v:def;
 const oneOf=(v,list,def)=>list.includes(v)?v:def;
+const isId=v=>typeof v==='string'&&/^[\w-]{1,64}$/.test(v);
 function cleanText(v,max=LIMITS.text,lines=1){
  if(typeof v!=='string')return '';
  const s=v.slice(0,max*4).replace(/\r\n?/g,'\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g,' ').split('\n').slice(0,lines).join('\n');
  return [...s].slice(0,max).join('').trim();
 }
 const defaultLevels=()=>LEVELS.map(v=>({v,on:v<=1,color:'',text:''}));
+// Every level has an id, so an edit, its undo and another chart pane always mean the same level, whatever its place or value. Levels
+// stored without one get it from their place, the same in both panes.
 function normalizeLevels(raw){
- if(!Array.isArray(raw))return defaultLevels();
- return raw.slice(0,LIMITS.levels).filter(l=>isObj(l)&&Number.isFinite(l.v)).map(l=>({v:num(l.v,-100,100,0),on:bool(l.on,true),color:hex(l.color,''),text:cleanText(l.text,LIMITS.levelText)}));
+ const used=new Set();
+ return (Array.isArray(raw)?raw:defaultLevels()).slice(0,LIMITS.levels).filter(l=>isObj(l)&&Number.isFinite(l.v)).map((l,i)=>({id:uniqueId(isId(l.id)?l.id:'l'+i,used),v:num(l.v,-100,100,0),on:bool(l.on,true),color:hex(l.color,''),text:cleanText(l.text,LIMITS.levelText)}));
 }
 /* A look = {color, style}. Colour '' in a style means "same as the line". A drawing saved before Feedback 4 has no style: the
  * defaults here are its old look (A12); defaultLook() is what a new drawing starts with. */
@@ -3642,7 +3650,7 @@ function normalizeLook(type,raw){
  return {color:hex(r.color,COLORS[0]),style};
 }
 function defaultLook(type){return normalizeLook(type,{style:{width:type==='fib'?1:2}});}
-function sameLook(a,b){return JSON.stringify([a.color,a.style])===JSON.stringify([b.color,b.style]);}
+function sameLook(a,b){const text=l=>JSON.stringify([l.color,l.style],(k,v)=>k==='id'?undefined:v);return text(a)===text(b);}   // level ids are not a look
 const isPoint=p=>isObj(p)&&typeof p.t==='string'&&p.t.length<=40&&Number.isFinite(p.d)&&Math.abs(p.d)<=1e6&&Number.isFinite(p.p)&&Math.abs(p.p)<=1e15;
 function normalizeItem(raw,fallbackId){
  if(!isObj(raw)||!POINTS.has(raw.type))return null;
@@ -3650,7 +3658,7 @@ function normalizeItem(raw,fallbackId){
  if(!Array.isArray(pts)||pts.length<n||!pts.slice(0,n).every(isPoint))return null;
  const text=cleanText(raw.text,LIMITS.text,LIMITS.lines);
  if(raw.type==='text'&&!text)return null;
- const id=typeof raw.id==='string'&&/^[\w-]{1,64}$/.test(raw.id)?raw.id:fallbackId;
+ const id=isId(raw.id)?raw.id:fallbackId;
  return {id,type:raw.type,pts:pts.slice(0,n).map(p=>({t:p.t,d:p.d,p:p.p})),...normalizeLook(raw.type,raw),text:raw.type==='measure'?'':text,locked:raw.locked===true};
 }
 // `id`, or the first free variation of it. Counts up, so it always ends (stored ids are untrusted and may already look like a variation).
@@ -3762,21 +3770,44 @@ function diff(before,after){
  });
  return JSON.parse(JSON.stringify(out));
 }
-// `cur` with the fields that differ between `from` and `to` taken from `to`; style is compared per key, the anchors as one field.
-// So an edit, its undo and a preview never carry along what another pane changed on the same drawing.
-function merge(cur,from,to){
- const out={...cur},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
- for(const k of Object.keys(to))if(k!=='style'&&!same(from[k],to[k]))out[k]=to[k];
- out.style={...cur.style};for(const k of Object.keys(to.style))if(!same(from.style[k],to.style[k]))out.style[k]=to.style[k];
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Fields of `cur` that differ between `from` and `to`, taken from `to`. `mineOnly`: except where `cur` no longer holds the value of `from`.
+function mergeFields(cur,from,to,mineOnly){
+ const out={...cur};
+ for(const k of Object.keys(to))if(!same(from[k],to[k])&&!(mineOnly&&!same(cur[k],from[k])))out[k]=to[k];
+ return out;
+}
+/* The same for the level list, by level id: changed levels per field; a removed level goes, whoever edited it since; an added one is put
+ * after the level it followed (never above the limit); a change of a level that is gone is dropped; levels added elsewhere stay. */
+function mergeLevels(cur,from,to,mineOnly){
+ if(same(cur,from))return to;
+ const old=new Map(from.map(l=>[l.id,l])),kept=new Set(to.map(l=>l.id)),out=cur.filter(l=>kept.has(l.id)||!old.has(l.id));
+ to.forEach((l,n)=>{
+  const i=out.findIndex(x=>x.id===l.id),was=old.get(l.id);
+  if(was){if(i>=0)out[i]=mergeFields(out[i],was,l,mineOnly);else if(!cur.some(x=>x.id===l.id))return;}
+  else if(i<0&&out.length<LIMITS.levels){
+   let at=0;for(let k=n-1;k>=0&&!at;k--)at=out.findIndex(x=>x.id===to[k].id)+1;
+   out.splice(at,0,l);
+  }
+ });
+ return out;
+}
+/* `cur` with what changed between `from` and `to`: per field, per style key and per Fibonacci level; the anchors are one field. So an edit,
+ * its undo and a preview never carry along what another pane changed on the same drawing. `mineOnly` (undo / redo) also leaves a field alone
+ * that the other pane set to something else in the meantime; a new edit always wins. */
+function merge(cur,from,to,mineOnly=false){
+ const {style,...rest}=to,out=mergeFields(cur,from,rest,mineOnly),{levels,...plain}=style;
+ out.style=mergeFields(cur.style,from.style,plain,mineOnly);
+ if(levels)out.style.levels=mergeLevels(cur.style.levels,from.style.levels,levels,mineOnly);
  return JSON.parse(JSON.stringify(out));
 }
-// side 'after' = do / redo, 'before' = undo. Only the listed drawings change; an edit of a drawing deleted meanwhile is dropped.
-function applyChanges(list,changes,side){
+// side 'after' = do / redo, 'before' = undo; mineOnly: see merge(). Only the listed drawings change; an edit of a drawing deleted meanwhile is dropped.
+function applyChanges(list,changes,side,mineOnly=false){
  const out=list.slice();
  for(const c of changes){
   const i=out.findIndex(d=>d.id===c.id),target=c[side]&&JSON.parse(JSON.stringify(c[side]));
   if(!target){if(i>=0)out.splice(i,1);}
-  else if(i>=0)out[i]=c.before&&c.after?merge(out[i],c[side==='after'?'before':'after'],target):target;
+  else if(i>=0)out[i]=c.before&&c.after?merge(out[i],c[side==='after'?'before':'after'],target,mineOnly):target;
   else if(!c.before||!c.after)out.splice(Math.min(c.at,out.length),0,target);
  }
  return out;
@@ -3788,7 +3819,7 @@ function normalizePresets(raw){
  for(let i=0;i<list.length&&out.length<LIMITS.presets;i++){
   const r=list[i];if(!isObj(r)||!POINTS.has(r.tool))continue;
   const name=cleanText(r.name,LIMITS.name),key=r.tool+'\n'+name;if(!name||seen.has(key))continue;
-  const id=uniqueId(typeof r.id==='string'&&/^[\w-]{1,64}$/.test(r.id)?r.id:'p'+i,ids);
+  const id=uniqueId(isId(r.id)?r.id:'p'+i,ids);
   const isDef=r.def===true&&!def.has(r.tool);if(isDef)def.add(r.tool);
   seen.add(key);out.push({id,tool:r.tool,name,def:isDef,...normalizeLook(r.tool,r)});
  }
@@ -3867,7 +3898,7 @@ Object.assign(I.UI.en,{
  drawFill:'Background',drawFillOpacity:'Background opacity',drawTextLabel:'Text',drawTextHint:'Up to 200 characters. Shown on the drawing.',drawTextSize:'Text size',drawTextColor:'Text colour',drawTextPos:'Text position',
  drawLeft:'Left',drawCenter:'Centre',drawRight:'Right',drawTop:'Above',drawMiddle:'Middle',drawBottom:'Below',drawShowValue:'Show level value',drawShowPrice:'Show price',drawLevelOn:'Show level',drawLevelValue:'Level value',drawLevelColor:'Level colour',drawLevelText:'Level text',
  drawLevelAdd:'Add level',drawLevelRemove:'Remove level',drawOneColor:'One colour for all levels',drawReset:'Reset',drawCancel:'Cancel',drawOk:'OK',drawClose:'Close',drawLimit:'Too many drawings on this chart. Delete some first.',
- drawSaveFailed:'Drawings could not be saved in this browser. They stay only until the page is closed.',drawNew:'new drawings',drawToggle:'Drawing tools'});
+ drawSaveFailed:'Drawings could not be saved in this browser. They stay only until the page is closed.',drawNew:'new drawings'});
 Object.assign(I.UI.vi,{
  drawBar:'Tùy chọn hình vẽ',drawUndo:'Hoàn tác (Ctrl+Z)',drawRedo:'Làm lại (Ctrl+Y)',drawPreset:'Mẫu',drawPresetNone:'Mẫu…',drawPresetManage:'Lưu và quản lý mẫu',
  drawPresetName:'Tên mẫu',drawPresetSave:'Lưu',drawPresetSaveTip:'Lưu kiểu hiện tại với tên này (trùng tên thì ghi đè)',drawPresetRename:'Đổi tên',drawPresetDelete:'Xóa',
@@ -3877,7 +3908,7 @@ Object.assign(I.UI.vi,{
  drawFill:'Nền',drawFillOpacity:'Độ đậm nền',drawTextLabel:'Nội dung chữ',drawTextHint:'Tối đa 200 ký tự. Hiển thị trên hình vẽ.',drawTextSize:'Cỡ chữ',drawTextColor:'Màu chữ',drawTextPos:'Vị trí chữ',
  drawLeft:'Trái',drawCenter:'Giữa',drawRight:'Phải',drawTop:'Phía trên',drawMiddle:'Chính giữa',drawBottom:'Phía dưới',drawShowValue:'Hiện giá trị mức',drawShowPrice:'Hiện giá',drawLevelOn:'Hiện mức',drawLevelValue:'Giá trị mức',drawLevelColor:'Màu mức',drawLevelText:'Chữ của mức',
  drawLevelAdd:'Thêm mức',drawLevelRemove:'Bỏ mức',drawOneColor:'Một màu cho mọi mức',drawReset:'Đặt lại',drawCancel:'Hủy',drawOk:'Đồng ý',drawClose:'Đóng',drawLimit:'Biểu đồ có quá nhiều hình vẽ. Hãy xóa bớt.',
- drawSaveFailed:'Không lưu được hình vẽ trong trình duyệt này. Hình vẽ chỉ tồn tại đến khi đóng trang.',drawNew:'hình vẽ mới',drawToggle:'Công cụ vẽ'});
+ drawSaveFailed:'Không lưu được hình vẽ trong trình duyệt này. Hình vẽ chỉ tồn tại đến khi đóng trang.',drawNew:'hình vẽ mới'});
 const STORE='msas.drawings.v1:',PRESETS='msas.drawings.presets.v1',PREFS='msas.drawings.prefs.v1';
 const COLORS=C.COLORS;
 const TWO=type=>C.POINTS.get(type)===2;
@@ -3953,15 +3984,15 @@ function commit(){
  if(changes.length){undo.push(changes);if(undo.length>100)undo.shift();redo=[];persist(changes,'after');}
  else refresh();
 }
-function persist(changes,side){
- items=updateStore(STORE+key,C.normalizeItems,list=>C.applyChanges(list,changes,side));base=clone(items);
+function persist(changes,side,mineOnly=false){   // mineOnly: undo / redo never replace what the other pane chose since
+ items=updateStore(STORE+key,C.normalizeItems,list=>C.applyChanges(list,changes,side,mineOnly));base=clone(items);
  if(selected&&!item(selected))selected=null;
  refresh();
 }
 function step(back){
  if(draft){draft=null;refresh();return;}   // undo while drawing drops the unfinished drawing
  closeSettings(true);const changes=(back?undo:redo).pop();if(!changes)return;
- (back?redo:undo).push(changes);persist(changes,back?'before':'after');
+ (back?redo:undo).push(changes);persist(changes,back?'before':'after',true);
 }
 function refresh(){window.MSASStudio?.redraw?.();syncToolbar();}
 // Presets and last-used looks: re-read, change, write, so both panes keep each other's additions.
@@ -3973,7 +4004,7 @@ const lookFor=type=>{const p=C.defaultPreset(presets,type);return p?lookOf(p):pr
 const rememberLook=d=>{const look=lookOf(d);setPrefs(p=>{p.last[d.type]=clone(look);});};
 function changePresets(fn,done){
  readPresets();const r=fn(presets);
- if(r.error){notice({name:'drawPresetNeedName',exists:'drawPresetExists',full:'drawPresetFull'}[r.error]);return;}
+ if(r.error){notice({name:'drawPresetNeedName',exists:'drawPresetExists',full:'drawPresetFull'}[r.error]);syncToolbar();return;}
  presets=updateStore(PRESETS,C.normalizePresets,s=>fn(s).store);done?.(r);syncToolbar();
 }
 function onStorage(e){
@@ -4336,9 +4367,9 @@ function buildBar(){
   del:iconButton('drawDelete','drawDelete',ICON.trash,removeSelected),
   name:el('input',{id:'drawPresetName',type:'text',maxLength:C.LIMITS.name,data:{label:'drawPresetName'}}),
   save:el('button',{type:'button',id:'drawPresetSave',data:{text:'drawPresetSave',label:'drawPresetSaveTip'},on:{click:()=>storePreset()}}),
-  rename:el('button',{type:'button',id:'drawPresetRename',data:{text:'drawPresetRename'},on:{click:()=>{const id=presetId(),name=ui.name.value;changePresets(s=>C.renamePreset(s,id,name));}}}),
-  remove:el('button',{type:'button',id:'drawPresetDelete',data:{text:'drawPresetDelete'},on:{click:()=>{const id=presetId();changePresets(s=>C.deletePreset(s,id),()=>{chosen.delete(target()?.type);ui.name.value='';});}}}),
-  def:el('input',{type:'checkbox',id:'drawPresetDefault',on:{change:e=>{const id=presetId(),on=e.target.checked;changePresets(s=>C.setDefaultPreset(s,id,on));}}}),
+  rename:el('button',{type:'button',id:'drawPresetRename',data:{text:'drawPresetRename'},on:{click:()=>{const id=panelId,name=ui.name.value;changePresets(s=>C.renamePreset(s,id,name));}}}),
+  remove:el('button',{type:'button',id:'drawPresetDelete',data:{text:'drawPresetDelete'},on:{click:()=>{const id=panelId;changePresets(s=>C.deletePreset(s,id),()=>{chosen.delete(target()?.type);panelId=null;ui.name.value='';});}}}),
+  def:el('input',{type:'checkbox',id:'drawPresetDefault',on:{change:e=>{const id=panelId,on=e.target.checked;changePresets(s=>C.setDefaultPreset(s,id,on));}}}),
  };
  ui.name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();storePreset();}});
  ui.panel=el('div',{id:'drawPresetPanel',className:'draw-preset-panel',hidden:true},
@@ -4355,16 +4386,18 @@ function buildBar(){
 // The preset the look matches (the last picked one first); '' = a look of its own.
 function matching(d){const own=presets.presets.filter(p=>p.tool===d.type),last=own.find(p=>p.id===chosen.get(d.type));return last&&C.sameLook(last,d)?last:own.find(p=>C.sameLook(p,d));}
 const presetId=()=>{const d=shown(target());return d&&(matching(d)?.id||chosen.get(d.type));};
-const presetNow=()=>presets.presets.find(p=>p.id===presetId());
+// The open panel stays on the preset it was opened for (or that was picked or saved in it), never on another one with the same look.
+let panelId=null;
+const presetNow=()=>presets.presets.find(p=>p.id===panelId);
 function pickPreset(id){
  const p=presets.presets.find(x=>x.id===id),d=target();if(!p||!d||p.tool!==d.type){syncBar();return;}
- chosen.set(d.type,id);ui.name.value=p.name;changeLook(l=>Object.assign(l,lookOf(p)));
+ chosen.set(d.type,id);panelId=id;ui.name.value=p.name;changeLook(l=>Object.assign(l,lookOf(p)));
 }
-function storePreset(){const d=shown(target()),name=ui.name.value,id='p'+newId();if(d)changePresets(s=>C.savePreset(s,d.type,name,lookOf(d),id),r=>{chosen.set(d.type,r.id);notice('drawPresetSaved','success');});}
+function storePreset(){const d=shown(target()),name=ui.name.value,id='p'+newId();if(d)changePresets(s=>C.savePreset(s,d.type,name,lookOf(d),id),r=>{chosen.set(d.type,r.id);panelId=r.id;notice('drawPresetSaved','success');});}
 function togglePresets(open=ui.panel.hidden){
  if(open===!ui.panel.hidden)return;
  ui.panel.hidden=!open;ui.manage.setAttribute('aria-expanded',String(open));
- if(open){ui.name.value=presetNow()?.name||'';syncBar();placeBar();ui.name.focus();}
+ if(open){panelId=presetId();ui.name.value=presetNow()?.name||'';syncBar();placeBar();ui.name.focus();}
 }
 const setValue=(n,v)=>{if(n.value!==v)n.value=v;};
 function syncBar(){
@@ -4480,14 +4513,15 @@ function renderSettings(){
   if(d.type==='text')page.push(el('div',{className:'draw-field'},check('drawFill',s.fill,(l,v)=>{l.style.fill=v;}),el('div',{className:'draw-row'},colour('drawFillColor',s.fillColor,(l,v)=>{l.style.fillColor=v;}),...percent('drawFillOpacity',s.fillOpacity,(l,v)=>{l.style.fillOpacity=v;}))));
  }else{
   const table=el('div',{className:'draw-levels'});
+  const own=(lv,fn)=>edit(l=>{const x=l.style.levels.find(x=>x.id===lv.id);if(x)fn(x);});   // by id: the other pane may have removed a row above
   s.levels.forEach((lv,n)=>table.append(el('div',{className:'draw-level',data:{level:n}},
-   el('input',{type:'checkbox',checked:lv.on,label:t('drawLevelOn')+' '+lv.v,on:{change:e=>edit(l=>{l.style.levels[n].on=e.target.checked;})}}),
-   el('input',{type:'text',inputMode:'decimal',className:'mono',value:String(lv.v),maxLength:12,label:t('drawLevelValue'),on:{input:e=>{const v=typed(e.target.value),ok=Number.isFinite(v)&&Math.abs(v)<=100;e.target.setAttribute('aria-invalid',String(!ok));if(ok)edit(l=>{l.style.levels[n].v=v;});}}}),
-   el('input',{type:'color',value:lv.color||d.color,label:t('drawLevelColor'),on:{input:e=>edit(l=>{l.style.levels[n].color=e.target.value;})}}),
-   el('input',{type:'text',value:lv.text,maxLength:C.LIMITS.levelText,placeholder:t('drawLevelText'),label:t('drawLevelText'),on:{input:e=>edit(l=>{l.style.levels[n].text=e.target.value;})}}),
-   el('button',{type:'button',className:'draw-btn',innerHTML:icon(ICON.x),label:t('drawLevelRemove'),on:{click:()=>{edit(l=>{l.style.levels.splice(n,1);});renderSettings();}}}))));
+   el('input',{type:'checkbox',checked:lv.on,label:t('drawLevelOn')+' '+lv.v,on:{change:e=>own(lv,x=>{x.on=e.target.checked;})}}),
+   el('input',{type:'text',inputMode:'decimal',className:'mono',value:String(lv.v),maxLength:12,label:t('drawLevelValue'),on:{input:e=>{const v=typed(e.target.value),ok=Number.isFinite(v)&&Math.abs(v)<=100;e.target.setAttribute('aria-invalid',String(!ok));if(ok)own(lv,x=>{x.v=v;});}}}),
+   el('input',{type:'color',value:lv.color||d.color,label:t('drawLevelColor'),on:{input:e=>own(lv,x=>{x.color=e.target.value;})}}),
+   el('input',{type:'text',value:lv.text,maxLength:C.LIMITS.levelText,placeholder:t('drawLevelText'),label:t('drawLevelText'),on:{input:e=>own(lv,x=>{x.text=e.target.value;})}}),
+   el('button',{type:'button',className:'draw-btn',innerHTML:icon(ICON.x),label:t('drawLevelRemove'),on:{click:()=>{edit(l=>{l.style.levels=l.style.levels.filter(x=>x.id!==lv.id);});renderSettings();}}}))));
   page.push(table,el('div',{className:'draw-row'},
-   el('button',{type:'button',id:'drawLevelAdd',textContent:'+ '+t('drawLevelAdd'),disabled:s.levels.length>=C.LIMITS.levels,on:{click:()=>{edit(l=>{l.style.levels.push({v:1.414,on:true,color:'',text:''});});renderSettings();const rows=box.querySelectorAll('.draw-level'),f=rows[rows.length-1].querySelector('input.mono');f.focus();f.select();}}}),
+   el('button',{type:'button',id:'drawLevelAdd',textContent:'+ '+t('drawLevelAdd'),disabled:s.levels.length>=C.LIMITS.levels,on:{click:()=>{edit(l=>{l.style.levels.push({id:'l'+newId(),v:1.414,on:true,color:'',text:''});});renderSettings();const rows=box.querySelectorAll('.draw-level'),f=rows[rows.length-1].querySelector('input.mono');f.focus();f.select();}}}),
    el('button',{type:'button',id:'drawOneColor',textContent:t('drawOneColor'),on:{click:()=>{edit(l=>l.style.levels.forEach(x=>{x.color='';}));renderSettings();}}})),
    check('drawShowValue',s.showValue,(l,v)=>{l.style.showValue=v;}),check('drawShowPrice',s.showPrice,(l,v)=>{l.style.showPrice=v;}));
  }
@@ -6101,9 +6135,9 @@ function setPlaying(value){
  playShown=lang+playing;$('play').classList.toggle('running',playing);$('playText').textContent=t(playing?'pause':'play');$('playIcon').innerHTML=playing?PAUSE_ICON:PLAY_ICON;$('play').setAttribute('aria-label',t(playing?'pause':'play'));$('livePulse').classList.toggle('running',playing);
 }
 function stop(){setPlaying(false);}
-function stepTo(index,{animate=true,flash=false}={}){
+function stepTo(index,{animate=true,flash=false,next=false}={}){   // next: one step on, by the user or by playback
  if(!candles.length)return;
- if(early!==null){if(index===current+1)index=current;early=null;}   // the first step out of `early` shows the first closed candle
+ if(early!==null){if(index<current)return;if(next)index=current;early=null;}   // out of `early`: nothing lies before it, and one step on shows the first closed candle
  index=Math.max(0,Math.min(candles.length-1,Math.round(index)));held=false;if(index<candles.length-1)ahead=0;
  const changed=index!==current;
  const now=performance.now();
@@ -6682,7 +6716,7 @@ function draw(now=performance.now()){
   ctx.strokeStyle='rgba(26,111,87,'+(glow*.55)+')';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(xnow,yAt(last.close),7+(1-glow)*17,0,Math.PI*2);ctx.stroke();
  }
  paintScan();
- axisDecimals=closeDecimals();refreshHover();paintCrosshair();
+ axisDecimals=closeDecimals();refreshHover();window.MSASLayout?.hovered(hover);paintCrosshair();
  // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
  window.MSASDraw?.render(ctx,geo,{candles,current,key:datasetId});   // the series on screen, not the one the list already names while it loads
  syncFollow();
@@ -6709,7 +6743,7 @@ function tick(now){
  if(playing){
   acc+=dt;const period=1200/speed;
   let safety=0;
-  while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true});}
+  while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true,next:true});}
   if(current>=candles.length-1){setPlaying(false);}
  }
  const t0=diagnostics?performance.now():0,full=dirty||!!transition;
@@ -6721,7 +6755,8 @@ function tick(now){
  transition=null;
  if(playing){asleep=Math.max(0,1200/speed-acc);wake=setTimeout(frame,Math.max(0,asleep-8));}   // wakes one frame early at most
 }
-function loadDataset(payload, initialIndex=0, moment=null){   // moment: see `early`
+// initialIndex null = the start of a dataset, the newest candle of a live series. moment: see `early`; hold: see `held`.
+function loadDataset(payload, initialIndex=null, moment=null, hold=false){
  payload=framed(payload);early=null;
  const data=payload.candles;
  if(!Array.isArray(data)||!data.length)throw Error(t('invalidCandles'));
@@ -6731,8 +6766,8 @@ function loadDataset(payload, initialIndex=0, moment=null){   // moment: see `ea
  // D09: a manual price range lives only inside one data context (dataset, timeframe, symbol, provider, live or replay).
  {const key=contextKey();if(key!==yContext){yContext=key;yManual=null;}}
  viewRight=null;ahead=0;rebuildHead();resetLists();
- if(liveMode){initialIndex=data.length-1;}
- else window.MSASLive?.close();
+ if(!liveMode)window.MSASLive?.close();
+ initialIndex??=liveMode?data.length-1:0;
  cache=new Map();current=0;analysis=getAnalysis(0);transition=null;lastFrame=0;feedSignature='';hover=pointer=null;
  $('scrubber').max=String(candles.length-1);$('firstTime').textContent=time(candles[0].time);$('lastTime').textContent=time(candles.at(-1).time);
  $('canvasTimeframe').textContent=inferFrame()+' / '+t('closed');
@@ -6741,6 +6776,7 @@ function loadDataset(payload, initialIndex=0, moment=null){   // moment: see `ea
  $('removeData').hidden=!!payload.dataset.builtin;
  setError('');syncYUi();
  stepTo(Math.min(initialIndex,candles.length-1),{animate:false});early=moment;
+ if(hold){held=true;livePartial=null;}
  window.MSASLayout?.loaded();
 }
 async function apiJSON(path,options){
@@ -6852,7 +6888,7 @@ function updateTooltip(){
 $('play').addEventListener('click',()=>{if(playing){stop();return;}if(current>=candles.length-1)stepTo(0,{animate:false});setPlaying(true);});
 $('restart').addEventListener('click',()=>{stop();stepTo(0);});
 $('prev').addEventListener('click',()=>{stop();stepTo(current-1);});
-$('next').addEventListener('click',()=>{stop();stepTo(current+1);});
+$('next').addEventListener('click',()=>{stop();stepTo(current+1,{next:true});});
 $('scrubber').addEventListener('input',e=>{stop();stepTo(Number(e.target.value),{animate:true});});
 $('speed').addEventListener('change',e=>{speed=Number(e.target.value)||1;acc=0;lastFrame=0;if(playing)schedule();});
 const LAYER_BUTTONS=[['toggleInside','inside'],['toggleRaw','raw'],['toggleReversal','reversal']];
@@ -6938,7 +6974,7 @@ function setZoom(next,anchorX){
 // Move the right edge by `shift` slots: replay keeps the cursor and only moves the window; a live series moves
 // its (replay) cursor, so a pan never reveals candles that are not closed yet. Past the newest candle there is only empty time.
 function panTo(right){
- if(liveMode){stop();held=false;if(Math.max(0,Math.min(candles.length-1,right))!==current)stepTo(right,{animate:false});right=Math.max(current,right);}
+ if(liveMode){stop();if(Math.max(0,Math.min(candles.length-1,right))!==current)stepTo(right,{animate:false});right=Math.max(current,right);}
  setEdge(right);
  schedule();
 }
@@ -7130,7 +7166,7 @@ document.addEventListener('keydown',evt=>{
  else if(evt.key==='-'||evt.key==='_'){evt.preventDefault();setZoom(zoomF*1.25,null);}
  else if(evt.key==='End'){evt.preventDefault();returnLive();}
  else if(evt.key==='r'||evt.key==='R'){evt.preventDefault();resetY();}else if(evt.key==='e'||evt.key==='E'){evt.preventDefault();$('feedToggle').click();}else if(evt.key==='c'||evt.key==='C'){evt.preventDefault();setCrosshair(!crosshairOn);}
- else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1);}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
+ else if(evt.key==='ArrowLeft'){evt.preventDefault();stop();stepTo(current-1);}else if(evt.key==='ArrowRight'){evt.preventDefault();stop();stepTo(current+1,{next:true});}else if(evt.key===' '){evt.preventDefault();$('play').click();}else if(evt.key.toLowerCase()==='u'&&!evt.ctrlKey&&!evt.metaKey){$('csvFile').click();}
 });
 $('languageSelect').addEventListener('change',e=>setLanguage(e.target.value));
 // ---- two charts on one screen (static/layout.js) and local higher timeframes (static/resample.js) -----------------------------------------------
@@ -7155,10 +7191,14 @@ const pane={
  geo:()=>geo,candles:()=>candles,cursor:()=>current,early:()=>early,times:paneTimes,base:()=>basePayload,derived:()=>datasetDetails.meta?.derived||null,refreshList:()=>syncDatasetList(),
  view(){   // the edges of the window and the replay cursor, as instants; `to` is past the cursor when slots right of it are empty
   if(!candles.length)return null;
-  const sp=viewSpan(current),tm=paneTimes(),end=sp.first+sp.count-1,last=Math.min(current,end),i=pane.info();
-  const slot=i.step||(tm.close[last]-tm.open[sp.first])/(last-sp.first+1);
-  return {from:tm.open[sp.first],to:tm.close[last]+(end-last)*slot,cursor:early??tm.close[current],slots:sp.count,step:i.step,ahead,base:i.base,known:i.known,
+  const sp=viewSpan(current),tm=paneTimes(),end=sp.first+sp.count-1,i=pane.info();
+  return {from:tm.open[sp.first],to:end>current?pane.edge(end-current):tm.close[end],cursor:early??tm.close[current],slots:sp.count,step:i.step,ahead,base:i.base,known:i.known,
    live:liveMode&&!held&&viewRight===null&&current===candles.length-1};
+ },
+ /** The instant at which the slot `k` after the cursor candle ends, on the time axis of the empty space (it skips the weekend the series closes on). */
+ edge(k){
+  const tm=paneTimes(),step=RS.stepOf(datasetDetails);
+  return step>0?tm.open[current]+RS.future(candles,step,current).open(k)+step:tm.close[current]+k*(tm.close[current]-tm.open[0])/(current+1);
  },
  seek({cursor,right,count,moment=null}){   // `right` may lie past the cursor (empty future space) or before it (a replay panned back)
   stop();early=null;if(count)visibleBars=zoomF=count;
@@ -7203,6 +7243,14 @@ window.MSASStudio={
   const oldTime=same&&(held||current<candles.length-1)?candles[current].time:null;
   const space=same&&!oldTime&&viewRight===null?ahead:0;                  // reading the future space at the newest candle
   const hold=oldTime&&held?{at:early??paneTimes().close[current],right:viewRight===null?ahead:viewRight-current}:null;
+  // Another timeframe of the instrument that is read in the past: the last candle closed by the same moment, known before the view is given away.
+  const name=id=>String(id).split(':').slice(0,3).join(':');
+  if(liveMode&&!same&&name(datasetId)===name(payload.dataset.id)&&(held||early!==null||current<candles.length-1)){
+   const at=early??paneTimes().close[current],i=RS.lastAtOrBefore(RS.times(payload.candles,RS.stepOf(payload)).close,at),synced=!!window.MSASLayout?.holds();
+   loadDataset(payload,Math.max(0,i),i<0&&synced?at:null,synced);
+   if(i<0&&!synced)popupNotice(t('frameAhead',{tf:pane.info().tf}),'warning');
+   return;
+  }
   loadDataset(payload);
   let index=oldTime?candles.findIndex(c=>c.time===oldTime):-1;
   if(hold){                                                              // a reconnect is not a move: the other chart still holds this one

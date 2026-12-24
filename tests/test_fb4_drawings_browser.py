@@ -772,6 +772,82 @@ class TestStorage(Base):
         page.click('#drawSettingsOk')
         self.assertEqual(self.stored()[0]['color'], color)
 
+    def levels(self):
+        return self.stored()[0]['style']['levels']
+
+    def test_a13_undo_of_a_level_edit_keeps_the_other_panes_level(self):
+        page = self.page
+        other = self.second()
+        self.draw('fib', (.2, .2), (.5, .6))
+        page.click('#drawOpenSettings')
+        page.click('#drawSettings [data-tab=levels]')
+        page.fill('#drawSettings [data-level="2"] input:nth-of-type(4)', 'mine')
+        page.click('#drawSettingsOk')
+        self.assertEqual(self.levels()[2]['text'], 'mine')
+        self.remote(other, "d.style.levels[4].color='#c0392b'")
+        page.wait_for_function("MSASDraw.state().items[0].style.levels[4].color==='#c0392b'")
+        page.click('#drawUndo')
+        page.wait_for_timeout(80)
+        self.assertEqual((self.levels()[2]['text'], self.levels()[4]['color']), ('', '#c0392b'))
+        page.click('#drawRedo')
+        page.wait_for_timeout(80)
+        self.assertEqual((self.levels()[2]['text'], self.levels()[4]['color']), ('mine', '#c0392b'))
+
+    def test_a13_open_level_rows_stay_on_their_level_when_the_other_pane_removes_one(self):
+        page = self.page
+        other = self.second()
+        self.draw('fib', (.2, .2), (.5, .6))
+        page.click('#drawOpenSettings')
+        page.click('#drawSettings [data-tab=levels]')
+        text = page.locator('#drawSettings [data-level="4"] input:nth-of-type(4)')
+        text.focus()                                     # the rows are not rebuilt while the user types in them
+        self.remote(other, 'd.style.levels.splice(1,1)')
+        page.wait_for_function("MSASDraw.state().items[0].style.levels.length===9")
+        text.fill('half')
+        page.click('#drawSettingsOk')
+        self.assertEqual([(x['v'], x['text']) for x in self.levels() if x['text']], [(.618, 'half')], 'row 4 is level 0.618')
+        self.assertEqual(len(self.levels()), 9)
+
+    def test_a13_undo_keeps_a_newer_choice_of_the_other_pane(self):
+        page = self.page
+        other = self.second()
+        self.draw('trend', (.2, .2), (.4, .3))
+        page.select_option('#drawWidth', '5')
+        self.remote(other, 'd.style.width=3')
+        page.wait_for_function('MSASDraw.state().items[0].style.width===3')
+        page.click('#drawUndo')
+        page.wait_for_timeout(80)
+        self.assertEqual(self.stored()[0]['style']['width'], 3)
+
+    def test_a8_a13_the_preset_panel_stays_on_the_preset_it_was_opened_for(self):
+        page = self.page
+        other = self.second()
+        names = lambda: page.evaluate("JSON.parse(localStorage.getItem('msas.drawings.presets.v1')).presets.map(p=>p.name)")
+        gone = "n=>{const k='msas.drawings.presets.v1',s=JSON.parse(localStorage.getItem(k));s.presets=s.presets.filter(p=>p.name!==n);localStorage.setItem(k,JSON.stringify(s));}"
+        self.draw('trend', (.2, .2), (.4, .3))
+        page.click('#drawPresetManage')
+        for n in ('B', 'A'):                             # the same look under two names, A chosen last
+            page.fill('#drawPresetName', n)
+            page.click('#drawPresetSave')
+        self.assertEqual(names(), ['B', 'A'])
+        self.assertTrue(page.is_enabled('#drawPresetDelete'))
+        other.evaluate(gone, 'A')
+        page.wait_for_function('MSASDraw.state().presets.length===1')
+        self.assertEqual(page.input_value('#drawPresetName'), 'A')
+        enabled = [page.is_enabled(s) for s in ('#drawPresetDelete', '#drawPresetRename', '#drawPresetDefault')]
+        page.evaluate("()=>{for(const s of ['#drawPresetDelete','#drawPresetRename'])document.querySelector(s).click()}")
+        self.assertEqual((enabled, names()), ([False] * 3, ['B']), 'acted on another preset')
+        page.click('#drawPresetSave')                    # saving under the shown name is still possible and binds the panel again
+        self.assertEqual(names(), ['B', 'A'])
+        page.click('#drawPresetDelete')
+        self.assertEqual(names(), ['B'])
+        page.click('#drawPresetManage')
+        page.click('#drawPresetManage')                  # opened again: now it is B
+        self.assertEqual(page.input_value('#drawPresetName'), 'B')
+        page.fill('#drawPresetName', 'C')
+        page.click('#drawPresetRename')
+        self.assertEqual(names(), ['C'])
+
     def test_a11_settings_opened_before_drawing_apply_to_the_drawing(self):
         page = self.page
         self.tool('trend')
@@ -986,6 +1062,7 @@ class TestFutureLive(unittest.TestCase):
         page.mouse.move(*at(head + 6, .5))
         live.advance()                                  # while the second anchor still follows the pointer
         page.wait_for_function('n=>MSASStudio.viewport().head===n', arg=head + 1, timeout=15000)
+        page.wait_for_timeout(120)                      # viewport() has the new head at once, its geometry with the next frame
         page.mouse.click(*at(head + 6, .5))
         a = page.evaluate(slot)
         self.assertAlmostEqual(a[1], head + 6, delta=.6)

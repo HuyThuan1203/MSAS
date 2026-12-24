@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.parse
 from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -51,7 +52,10 @@ def h4_oracle(data):
 
 
 A = rows(1001)                                                    # 62 complete H4 candles + 9 loose M15 candles
-SETS = {'a': csv(A), 'b': csv(rows(700, 60, price=100.0)), 'hole': csv(rows(200, skip=(18, 19))), 'n1': csv(rows(300), ''), 'n2': csv(rows(300, price=50.0), ''),
+# Three trading weeks (closed Friday 21:00 to Sunday 22:00 UTC); the data ends on the last Friday at 18:00.
+WEEK = 7 * 96
+SHUT = {w * WEEK + i for w in range(3) for i in range(4 * 96 + 84, 6 * 96 + 88)}
+SETS = {'wk': csv(rows(2 * WEEK + 4 * 96 + 72, skip=SHUT)), 'a': csv(A), 'b': csv(rows(700, 60, price=100.0)), 'hole': csv(rows(200, skip=(18, 19))), 'n1': csv(rows(300), ''), 'n2': csv(rows(300, price=50.0), ''),
         'late': csv(rows(100, start=START + timedelta(days=200)))}
 
 
@@ -289,7 +293,8 @@ class Layouts(Base):
         page = self.open('2v', b=('b', 'H1'), index=100)
         self.goto(self.p2, 200)
         cur = lambda: (page.evaluate('MSASStudio.pane.cursor()'), self.p2.evaluate('MSASStudio.pane.cursor()'))
-        outline = lambda sel: page.evaluate("s=>getComputedStyle(document.querySelector(s),'::after').boxShadow", sel)
+        # Two frames later: reduced motion turns every style change into a 0.01 ms transition, whose first computed value is still the old one.
+        outline = lambda sel: page.evaluate("s=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(getComputedStyle(document.querySelector(s),'::after').boxShadow))))", sel)
         size = self.rect('#chart')
         page.mouse.click(*self.point(self.p2, 195))
         page.wait_for_function('MSASLayout.state().active===2')
@@ -315,6 +320,15 @@ class Layouts(Base):
         page.keyboard.press('ArrowRight')
         page.wait_for_timeout(100)
         self.assertEqual(cur(), (c0[0], c0[1] + 1))
+
+    def test_b11_a_late_message_never_undoes_the_newer_click(self):
+        page = self.open('2v', b=('b', 'H1'), index=100)
+        page.mouse.click(*self.point(self.p2, 30))
+        page.wait_for_function('MSASLayout.state().active===2')
+        page.mouse.click(*self.point(page, 95))
+        self.p2.evaluate("parent.postMessage({msas:'pane',v:%d,type:'active'},location.origin)" % page.evaluate('MSASLayoutCore.V'))   # sent before that click, arrives after it
+        page.wait_for_timeout(150)
+        self.assertEqual(page.evaluate('[MSASLayout.state().active,document.documentElement.dataset.active]'), [1, '1'])
 
     def test_b11_reversal_notice_once_per_series(self):
         page = self.open('2v')
@@ -378,6 +392,7 @@ class Frames(Base):
         self.assertIn(end, ('up', 'down', 'unknown'))
         page.select_option('#dataTimeframe', 'M15')
         page.wait_for_function("MSASStudio.pane.info().tf==='M15'")
+        page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")       # the drawings change with the next drawn frame
         self.assertEqual(page.evaluate('[MSASStudio.datasetId(),MSASDraw.state().key]'), [IDS['a']] * 2)
 
     def test_b4_missing_candle_is_reported_and_impossible_frames_are_not_offered(self):
@@ -678,6 +693,62 @@ class Sync(Base):
         page.wait_for_timeout(700)
         self.assertEqual(self.stats(page)['sent']['range'], still[0]['sent']['range'], 'messages at rest')
 
+    def test_b6_a_resting_pointer_marks_what_is_under_it_after_the_chart_moved(self):
+        page = self.open('2v', sync=('crosshair',), a=('a', 'M15'), b=('a', 'M15'), index=640)
+        self.goto(self.p2, 640)
+        mark = lambda: self.p2.evaluate("()=>{const e=document.getElementById('syncCross');return !e||e.hidden?null:+e.dataset.index;}")
+        self.p2.focus('#chart')
+        for _ in range(8):                                                      # chart 2 shows enough history for every step below
+            page.keyboard.press('-')
+        page.focus('#chart')
+        page.wait_for_timeout(200)
+        px, py = map(round, self.point(page, 625))                              # whole pixels, as a mouse event reports them
+        page.mouse.move(px, py)
+        page.wait_for_timeout(200)
+        self.assertEqual(mark(), 625)
+        under = "x=>{const g=MSASStudio.pane.geo(),i=Math.floor((x-g.left)/g.step)+g.first;return i<=MSASStudio.pane.cursor()?i:null;}"
+        x = px - self.rect('#chart')['x']
+        page.mouse.wheel(-90, 0)                                                # pans by some candles
+        page.wait_for_timeout(300)
+        self.assertNotEqual(page.evaluate(under, x), 625, 'the test needs another candle under the pointer')
+        self.assertEqual(mark(), page.evaluate(under, x))
+        seen = {mark()}
+        for _ in range(6):
+            page.mouse.wheel(0, 100)
+            page.wait_for_timeout(200)
+            self.assertEqual(mark(), page.evaluate(under, x))
+            seen.add(mark())
+        self.assertGreater(len(seen), 1)
+        sent = self.stats(page)['sent']['cross']
+        page.evaluate('()=>{for(let i=0;i<5;i++)MSASStudio.redraw();}')
+        page.wait_for_timeout(300)
+        self.assertEqual(self.stats(page)['sent']['cross'], sent, 'a redraw with nothing new must not send')
+        page.keyboard.press('ArrowLeft')                                        # a step hides the crosshair of this chart, so also its mark
+        page.wait_for_timeout(300)
+        self.assertIsNone(mark())
+        self.assertEqual(self.stats(self.p2)['sent'].get('cross', 0), 0)
+
+    def test_b7_only_the_next_step_is_adjusted_in_a_covered_chart(self):
+        def covered():
+            self.goto(page, 1)                                                  # 00:30: no H1 candle had closed
+            self.assertEqual((self.close(self.p2)['cover'], self.p2.evaluate('MSASStudio.pane.early()')), ('none', self.close(page)['close']))
+        page = self.open('2v', sync=('range',), a=('a', 'M15'), b=('a', 'H1'), index=300)
+        covered()
+        self.goto(self.p2, 1)                                                   # an absolute choice is taken as it is
+        self.assertEqual(self.p2.evaluate('MSASStudio.pane.cursor()'), 1)
+        covered()
+        self.p2.evaluate("document.getElementById('next').click()")
+        page.wait_for_timeout(200)
+        self.assertEqual((self.p2.evaluate('MSASStudio.pane.cursor()'), self.close(self.p2)['cover']), (0, ''))
+        covered()
+        self.p2.evaluate("document.getElementById('prev').click()")             # there is nothing before the first candle
+        page.wait_for_timeout(200)
+        covered_now = self.close(self.p2)['cover'], self.close(page)['close']
+        self.assertEqual(covered_now, ('none', int(START.timestamp() * 1000) + 30 * MIN), 'a step back must not show a later candle')
+        self.p2.evaluate("document.getElementById('play').click()")
+        self.p2.wait_for_function("MSASStudio.pane.early()===null")
+        self.assertEqual(self.p2.evaluate('MSASStudio.pane.cursor()'), 0)
+
     def test_b5_all_four_together(self):
         page = self.open('2v', a=('a', 'M15'), b=('b', 'H1'), index=600)
         self.switch('Symbol', 'Interval', 'Crosshair', 'Range')
@@ -773,6 +844,19 @@ class Future(Base):
                 self.assertEqual((self.ahead(page), self.ahead(self.p2)), (0, 0))
                 self.assertLessEqual(self.close(self.p2)['close'], self.close(page)['close'])
                 self.assertEqual(page.errs, [])
+
+    def test_b7_future_space_across_a_weekend_ends_at_the_same_moment(self):
+        monday = int((START + timedelta(days=21)).timestamp() * 1000)
+        for a, b, slots in (('M15', 'H1', 20), ('H1', 'M15', 5)):               # 3 hours to the Friday close, then 2 hours of the new week
+            with self.subTest(a=a, b=b):
+                page = self.open('2v', sync=('range',), a=('wk', a), b=('wk', b), index=2000)
+                for _ in range(2):
+                    self.pan(page, slots)
+                    self.assertEqual((self.ahead(page), self.ahead(self.p2)), (slots, 5 if b == 'H1' else 20))
+                    self.assertEqual((self.close(page)['view']['to'], self.close(self.p2)['view']['to']), (monday, monday))
+                    self.assertFalse(self.p2.locator('#rangeNote').is_visible())
+                    self.pan(page, -slots)
+                    self.assertEqual((self.ahead(page), self.ahead(self.p2)), (0, 0))
 
     def test_b7_future_space_stays_local_without_range_sync(self):
         page = self.open('2v', sync=('crosshair',), index=1000)
@@ -1190,6 +1274,137 @@ class Held(unittest.TestCase):
         self.assertEqual(self.p2.evaluate('MSASStudio.pane.info().id'), want['id'])
         self.p2.select_option('#datasetSelect', self.ids['utc'])            # a choice of the user does replace it
         self.page.wait_for_function('i=>%s.id===i' % saved, arg=self.ids['utc'])
+
+
+class LiveFrames(unittest.TestCase):
+    """Live charts of several timeframes, stepped by hand, with Range sync: nobody jumps to the live head unasked."""
+    MINUTES = {'1m': 1, '5m': 5, '15m': 15}
+
+    def start(self, pane1, pane2, count=63):
+        import server
+        from test_live_gateway import FakeExchange
+        from test_v71_ui_live import Live as Gateway
+        minutes = self.MINUTES
+
+        class Frames(FakeExchange):
+            """The M1 candles of the fake exchange, put together for the other intervals."""
+            def __call__(self, url, timeout):
+                q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+                size = minutes.get(q.get('interval'), 1) * MIN
+                if size == MIN:
+                    return super().__call__(url, timeout)
+                out, start = {}, int(q.get('startTime') or 0)
+                for k in sorted(k for k in self.candles if k <= self.now):
+                    o, h, l, c, v = self.candles[k]
+                    r = out.setdefault(k // size * size, [o, h, l, c, 0])
+                    out[k // size * size] = [r[0], max(r[1], h), min(r[2], l), c, r[4] + v]
+                keys = [k for k in out if k >= start]
+                keys = keys[:int(q['limit'])] if start else keys[-int(q['limit']):]
+                return [[k, *map(str, out[k]), k + size - 1, '0', 1, '0', '0', '0'] for k in keys]
+        data = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(data.cleanup)
+        patch = mock.patch.object(server, 'DATA', Path(data.name))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.live = Gateway(count)
+        self.addCleanup(self.live.stop)
+        self.live.fx.__class__ = Frames
+        self.others = [self.live.manager.subscribe('binance', 'BTCUSDT', tf) for tf in ('M5', 'M15')]
+        self.advance(0)
+        self.t0 = self.live.T0
+        utc = U.import_csv(self.live.base, csv(rows(90, 1, start=datetime.fromtimestamp(self.t0 / 1000, timezone.utc) + timedelta(minutes=45))), 'late.csv')
+        ids = {'live': 'live:binance:BTCUSDT', 'late': utc}
+        st = {'v': 1, 'layout': '2v', 'ratio': 50, 'sync': {'range': True},
+              'pane1': {'id': ids[pane1[0]], 'tf': pane1[1]}, 'pane2': {'id': ids[pane2[0]], 'tf': pane2[1]}}
+        ctx = BROWSER.new_context(viewport={'width': 1366, 'height': 768}, reduced_motion='reduce', locale='en-US')
+        self.addCleanup(ctx.close)
+        self.page = page = ctx.new_page()
+        self.errs = []
+        page.on('pageerror', lambda e: self.errs.append(str(e)))
+        page.add_init_script("if(window===parent){localStorage.setItem('msas.layout.v1',%s);localStorage.setItem('msas.feedCollapsed','1');}" % json.dumps(json.dumps(st)))
+        page.goto(self.live.base + '/?diagnostics=1')
+        page.wait_for_function(READY, timeout=20000)
+        page.wait_for_timeout(400)
+        self.p2 = next(f for f in page.frames if 'pane=2' in f.url)
+        return page
+
+    def tearDown(self):
+        self.assertEqual(self.errs, [])
+
+    def advance(self, n=1):
+        self.live.advance(n)
+        for s in self.others:
+            s.step()
+
+    def minute(self, frame):
+        """The replay moment of a chart, in minutes after the first candle."""
+        return (frame.evaluate('MSASStudio.pane.view().cursor') - self.t0) / MIN
+
+    def goto(self, frame, minute):
+        i = frame.evaluate('t=>MSASStudio.pane.times().close.indexOf(t)', self.t0 + minute * MIN)
+        self.assertGreaterEqual(i, 0)
+        frame.evaluate("i=>{const s=document.getElementById('scrubber');s.value=String(i);s.dispatchEvent(new Event('input',{bubbles:true}));}", i)
+        self.page.wait_for_timeout(300)
+
+    def test_b7_a_look_at_the_future_space_does_not_release_a_held_live_chart(self):
+        page = self.start(('live', 'M1'), ('live', 'M5'))
+        self.goto(page, 61)
+        head = self.p2.evaluate('MSASStudio.pane.candles().length-1')
+        self.assertEqual((self.minute(self.p2), self.p2.evaluate('MSASStudio.pane.cursor()')), (60, head), 'M5 is held on its newest closed candle')
+        box, g = self.p2.locator('#chart').bounding_box(), self.p2.evaluate('MSASStudio.pane.geo().step')
+        U.drag(page, box['x'] + box['width'] * .7, box['y'] + 200, -g * 3, 0)
+        page.wait_for_timeout(300)
+        self.assertGreater(self.p2.evaluate('MSASStudio.viewport().ahead'), 0, 'the drag must have opened future space')
+        self.assertFalse(self.p2.evaluate('MSASStudio.pane.view().live'), 'still held')
+        self.assertEqual((self.minute(page), page.evaluate('MSASStudio.pane.view().live')), (60, False), 'the other chart was sent back to live')
+        self.advance(1)
+        page.wait_for_timeout(500)
+        self.advance(4)
+        self.p2.wait_for_function('n=>MSASStudio.pane.candles().length-1>n', arg=head, timeout=10000)
+        page.wait_for_timeout(400)
+        self.assertEqual((self.minute(page), self.minute(self.p2)), (60, 60), 'a new candle moved a held chart')
+        self.p2.click('#goLive')
+        page.wait_for_timeout(400)
+        self.assertEqual([f.evaluate('MSASStudio.pane.view().live') for f in (page, self.p2)], [True, True])
+
+    def test_b7_a_live_timeframe_change_keeps_the_moment_while_the_other_chart_is_covered(self):
+        page = self.start(('live', 'M1'), ('late', 'M1'))
+        self.goto(page, 32)
+        cover = lambda f: f.evaluate('document.documentElement.dataset.cover||""')
+        self.assertEqual(cover(self.p2), 'none')
+        self.p2.evaluate("()=>{window.__c=[];addEventListener('message',e=>{if(e.data?.type==='range'&&e.data.view)window.__c.push(e.data.view.cursor);});}")
+        page.select_option('#liveTimeframe', 'M5')
+        page.wait_for_function("MSASStudio.pane.info().tf==='M5'", timeout=10000)
+        page.wait_for_timeout(600)
+        self.assertEqual((self.minute(page), cover(page), cover(self.p2)), (30, '', 'none'))
+        self.assertTrue(all(c <= self.t0 + 32 * MIN for c in self.p2.evaluate('window.__c')), 'a later moment was sent')
+        self.advance(5)
+        page.wait_for_timeout(500)
+        self.assertEqual(self.minute(page), 30)
+
+    def test_b7_a_live_timeframe_without_a_closed_candle_at_the_moment_is_covered(self):
+        page = self.start(('live', 'M1'), ('late', 'M1'))
+        self.goto(page, 14)
+        page.select_option('#liveTimeframe', 'M15')
+        page.wait_for_function("MSASStudio.pane.info().tf==='M15'", timeout=10000)
+        page.wait_for_timeout(600)
+        self.assertEqual(page.evaluate("[MSASStudio.pane.early(),MSASStudio.pane.cursor(),document.documentElement.dataset.cover]"), [self.t0 + 14 * MIN, 0, 'none'])
+        self.assertEqual(self.p2.evaluate("document.documentElement.dataset.cover"), 'none')
+        page.select_option('#liveTimeframe', 'M1')                              # and back: the moment was not lost
+        page.wait_for_function("MSASStudio.pane.info().tf==='M1'", timeout=10000)
+        page.wait_for_timeout(600)
+        self.assertEqual((self.minute(page), page.evaluate("document.documentElement.dataset.cover||''")), (14, ''))
+
+    def test_b7_a_chart_that_would_stand_on_its_newest_candle_stays_at_the_moment(self):
+        page = self.start(('live', 'M1'), ('late', 'M1'), count=43)
+        self.goto(page, 41)
+        page.select_option('#liveTimeframe', 'M5')                              # its newest closed candle ends at minute 40
+        page.wait_for_function("MSASStudio.pane.info().tf==='M5'", timeout=10000)
+        page.wait_for_timeout(600)
+        self.assertEqual((self.minute(page), page.evaluate('MSASStudio.pane.view().live')), (40, False))
+        self.advance(5)
+        page.wait_for_timeout(700)
+        self.assertEqual(self.minute(page), 40, 'it followed the live stream')
 
 
 def H_delete(base, ident):

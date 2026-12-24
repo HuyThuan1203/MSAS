@@ -29,7 +29,7 @@ Object.assign(I.UI.en,{
  drawFill:'Background',drawFillOpacity:'Background opacity',drawTextLabel:'Text',drawTextHint:'Up to 200 characters. Shown on the drawing.',drawTextSize:'Text size',drawTextColor:'Text colour',drawTextPos:'Text position',
  drawLeft:'Left',drawCenter:'Centre',drawRight:'Right',drawTop:'Above',drawMiddle:'Middle',drawBottom:'Below',drawShowValue:'Show level value',drawShowPrice:'Show price',drawLevelOn:'Show level',drawLevelValue:'Level value',drawLevelColor:'Level colour',drawLevelText:'Level text',
  drawLevelAdd:'Add level',drawLevelRemove:'Remove level',drawOneColor:'One colour for all levels',drawReset:'Reset',drawCancel:'Cancel',drawOk:'OK',drawClose:'Close',drawLimit:'Too many drawings on this chart. Delete some first.',
- drawSaveFailed:'Drawings could not be saved in this browser. They stay only until the page is closed.',drawNew:'new drawings',drawToggle:'Drawing tools'});
+ drawSaveFailed:'Drawings could not be saved in this browser. They stay only until the page is closed.',drawNew:'new drawings'});
 Object.assign(I.UI.vi,{
  drawBar:'Tùy chọn hình vẽ',drawUndo:'Hoàn tác (Ctrl+Z)',drawRedo:'Làm lại (Ctrl+Y)',drawPreset:'Mẫu',drawPresetNone:'Mẫu…',drawPresetManage:'Lưu và quản lý mẫu',
  drawPresetName:'Tên mẫu',drawPresetSave:'Lưu',drawPresetSaveTip:'Lưu kiểu hiện tại với tên này (trùng tên thì ghi đè)',drawPresetRename:'Đổi tên',drawPresetDelete:'Xóa',
@@ -39,7 +39,7 @@ Object.assign(I.UI.vi,{
  drawFill:'Nền',drawFillOpacity:'Độ đậm nền',drawTextLabel:'Nội dung chữ',drawTextHint:'Tối đa 200 ký tự. Hiển thị trên hình vẽ.',drawTextSize:'Cỡ chữ',drawTextColor:'Màu chữ',drawTextPos:'Vị trí chữ',
  drawLeft:'Trái',drawCenter:'Giữa',drawRight:'Phải',drawTop:'Phía trên',drawMiddle:'Chính giữa',drawBottom:'Phía dưới',drawShowValue:'Hiện giá trị mức',drawShowPrice:'Hiện giá',drawLevelOn:'Hiện mức',drawLevelValue:'Giá trị mức',drawLevelColor:'Màu mức',drawLevelText:'Chữ của mức',
  drawLevelAdd:'Thêm mức',drawLevelRemove:'Bỏ mức',drawOneColor:'Một màu cho mọi mức',drawReset:'Đặt lại',drawCancel:'Hủy',drawOk:'Đồng ý',drawClose:'Đóng',drawLimit:'Biểu đồ có quá nhiều hình vẽ. Hãy xóa bớt.',
- drawSaveFailed:'Không lưu được hình vẽ trong trình duyệt này. Hình vẽ chỉ tồn tại đến khi đóng trang.',drawNew:'hình vẽ mới',drawToggle:'Công cụ vẽ'});
+ drawSaveFailed:'Không lưu được hình vẽ trong trình duyệt này. Hình vẽ chỉ tồn tại đến khi đóng trang.',drawNew:'hình vẽ mới'});
 const STORE='msas.drawings.v1:',PRESETS='msas.drawings.presets.v1',PREFS='msas.drawings.prefs.v1';
 const COLORS=C.COLORS;
 const TWO=type=>C.POINTS.get(type)===2;
@@ -115,15 +115,15 @@ function commit(){
  if(changes.length){undo.push(changes);if(undo.length>100)undo.shift();redo=[];persist(changes,'after');}
  else refresh();
 }
-function persist(changes,side){
- items=updateStore(STORE+key,C.normalizeItems,list=>C.applyChanges(list,changes,side));base=clone(items);
+function persist(changes,side,mineOnly=false){   // mineOnly: undo / redo never replace what the other pane chose since
+ items=updateStore(STORE+key,C.normalizeItems,list=>C.applyChanges(list,changes,side,mineOnly));base=clone(items);
  if(selected&&!item(selected))selected=null;
  refresh();
 }
 function step(back){
  if(draft){draft=null;refresh();return;}   // undo while drawing drops the unfinished drawing
  closeSettings(true);const changes=(back?undo:redo).pop();if(!changes)return;
- (back?redo:undo).push(changes);persist(changes,back?'before':'after');
+ (back?redo:undo).push(changes);persist(changes,back?'before':'after',true);
 }
 function refresh(){window.MSASStudio?.redraw?.();syncToolbar();}
 // Presets and last-used looks: re-read, change, write, so both panes keep each other's additions.
@@ -135,7 +135,7 @@ const lookFor=type=>{const p=C.defaultPreset(presets,type);return p?lookOf(p):pr
 const rememberLook=d=>{const look=lookOf(d);setPrefs(p=>{p.last[d.type]=clone(look);});};
 function changePresets(fn,done){
  readPresets();const r=fn(presets);
- if(r.error){notice({name:'drawPresetNeedName',exists:'drawPresetExists',full:'drawPresetFull'}[r.error]);return;}
+ if(r.error){notice({name:'drawPresetNeedName',exists:'drawPresetExists',full:'drawPresetFull'}[r.error]);syncToolbar();return;}
  presets=updateStore(PRESETS,C.normalizePresets,s=>fn(s).store);done?.(r);syncToolbar();
 }
 function onStorage(e){
@@ -498,9 +498,9 @@ function buildBar(){
   del:iconButton('drawDelete','drawDelete',ICON.trash,removeSelected),
   name:el('input',{id:'drawPresetName',type:'text',maxLength:C.LIMITS.name,data:{label:'drawPresetName'}}),
   save:el('button',{type:'button',id:'drawPresetSave',data:{text:'drawPresetSave',label:'drawPresetSaveTip'},on:{click:()=>storePreset()}}),
-  rename:el('button',{type:'button',id:'drawPresetRename',data:{text:'drawPresetRename'},on:{click:()=>{const id=presetId(),name=ui.name.value;changePresets(s=>C.renamePreset(s,id,name));}}}),
-  remove:el('button',{type:'button',id:'drawPresetDelete',data:{text:'drawPresetDelete'},on:{click:()=>{const id=presetId();changePresets(s=>C.deletePreset(s,id),()=>{chosen.delete(target()?.type);ui.name.value='';});}}}),
-  def:el('input',{type:'checkbox',id:'drawPresetDefault',on:{change:e=>{const id=presetId(),on=e.target.checked;changePresets(s=>C.setDefaultPreset(s,id,on));}}}),
+  rename:el('button',{type:'button',id:'drawPresetRename',data:{text:'drawPresetRename'},on:{click:()=>{const id=panelId,name=ui.name.value;changePresets(s=>C.renamePreset(s,id,name));}}}),
+  remove:el('button',{type:'button',id:'drawPresetDelete',data:{text:'drawPresetDelete'},on:{click:()=>{const id=panelId;changePresets(s=>C.deletePreset(s,id),()=>{chosen.delete(target()?.type);panelId=null;ui.name.value='';});}}}),
+  def:el('input',{type:'checkbox',id:'drawPresetDefault',on:{change:e=>{const id=panelId,on=e.target.checked;changePresets(s=>C.setDefaultPreset(s,id,on));}}}),
  };
  ui.name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();storePreset();}});
  ui.panel=el('div',{id:'drawPresetPanel',className:'draw-preset-panel',hidden:true},
@@ -517,16 +517,18 @@ function buildBar(){
 // The preset the look matches (the last picked one first); '' = a look of its own.
 function matching(d){const own=presets.presets.filter(p=>p.tool===d.type),last=own.find(p=>p.id===chosen.get(d.type));return last&&C.sameLook(last,d)?last:own.find(p=>C.sameLook(p,d));}
 const presetId=()=>{const d=shown(target());return d&&(matching(d)?.id||chosen.get(d.type));};
-const presetNow=()=>presets.presets.find(p=>p.id===presetId());
+// The open panel stays on the preset it was opened for (or that was picked or saved in it), never on another one with the same look.
+let panelId=null;
+const presetNow=()=>presets.presets.find(p=>p.id===panelId);
 function pickPreset(id){
  const p=presets.presets.find(x=>x.id===id),d=target();if(!p||!d||p.tool!==d.type){syncBar();return;}
- chosen.set(d.type,id);ui.name.value=p.name;changeLook(l=>Object.assign(l,lookOf(p)));
+ chosen.set(d.type,id);panelId=id;ui.name.value=p.name;changeLook(l=>Object.assign(l,lookOf(p)));
 }
-function storePreset(){const d=shown(target()),name=ui.name.value,id='p'+newId();if(d)changePresets(s=>C.savePreset(s,d.type,name,lookOf(d),id),r=>{chosen.set(d.type,r.id);notice('drawPresetSaved','success');});}
+function storePreset(){const d=shown(target()),name=ui.name.value,id='p'+newId();if(d)changePresets(s=>C.savePreset(s,d.type,name,lookOf(d),id),r=>{chosen.set(d.type,r.id);panelId=r.id;notice('drawPresetSaved','success');});}
 function togglePresets(open=ui.panel.hidden){
  if(open===!ui.panel.hidden)return;
  ui.panel.hidden=!open;ui.manage.setAttribute('aria-expanded',String(open));
- if(open){ui.name.value=presetNow()?.name||'';syncBar();placeBar();ui.name.focus();}
+ if(open){panelId=presetId();ui.name.value=presetNow()?.name||'';syncBar();placeBar();ui.name.focus();}
 }
 const setValue=(n,v)=>{if(n.value!==v)n.value=v;};
 function syncBar(){
@@ -642,14 +644,15 @@ function renderSettings(){
   if(d.type==='text')page.push(el('div',{className:'draw-field'},check('drawFill',s.fill,(l,v)=>{l.style.fill=v;}),el('div',{className:'draw-row'},colour('drawFillColor',s.fillColor,(l,v)=>{l.style.fillColor=v;}),...percent('drawFillOpacity',s.fillOpacity,(l,v)=>{l.style.fillOpacity=v;}))));
  }else{
   const table=el('div',{className:'draw-levels'});
+  const own=(lv,fn)=>edit(l=>{const x=l.style.levels.find(x=>x.id===lv.id);if(x)fn(x);});   // by id: the other pane may have removed a row above
   s.levels.forEach((lv,n)=>table.append(el('div',{className:'draw-level',data:{level:n}},
-   el('input',{type:'checkbox',checked:lv.on,label:t('drawLevelOn')+' '+lv.v,on:{change:e=>edit(l=>{l.style.levels[n].on=e.target.checked;})}}),
-   el('input',{type:'text',inputMode:'decimal',className:'mono',value:String(lv.v),maxLength:12,label:t('drawLevelValue'),on:{input:e=>{const v=typed(e.target.value),ok=Number.isFinite(v)&&Math.abs(v)<=100;e.target.setAttribute('aria-invalid',String(!ok));if(ok)edit(l=>{l.style.levels[n].v=v;});}}}),
-   el('input',{type:'color',value:lv.color||d.color,label:t('drawLevelColor'),on:{input:e=>edit(l=>{l.style.levels[n].color=e.target.value;})}}),
-   el('input',{type:'text',value:lv.text,maxLength:C.LIMITS.levelText,placeholder:t('drawLevelText'),label:t('drawLevelText'),on:{input:e=>edit(l=>{l.style.levels[n].text=e.target.value;})}}),
-   el('button',{type:'button',className:'draw-btn',innerHTML:icon(ICON.x),label:t('drawLevelRemove'),on:{click:()=>{edit(l=>{l.style.levels.splice(n,1);});renderSettings();}}}))));
+   el('input',{type:'checkbox',checked:lv.on,label:t('drawLevelOn')+' '+lv.v,on:{change:e=>own(lv,x=>{x.on=e.target.checked;})}}),
+   el('input',{type:'text',inputMode:'decimal',className:'mono',value:String(lv.v),maxLength:12,label:t('drawLevelValue'),on:{input:e=>{const v=typed(e.target.value),ok=Number.isFinite(v)&&Math.abs(v)<=100;e.target.setAttribute('aria-invalid',String(!ok));if(ok)own(lv,x=>{x.v=v;});}}}),
+   el('input',{type:'color',value:lv.color||d.color,label:t('drawLevelColor'),on:{input:e=>own(lv,x=>{x.color=e.target.value;})}}),
+   el('input',{type:'text',value:lv.text,maxLength:C.LIMITS.levelText,placeholder:t('drawLevelText'),label:t('drawLevelText'),on:{input:e=>own(lv,x=>{x.text=e.target.value;})}}),
+   el('button',{type:'button',className:'draw-btn',innerHTML:icon(ICON.x),label:t('drawLevelRemove'),on:{click:()=>{edit(l=>{l.style.levels=l.style.levels.filter(x=>x.id!==lv.id);});renderSettings();}}}))));
   page.push(table,el('div',{className:'draw-row'},
-   el('button',{type:'button',id:'drawLevelAdd',textContent:'+ '+t('drawLevelAdd'),disabled:s.levels.length>=C.LIMITS.levels,on:{click:()=>{edit(l=>{l.style.levels.push({v:1.414,on:true,color:'',text:''});});renderSettings();const rows=box.querySelectorAll('.draw-level'),f=rows[rows.length-1].querySelector('input.mono');f.focus();f.select();}}}),
+   el('button',{type:'button',id:'drawLevelAdd',textContent:'+ '+t('drawLevelAdd'),disabled:s.levels.length>=C.LIMITS.levels,on:{click:()=>{edit(l=>{l.style.levels.push({id:'l'+newId(),v:1.414,on:true,color:'',text:''});});renderSettings();const rows=box.querySelectorAll('.draw-level'),f=rows[rows.length-1].querySelector('input.mono');f.focus();f.select();}}}),
    el('button',{type:'button',id:'drawOneColor',textContent:t('drawOneColor'),on:{click:()=>{edit(l=>l.style.levels.forEach(x=>{x.color='';}));renderSettings();}}})),
    check('drawShowValue',s.showValue,(l,v)=>{l.style.showValue=v;}),check('drawShowPrice',s.showPrice,(l,v)=>{l.style.showPrice=v;}));
  }

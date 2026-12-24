@@ -62,7 +62,7 @@ class TestStructureRemoved(unittest.TestCase):
         page = self.open()
         self.assertEqual(page.locator('#toggleStructure').count(), 0, 'the Structure button must be gone')
         ids = page.evaluate("[...document.querySelectorAll('.layers button')].map(b=>b.id)")
-        self.assertEqual(ids, ['toggleInside', 'toggleReversal', 'toggleRaw'])   # B1: S+/C/B collapsed into one reversal layer
+        self.assertEqual(ids, ['toggleInside', 'toggleReversal', 'toggleRaw', 'toggleDraw'])   # B1: S+/C/B collapsed into one reversal layer; Feedback 4: the drawing toolbar
         page.click('#openSettings')
         prefs = page.evaluate("[...document.querySelectorAll('#settingsDialog [data-pref]')].map(b=>b.dataset.pref)")
         self.assertNotIn('swings', prefs, 'the swings / Structure row must be gone from Settings')

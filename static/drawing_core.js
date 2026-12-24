@@ -28,15 +28,18 @@ const hex=(v,def)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase(
 const num=(v,min,max,def)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):def;
 const bool=(v,def)=>typeof v==='boolean'?v:def;
 const oneOf=(v,list,def)=>list.includes(v)?v:def;
+const isId=v=>typeof v==='string'&&/^[\w-]{1,64}$/.test(v);
 function cleanText(v,max=LIMITS.text,lines=1){
  if(typeof v!=='string')return '';
  const s=v.slice(0,max*4).replace(/\r\n?/g,'\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g,' ').split('\n').slice(0,lines).join('\n');
  return [...s].slice(0,max).join('').trim();
 }
 const defaultLevels=()=>LEVELS.map(v=>({v,on:v<=1,color:'',text:''}));
+// Every level has an id, so an edit, its undo and another chart pane always mean the same level, whatever its place or value. Levels
+// stored without one get it from their place, the same in both panes.
 function normalizeLevels(raw){
- if(!Array.isArray(raw))return defaultLevels();
- return raw.slice(0,LIMITS.levels).filter(l=>isObj(l)&&Number.isFinite(l.v)).map(l=>({v:num(l.v,-100,100,0),on:bool(l.on,true),color:hex(l.color,''),text:cleanText(l.text,LIMITS.levelText)}));
+ const used=new Set();
+ return (Array.isArray(raw)?raw:defaultLevels()).slice(0,LIMITS.levels).filter(l=>isObj(l)&&Number.isFinite(l.v)).map((l,i)=>({id:uniqueId(isId(l.id)?l.id:'l'+i,used),v:num(l.v,-100,100,0),on:bool(l.on,true),color:hex(l.color,''),text:cleanText(l.text,LIMITS.levelText)}));
 }
 /* A look = {color, style}. Colour '' in a style means "same as the line". A drawing saved before Feedback 4 has no style: the
  * defaults here are its old look (A12); defaultLook() is what a new drawing starts with. */
@@ -55,7 +58,7 @@ function normalizeLook(type,raw){
  return {color:hex(r.color,COLORS[0]),style};
 }
 function defaultLook(type){return normalizeLook(type,{style:{width:type==='fib'?1:2}});}
-function sameLook(a,b){return JSON.stringify([a.color,a.style])===JSON.stringify([b.color,b.style]);}
+function sameLook(a,b){const text=l=>JSON.stringify([l.color,l.style],(k,v)=>k==='id'?undefined:v);return text(a)===text(b);}   // level ids are not a look
 const isPoint=p=>isObj(p)&&typeof p.t==='string'&&p.t.length<=40&&Number.isFinite(p.d)&&Math.abs(p.d)<=1e6&&Number.isFinite(p.p)&&Math.abs(p.p)<=1e15;
 function normalizeItem(raw,fallbackId){
  if(!isObj(raw)||!POINTS.has(raw.type))return null;
@@ -63,7 +66,7 @@ function normalizeItem(raw,fallbackId){
  if(!Array.isArray(pts)||pts.length<n||!pts.slice(0,n).every(isPoint))return null;
  const text=cleanText(raw.text,LIMITS.text,LIMITS.lines);
  if(raw.type==='text'&&!text)return null;
- const id=typeof raw.id==='string'&&/^[\w-]{1,64}$/.test(raw.id)?raw.id:fallbackId;
+ const id=isId(raw.id)?raw.id:fallbackId;
  return {id,type:raw.type,pts:pts.slice(0,n).map(p=>({t:p.t,d:p.d,p:p.p})),...normalizeLook(raw.type,raw),text:raw.type==='measure'?'':text,locked:raw.locked===true};
 }
 // `id`, or the first free variation of it. Counts up, so it always ends (stored ids are untrusted and may already look like a variation).
@@ -175,21 +178,44 @@ function diff(before,after){
  });
  return JSON.parse(JSON.stringify(out));
 }
-// `cur` with the fields that differ between `from` and `to` taken from `to`; style is compared per key, the anchors as one field.
-// So an edit, its undo and a preview never carry along what another pane changed on the same drawing.
-function merge(cur,from,to){
- const out={...cur},same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
- for(const k of Object.keys(to))if(k!=='style'&&!same(from[k],to[k]))out[k]=to[k];
- out.style={...cur.style};for(const k of Object.keys(to.style))if(!same(from.style[k],to.style[k]))out.style[k]=to.style[k];
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Fields of `cur` that differ between `from` and `to`, taken from `to`. `mineOnly`: except where `cur` no longer holds the value of `from`.
+function mergeFields(cur,from,to,mineOnly){
+ const out={...cur};
+ for(const k of Object.keys(to))if(!same(from[k],to[k])&&!(mineOnly&&!same(cur[k],from[k])))out[k]=to[k];
+ return out;
+}
+/* The same for the level list, by level id: changed levels per field; a removed level goes, whoever edited it since; an added one is put
+ * after the level it followed (never above the limit); a change of a level that is gone is dropped; levels added elsewhere stay. */
+function mergeLevels(cur,from,to,mineOnly){
+ if(same(cur,from))return to;
+ const old=new Map(from.map(l=>[l.id,l])),kept=new Set(to.map(l=>l.id)),out=cur.filter(l=>kept.has(l.id)||!old.has(l.id));
+ to.forEach((l,n)=>{
+  const i=out.findIndex(x=>x.id===l.id),was=old.get(l.id);
+  if(was){if(i>=0)out[i]=mergeFields(out[i],was,l,mineOnly);else if(!cur.some(x=>x.id===l.id))return;}
+  else if(i<0&&out.length<LIMITS.levels){
+   let at=0;for(let k=n-1;k>=0&&!at;k--)at=out.findIndex(x=>x.id===to[k].id)+1;
+   out.splice(at,0,l);
+  }
+ });
+ return out;
+}
+/* `cur` with what changed between `from` and `to`: per field, per style key and per Fibonacci level; the anchors are one field. So an edit,
+ * its undo and a preview never carry along what another pane changed on the same drawing. `mineOnly` (undo / redo) also leaves a field alone
+ * that the other pane set to something else in the meantime; a new edit always wins. */
+function merge(cur,from,to,mineOnly=false){
+ const {style,...rest}=to,out=mergeFields(cur,from,rest,mineOnly),{levels,...plain}=style;
+ out.style=mergeFields(cur.style,from.style,plain,mineOnly);
+ if(levels)out.style.levels=mergeLevels(cur.style.levels,from.style.levels,levels,mineOnly);
  return JSON.parse(JSON.stringify(out));
 }
-// side 'after' = do / redo, 'before' = undo. Only the listed drawings change; an edit of a drawing deleted meanwhile is dropped.
-function applyChanges(list,changes,side){
+// side 'after' = do / redo, 'before' = undo; mineOnly: see merge(). Only the listed drawings change; an edit of a drawing deleted meanwhile is dropped.
+function applyChanges(list,changes,side,mineOnly=false){
  const out=list.slice();
  for(const c of changes){
   const i=out.findIndex(d=>d.id===c.id),target=c[side]&&JSON.parse(JSON.stringify(c[side]));
   if(!target){if(i>=0)out.splice(i,1);}
-  else if(i>=0)out[i]=c.before&&c.after?merge(out[i],c[side==='after'?'before':'after'],target):target;
+  else if(i>=0)out[i]=c.before&&c.after?merge(out[i],c[side==='after'?'before':'after'],target,mineOnly):target;
   else if(!c.before||!c.after)out.splice(Math.min(c.at,out.length),0,target);
  }
  return out;
@@ -201,7 +227,7 @@ function normalizePresets(raw){
  for(let i=0;i<list.length&&out.length<LIMITS.presets;i++){
   const r=list[i];if(!isObj(r)||!POINTS.has(r.tool))continue;
   const name=cleanText(r.name,LIMITS.name),key=r.tool+'\n'+name;if(!name||seen.has(key))continue;
-  const id=uniqueId(typeof r.id==='string'&&/^[\w-]{1,64}$/.test(r.id)?r.id:'p'+i,ids);
+  const id=uniqueId(isId(r.id)?r.id:'p'+i,ids);
   const isDef=r.def===true&&!def.has(r.tool);if(isDef)def.add(r.tool);
   seen.add(key);out.push({id,tool:r.tool,name,def:isDef,...normalizeLook(r.tool,r)});
  }

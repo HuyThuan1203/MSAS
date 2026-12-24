@@ -77,13 +77,15 @@ function clocks(a,b){return a.base===b.base?'same':a.known&&b.known?'absolute':!
 /** What a chart with candles `t` ({open[],close[]}, interval `step`) shows for the other chart's view `v` (from / to = the edges of its window as
  *  instants; `to` is later than `cursor` when there is empty space right of its newest candle, and `right` is then past this chart's cursor too):
  *  {cursor, right, count, limited} or {none:true} when no candle of it had closed by then. The cursor is the last candle CLOSED at or before
- *  the source cursor's close. `limited` = its data or the zoom limits do not cover the whole span. */
-function planRange(v,t,step){
+ *  the source cursor's close. `candles` (those of `t`) give the time axis right of the cursor, which skips weekends. `limited` = its data or the zoom limits do not cover the whole span. */
+function planRange(v,t,step,candles=null){
  const n=t.open.length,cursor=R.lastAtOrBefore(t.close,v.cursor);
  if(cursor<0)return {none:true};
  const right=Math.max(0,R.lastAtOrBefore(t.close,v.to,cursor)),edge=Math.min(v.to,v.cursor);
  const late=cursor===n-1&&edge-t.close[n-1]>=(step||1);                   // this data ends earlier: its last candle stays at the edge
- const after=!late&&v.to>v.cursor&&step>0?Math.round((v.to-t.close[right])/step):0;
+ // `v.to` past the cursor: `right` is this chart's cursor candle, and slot 1 of its axis begins where that candle ends.
+ const slots=()=>candles?R.future(candles,step,right).slot(v.to-t.open[right])-1:(v.to-t.close[right])/step;
+ const after=!late&&v.to>v.cursor&&step>0?Math.round(slots()):0;
  let left=R.lastAtOrBefore(t.open,v.from),before=0;
  if(left<0){left=0;before=step>0?(t.open[0]-v.from)/step:0;}
  else if(t.close[left]<=v.from)left++;                                    // the span starts in a gap of this series
@@ -159,7 +161,7 @@ window.addEventListener('message',ev=>{
 });
 const ON={
  hello(){ready=true;sendConfig();sendList(true);if(mine)post('source',mine);},
- active(){setActive(2);closeMenu(false);},
+ active(){if(document.activeElement===frame)setActive(2);closeMenu(false);},      // a late message never undoes a click on chart 1 that came after it
  config(m){
   const was=st.sync;st.sync=m.sync;hostSeries=m.series;
   if(html.lang!==m.lang){$('languageSelect').value=m.lang;$('languageSelect').dispatchEvent(new Event('change',{bubbles:true}));}
@@ -271,12 +273,12 @@ function adopt(v){
   s.follow(k?Math.max(C.MIN_BARS,Math.min(C.MAX_BARS,Math.round(v.slots*k))):null,slots);
   setCover('');note(s.view().ahead<slots);
  }else{
-  const tm=s.times(),p=C.planRange(v,tm,mine.step);
+  const tm=s.times(),p=C.planRange(v,tm,mine.step,s.candles());
   if(how==='soft'&&(p.none||tm.close.at(-1)<=v.from)){    // the user picked data from another period: that choice stands, the other chart follows it
    setCover('');lastSig='';window.MSASStudio.redraw();return;
   }
   if(p.none){s.seek({cursor:0,right:0,count:null,moment:v.cursor});setCover('none');note(false);lastSig='';return;}
-  s.seek(p);setCover('');note(p.limited||(v.to>v.cursor&&s.view().to<=v.to-(mine.step||1)));
+  s.seek(p);setCover('');note(p.limited||(p.right>p.cursor&&s.view().to<s.edge(p.right-p.cursor)));
  }
  lastSig=sigOf(s.view());
 }
@@ -293,21 +295,24 @@ function note(on){
 }
 
 /* ---- crosshair by time ------------------------------------------------------------------------------------------------------------------------ */
-let crossSent=null,crossNext=null,crossFrame=0;
+let crossSent=null,crossNext=null,crossFrame=0,aiming=false;       // aiming: the mouse rests or moves over this chart with no button down
 function crossMoved(instant){
+ if(instant===crossNext&&(crossFrame||instant===crossSent))return;
  crossNext=instant;
  if(!crossFrame)crossFrame=requestAnimationFrame(()=>{crossFrame=0;if(crossNext===crossSent)return;crossSent=crossNext;post('cross',crossSent===null?{t:null}:{t:crossSent,base:mine.base,known:mine.known});});
 }
+/** studio.js, every drawn frame: the candle now under a resting pointer (null = none), as this chart's own crosshair shows it. */
+function hovered(i){if(aiming&&st.sync.crosshair&&two()&&mine)crossMoved(i===null||cover||!crosshairOn()?null:S().times().open[i]);}
 const crosshairOn=()=>$('toolCrosshair').getAttribute('aria-pressed')==='true';
 function watchPointer(){
  const c=$('chart');
  c.addEventListener('mousemove',ev=>{
-  if(!st.sync.crosshair||!two()||!mine)return;
-  const g=S().geo(),x=ev.clientX-c.getBoundingClientRect().left;if(!g)return;
-  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&x>=g.left&&i>=g.first&&i<g.first+g.count&&i<=S().cursor();
+  aiming=!ev.buttons;if(!st.sync.crosshair||!two()||!mine)return;
+  const g=S().geo(),r=c.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;if(!g)return;
+  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&y>=g.top&&y<=g.bottom&&x>=g.left&&i>=g.first&&i<g.first+g.count&&i<=S().cursor();
   crossMoved(ok?S().times().open[i]:null);
  });
- c.addEventListener('mouseleave',()=>{if(crossSent!==null||crossNext!==null)crossMoved(null);});
+ c.addEventListener('mouseleave',()=>{aiming=false;if(crossSent!==null||crossNext!==null)crossMoved(null);});
 }
 // The mark is one DOM element over the canvas: a synced crosshair never redraws the other chart's candles.
 function paintMark(){
@@ -484,7 +489,7 @@ async function boot(){
  if(window.MSASOfflineAPI)await Promise.race([firstList,new Promise(r=>setTimeout(r,3000))]);      // offline imports come from chart 1
  return wanted=C.parseState(JSON.stringify({pane2:{id:query.get('src'),tf:query.get('tf')}})).pane2;
 }
-window.MSASLayout={boot,loaded,drawn,muted,holds,setLayout,setRatio,setSync,
+window.MSASLayout={boot,loaded,drawn,hovered,muted,holds,setLayout,setRatio,setSync,
  state:()=>({layout:st.layout,ratio:st.ratio,sync:{...st.sync},active}),stats:()=>structuredClone(stats)};
 document.addEventListener('DOMContentLoaded',()=>{watchPointer();(PANE2?startPane:startHost)();});
 })();

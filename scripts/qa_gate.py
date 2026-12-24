@@ -137,7 +137,10 @@ def run(label: str, argv: list[str], timeout: int = 120, env: dict | None = None
     except (OSError, subprocess.TimeoutExpired) as exc:
         with _REPORT:
             print(f"[FAIL] {label}: {exc}")
-        return {"name": label, "status": "FAIL", "error": str(exc)}
+            # A step that ran out of time still shows how far it came.
+            text = "\n".join(x.decode("utf-8", "replace") if isinstance(x, bytes) else x for x in (getattr(exc, "stdout", None), getattr(exc, "stderr", None)) if x)
+            log = save_log(label, f"$ {' '.join(argv)}\n{exc}\n{text}")
+        return {"name": label, "status": "FAIL", "error": str(exc), "tail": f"{exc}\n{text[-2400:]}", **({"log": log} if log else {})}
 
 
 def run_all(steps: list[tuple], jobs: int) -> list[dict]:
@@ -247,6 +250,11 @@ def main() -> int:
         args.json_report.parent.mkdir(parents=True, exist_ok=True)
         args.json_report.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print("RESULT", report["summary"])
+    if os.environ.get("GITHUB_ACTIONS"):       # readable on the run page without opening the full log (GitHub keeps ten per step)
+        escape = lambda text: text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        for x in [x for x in results if x["status"] == "FAIL"][:10]:
+            tail = str(x.get("tail") or x.get("reason") or "")
+            print(f"::error title=Gate: {escape(x['name'])}::{escape(tail[-3000:]) or 'no output'}")
     return int(report["summary"]["FAIL"] != 0)
 
 

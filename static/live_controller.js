@@ -203,7 +203,7 @@ function connect(k,g,after){
 }
 // A browser opens at most six connections to one server for all its tabs. A background tab keeps the stream of chart 1 only; chart 2 catches up
 // from a new snapshot when the tab is shown again.
-if(new URLSearchParams(location.search).get('pane')==='2'){
+if(/[?&]pane=2(&|$)/.test(window.location?.search||'')){
  let rest=0;
  document.addEventListener('visibilitychange',()=>{
   clearTimeout(rest);
