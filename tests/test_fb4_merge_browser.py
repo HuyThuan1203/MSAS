@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import sys
-import time
 import unittest
 from pathlib import Path
 
@@ -63,12 +62,19 @@ class Merge(unittest.TestCase):
     def test_a_line_drawn_while_another_dataset_loads_belongs_to_the_chart_on_screen(self):
         page = self.open()
         U.goto_index(page, 60)
-        page.route('**/api/datasets/' + self.b, lambda r: (time.sleep(1.5), r.continue_()))
+        waiting = []                                                # the answer for the other dataset is held back until the line is drawn
+        page.route('**/api/datasets/' + self.b, lambda r: waiting.append(r))
         page.evaluate('i=>{const s=document.getElementById("datasetSelect");s.value=i;s.dispatchEvent(new Event("change",{bubbles:true}));}', self.b)
         page.evaluate("MSASDraw.setTool('hline')")
         cx, cy = U.plot_center(page)
         page.evaluate("([x,y])=>{const c=document.getElementById('chart');for(const t of ['pointerdown','mousedown','pointerup','mouseup','click'])"
                       "c.dispatchEvent(new (t.startsWith('p')?PointerEvent:MouseEvent)(t,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,pointerId:1,pointerType:'mouse',isPrimary:true}))}", [cx, cy])
+        self.assertEqual(page.evaluate('MSASDraw.state().count'), 1)
+        for _ in range(100):
+            if waiting:
+                break
+            page.wait_for_timeout(50)
+        waiting[0].continue_()
         page.wait_for_function('i=>MSASStudio.datasetId()===i', arg=self.b, timeout=15000)
         page.wait_for_timeout(200)
         keys = page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('msas.drawings.v1:'))")
