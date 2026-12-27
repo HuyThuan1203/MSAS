@@ -20,10 +20,10 @@ Metrics (all in ms unless stated):
   ref_final_latency  reference k.x=true receive - candle end
   final_parity       candidate closed OHLCV == reference final kline OHLCV
 
-Usage:  python scripts/v7_latency_probe.py --path v6 --minutes 20 --out qa-artifacts/v7
+Usage:  python scripts/perf/v7_latency_probe.py --path v6 --minutes 20 --out qa-artifacts/v7
 
 Desktop mode (G5 I19, offline, synthetic data, no network):
-  python scripts/v7_latency_probe.py --desktop --engine <msas_engine.exe> --minutes 2 --out qa-artifacts/g5
+  python scripts/perf/v7_latency_probe.py --desktop --engine <msas_engine.exe> --minutes 2 --out qa-artifacts/g5
   1. engine benchmarks at 1k/5k/20k candles: Node reference stream, persistent native session (warm append +
      analyze head, ui view with deltas), cold prefix (one process per analysis, as the old bridge), plus the
      50k-candle Node reference and the G4 worker.js 50k RSS decomposition;
@@ -45,7 +45,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from market_gateway import config as C            # noqa: E402
@@ -177,7 +177,7 @@ def synth_rows(n, seed=7):
 def engine_bench(engine: str, sizes=(1000, 5000, 20000), finals=200, big=50000) -> dict:
     import shutil
     import subprocess
-    sys.path[:0] = [str(ROOT / 'scripts')]
+    sys.path[:0] = [str(ROOT / 'scripts' / 'perf')]
     from engine_worker.native_session import NativeEngine
     from v7_load_test import rss_mb
     node = shutil.which('node')
@@ -231,7 +231,7 @@ def worker_rss(n: int) -> dict:
     """G4 finding: Node worker.js RSS after opening n candles, against the bare stream (node_reference)."""
     import shutil
     import subprocess
-    sys.path[:0] = [str(ROOT / 'scripts')]
+    sys.path[:0] = [str(ROOT / 'scripts' / 'perf')]
     from v7_load_test import rss_mb
     rows = synth_rows(n)
     cands = [{'open_ms': 1767225600000 + i * 900000, 'open': c['open'], 'high': c['high'], 'low': c['low'],
@@ -262,7 +262,7 @@ PAGE_HOOK = r"""
 
 
 def desktop_page(engine: str, minutes: float) -> dict:
-    sys.path[:0] = [str(ROOT / 'app'), str(ROOT / 'scripts')]
+    sys.path[:0] = [str(ROOT / 'app'), str(ROOT / 'scripts'), str(ROOT / 'scripts' / 'perf')]
     import build_desktop_windows as B
     import desktop_service as D
     from playwright.sync_api import sync_playwright

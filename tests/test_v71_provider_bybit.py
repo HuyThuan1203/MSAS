@@ -3,7 +3,7 @@
 Frame shapes: https://bybit-exchange.github.io/docs/v5/ws/connect, .../websocket/public/kline and .../public/trade
 (read 2026-12-16 local). The frames below are built from the documented fields. From the QA host the venue reset
 the first two upgrade attempts (WinError 10054); later attempts with the gateway client were accepted (101) and
-scripts/v71_provider_reach.py parsed a live kline and a live trade frame with this adapter, so the shapes are
+scripts/perf/v71_provider_reach.py parsed a live kline and a live trade frame with this adapter, so the shapes are
 confirmed (docs/v7/PROVIDER_MATRIX.md). Finality: REST-final (a new adapter has no parity evidence).
 """
 from __future__ import annotations

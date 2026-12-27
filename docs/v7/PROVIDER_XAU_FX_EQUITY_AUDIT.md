@@ -45,6 +45,6 @@ What would unblock it (owner action, not done here):
   specific instrument in MSAS (Twelve Data's free plan explicitly does not);
 - or a paid/licensed feed approved by the owner;
 - then the adapter would follow the same road as the crypto ones: public/limited-scope docs verified first, REST-final,
-  recorded-frame tests, reachability probe (`scripts/v71_provider_reach.py` gets a new row), soak per `SOAK_PROTOCOL.md`.
+  recorded-frame tests, reachability probe (`scripts/perf/v71_provider_reach.py` gets a new row), soak per `SOAK_PROTOCOL.md`.
 
 Until then the UI must keep offering crypto providers only, and the provider matrix lists these markets as BLOCKED.

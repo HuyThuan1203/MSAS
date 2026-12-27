@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Commit latency of CSV SeriesStore.append vs SqliteSeriesStore.append on this host.
 
-    python scripts/v7_db_bench.py [--out bench.json] [--dir <scratch folder on the disk to test>]
+    python scripts/perf/v7_db_bench.py [--out bench.json] [--dir <scratch folder on the disk to test>]
 
 Workloads: 1 row x 500 commits and 500 rows x 50 commits, synthetic M1 candles
 (no real data). Each append is durable before return (CSV: fsync journal +
 day files; SQLite: WAL, synchronous=FULL). Reports p50/p95/p99/max ms and file
 sizes. Local-disk microbenchmark only: no network FS, no power-loss claim.
 
-    python scripts/v7_db_bench.py --startup 2000 10000 [--out bench.json]
+    python scripts/perf/v7_db_bench.py --startup 2000 10000 [--out bench.json]
 
 adds the G4 startup benchmark (needs Node): cold engine replay of N candles vs
 validated-checkpoint resume (restore + tail), parity of the final engine state,
@@ -30,7 +30,7 @@ import tempfile
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from market_gateway.store import SeriesStore  # noqa: E402
 from market_gateway.db import sqlite_store as S  # noqa: E402
@@ -117,7 +117,7 @@ def node_run(mode: str, candles: list[dict], split: int, work: Path, snapshot_fi
     drv = work / 'driver.js'
     drv.write_text(NODE_DRIVER, encoding='utf-8')
     (work / 'in.json').write_text(json.dumps({'candles': candles, 'split': split, 'snapshot_file': str(snapshot_file)}))
-    subprocess.run([shutil.which('node'), str(drv), str(Path(__file__).resolve().parents[1]), mode, str(work / 'in.json'),
+    subprocess.run([shutil.which('node'), str(drv), str(Path(__file__).resolve().parents[2]), mode, str(work / 'in.json'),
                     str(work / f'out_{mode}.json')], check=True, timeout=1800)
     return json.loads((work / f'out_{mode}.json').read_text())
 

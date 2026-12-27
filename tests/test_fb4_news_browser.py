@@ -185,7 +185,7 @@ class Replay(unittest.TestCase):
         pop = page.locator('#newsPopover')
         self.assertTrue(pop.is_visible())
         text = pop.inner_text()
-        for part in ('Core PCE Price Index m/m', 'Final GDP q/q', '2026-12-23 13:30 UTC', 'FORECAST', '0.2%', 'PREVIOUS', '4.3%',
+        for part in ('Core PCE Price Index m/m', 'Final GDP q/q', '2026-12-23 08:30 EST', 'FORECAST', '0.2%', 'PREVIOUS', '4.3%',
                      'preferred inflation measure', 'Forex Factory', 'updated 3 min ago'):
             self.assertIn(part.lower(), text.lower())
         self.assertNotIn('actual', text.lower())

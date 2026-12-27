@@ -17,11 +17,11 @@ from importer import normalize
 BUILTINS=[
  ('btcusd-sample','BTCUSD · M15 (mẫu)','samples/BTCUSD_M15_sample.csv'),
  ('xauusd-sample','XAUUSD · M15 (mẫu)','samples/XAUUSD_M15_10Hours.csv'),
- ('btcusd-20250618','BTCUSD · M15 · 18/06/2025 UTC','samples/raw/BTCUSD_M15_12h_2025-06-18_UTC.csv'),
- ('xauusd-20250618','XAUUSD · M15 · 18/06/2025 UTC','samples/raw/XAUUSD_M15_12h_2025-06-18_UTC.csv'),
+ ('btcusd-20250618','BTCUSD · M15 · 18/06/2025','samples/raw/BTCUSD_M15_12h_2025-06-18_UTC.csv'),
+ ('xauusd-20250618','XAUUSD · M15 · 18/06/2025','samples/raw/XAUUSD_M15_12h_2025-06-18_UTC.csv'),
 ]
 CSS=['studio.css','help.css','drawings.css','news.css','layout.css']
-JS=['chart-theme.js','i18n.js','engine.js','advanced_engine.js','reversal_projection.js','fvg_projection.js','chart_labels.js','resample.js','layout.js','live_controller.js','drawing_core.js','drawings.js','settings.js','help_catalog.js','news_catalog.js','news.js','studio.js','help.js']
+JS=['chart-theme.js','i18n.js','engine.js','advanced_engine.js','reversal_projection.js','fvg_projection.js','chart_labels.js','resample.js','market_time.js','sessions.js','layout.js','live_controller.js','drawing_core.js','drawings.js','settings.js','notify_panel.js','help_catalog.js','news_catalog.js','news.js','studio.js','help.js']
 
 def build() -> str:
     content=(ROOT/'static/index.html').read_text(encoding='utf8')

@@ -9,7 +9,7 @@ ignored on purpose), no retry-around-a-block. Each endpoint is capped at <= 20 s
 Output: JSON at --out (default ./qa-artifacts/v71/provider-reach.json, which is git-ignored). Exit code 0 always when
 the report was written: a blocked venue is a finding (status blocked / unreachable), not a failure of the probe.
 
-Usage:  python scripts/v71_provider_reach.py [--out PATH] [--only binance,okx] [--rest-samples 3]
+Usage:  python scripts/perf/v71_provider_reach.py [--out PATH] [--only binance,okx] [--rest-samples 3]
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from market_gateway import adapters as A              # noqa: E402

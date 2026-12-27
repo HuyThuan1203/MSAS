@@ -102,6 +102,7 @@ def desktop_config(home: Path, mode: str, port: int | None = None, extra: dict |
         forced['realtime'] = {'enabled': True, 'simulator': True, 'default_provider': 'simulated', 'transport': 'rest',
                               'autostart': [{'provider': 'simulated', 'symbol': 'BTCUSDT', 'timeframes': ['M1']}]}
     _merge(cfg, forced)
+    cfg['notifications'] = dict(forced['notifications'])     # never used here: a mistake in that section must not stop the desktop app
     out = config.load(home / '.msas-desktop-no-file', cfg, env={})
     out['_config_file'] = str(file) if file.is_file() else None
     return out

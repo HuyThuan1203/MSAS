@@ -17,13 +17,14 @@ _SECRET_VALUE = re.compile(r'(?i)(?<![A-Za-z0-9])([A-Za-z0-9_.-]*(?:token|key|se
 _BEARER = re.compile(r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}')
 _BOT_TOKEN = re.compile(r'(?:bot)?\d{6,}:[A-Za-z0-9_-]{20,}')
 _URL_CRED = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@')
-_SECRET_ENV = ('MSAS_API_TOKEN', 'MSAS_TELEGRAM_BOT_TOKEN', 'WEBHOOK_TOKEN')
+_SECRET_ENV = ('MSAS_API_TOKEN', 'MSAS_TELEGRAM_BOT_TOKEN', 'MSAS_ZALO_BOT_TOKEN', 'MSAS_GMAIL_APP_PASSWORD', 'WEBHOOK_TOKEN')
 
 
 def redact(obj):
     """Copy of JSON-like `obj` with credential-looking text masked: `token=...`, `Authorization`/Bearer values,
     Telegram bot tokens, user:password@ in URLs, and the exact values of the known secret environment variables."""
-    exact = [v for v in (os.environ.get(k) for k in _SECRET_ENV) if v and len(v) >= 8]
+    found = [v for v in (os.environ.get(k) for k in _SECRET_ENV) if v]
+    exact = [v for v in (*found, *(''.join(v.split()) for v in found)) if len(v) >= 8]   # Gmail App Passwords: with and without spaces
     if isinstance(obj, str):
         for v in exact:
             obj = obj.replace(v, '***')

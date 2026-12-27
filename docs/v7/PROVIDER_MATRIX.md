@@ -31,7 +31,7 @@
   - OKX (8/8) stays REST-final.
   - REST stays on for every provider (bootstrap, reconcile every `ws_reconcile_seconds`, re-check at end + settle). Any difference gives `candle.corrected`.
   - Live comparison is reported per series (`status_view()['native_final']['live_parity']`, metrics `msas_series_native_final_*_total`): `compared`, `equal`, `corrected`, `missing_reference` (REST answered past the candle without it), `streak`, plus `unverified` (not yet checked).
-- How to promote: collect >= 30 consecutive equal finals (`scripts/v71_soak_plan.py` or `scripts/v7_latency_probe.py`), record them in `NATIVE_FINAL_EVIDENCE` and in the table above, flip `ws_native_final`, update `tests/test_v7_stream.py::TestUntrustedStreamFinal.test_native_final_defaults` and `tests/test_v71_stream_promotion.py`. Real 3 h / 24 h parity: `SOAK_PROTOCOL.md`.
+- How to promote: collect >= 30 consecutive equal finals (`scripts/perf/v71_soak_plan.py` or `scripts/perf/v7_latency_probe.py`), record them in `NATIVE_FINAL_EVIDENCE` and in the table above, flip `ws_native_final`, update `tests/test_v7_stream.py::TestUntrustedStreamFinal.test_native_final_defaults` and `tests/test_v71_stream_promotion.py`. Real 3 h / 24 h parity: `SOAK_PROTOCOL.md`.
 - **Hub supervision (V7.1):**
   - Backoff is bounded exponential (2 s .. 30 s) with +-20 % jitter.
   - HTTP 429/418 or a close with code 1008/1013 start an escalating cooldown (60 s up to 5 min); `Retry-After` is honoured.
@@ -46,7 +46,7 @@
 ## V7.1 WebSocket adapters (I23): what was verified
 
 Docs were read on 2026-12-16 (local time; 2026-12-15 UTC). Reachability and frames were measured the same day from the QA host
-(Windows 11, one residential egress, no proxy, the gateway's own User-Agent) with `scripts/v71_provider_reach.py`. The raw report
+(Windows 11, one residential egress, no proxy, the gateway's own User-Agent) with `scripts/perf/v71_provider_reach.py`. The raw report
 stays in `qa-artifacts/` (not in git); only counts and status codes are recorded here.
 
 | Venue / adapter | Official docs used | Subscribe / keepalive | Limits honoured | Reach from this host (REST / WS) | Finality mode | Offline tests |
@@ -88,7 +88,7 @@ Counts and status codes only. No raw rows are stored in the repository.
 
 No HTTP 451 and no 403 was seen from this host. Binance 451 and Bybit 403 were seen on the macOS CI runner; that egress is UNVERIFIED here.
 
-`scripts/v71_soak_plan.py run` smoke, 324 s, binance / okx / kraken / bybit M1, WS transport, no fallback provider, independent REST reference:
+`scripts/perf/v71_soak_plan.py run` smoke, 324 s, binance / okx / kraken / bybit M1, WS transport, no fallback provider, independent REST reference:
 
 - 4 finals per series, **16 of 16 compared equal**, 0 missing reference, 0 corrected, 0 stalls, 0 rate limits.
 - 7 planned rotations were recorded with the hub rotation shortened to 150 s, so the rotation marker works.

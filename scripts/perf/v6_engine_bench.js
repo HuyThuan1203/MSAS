@@ -1,6 +1,6 @@
 // Seeded synthetic bars. Cold replay and incremental steps use the same history.
 'use strict';
-const E=require('../static/engine.js'),A=require('../static/advanced_engine.js'),os=require('os');
+const E=require('../../static/engine.js'),A=require('../../static/advanced_engine.js'),os=require('os');
 let seed=721;
 const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 let close=10000;

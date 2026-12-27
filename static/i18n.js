@@ -69,7 +69,7 @@ Object.assign(UI.en,{
  lyCandidates:'Candidate swings (raw)',lyAdvPanels:'Internal structure panels',lyDiag:'Diagnostics mode',lyDiagOn:'On (?diagnostics=1)',lyDiagOff:'Off',
  langLabel:'Language',themeNote:'Chart colours are fixed: solid canvas, no grid.',exportJson:'Export analysis JSON',
  live_delayed:'DELAYED',live_market_closed:'MARKET CLOSED',followLive:'LIVE ▸',followLatest:'Latest ▸',followTitle:'Return to the newest candle and follow it',
- autoScale:'Auto Scale',autoScaleTitle:'Reset the price axis to automatic scaling (R, or double-click the price axis). The time window is not changed.',goLive:'Go to Live',goLatest:'Go to Latest',goLiveTitle:'Return the time window to the newest candle and follow it (End). The price scale is not changed.',yManual:'Y: Manual · Reset Auto',yManualTitle:'The price scale is fixed manually. Click to return to automatic scaling.',
+ autoScale:'Auto Scale',autoScaleTitle:'Reset the price axis to automatic scaling (R, or double-click the price axis). The time window is not changed.',goLive:'Go to Live',goLatest:'Go to Latest',goLiveTitle:'Return the time window to the newest candle and follow it (End). The price scale is not changed.',
  freshAge:'{age} ago',freshUnknown:'age n/a',
  live_cached:'CACHED',live_uncertain:'UNCERTAIN',live_unverified:'AGE UNKNOWN',
  contGaps:'{count} gap(s)',contUncertain:'gaps',contUncertainLong:'uncertain, {count} unresolved gap(s)',contContinuous:'continuous',
@@ -92,7 +92,7 @@ Object.assign(UI.vi,{
  lyCandidates:'Swing ứng viên (thô)',lyAdvPanels:'Bảng cấu trúc phụ',lyDiag:'Chế độ chẩn đoán',lyDiagOn:'Bật (?diagnostics=1)',lyDiagOff:'Tắt',
  langLabel:'Ngôn ngữ',themeNote:'Màu biểu đồ cố định: nền đặc, không lưới.',exportJson:'Xuất JSON phân tích',
  live_delayed:'TRỄ',live_market_closed:'THỊ TRƯỜNG ĐÓNG',followLive:'TRỰC TIẾP ▸',followLatest:'Mới nhất ▸',followTitle:'Quay về nến mới nhất và theo dõi',
- autoScale:'Tự động co giãn',autoScaleTitle:'Đặt lại trục giá về tự động co giãn (phím R, hoặc nhấp đúp trục giá). Không đổi cửa sổ thời gian.',goLive:'Về trực tiếp',goLatest:'Về nến mới nhất',goLiveTitle:'Đưa cửa sổ thời gian về nến mới nhất và theo dõi (phím End). Không đổi thang giá.',yManual:'Y: Thủ công · Đặt lại Tự động',yManualTitle:'Thang giá đang được cố định thủ công. Nhấp để quay về tự động co giãn.',
+ autoScale:'Tự động co giãn',autoScaleTitle:'Đặt lại trục giá về tự động co giãn (phím R, hoặc nhấp đúp trục giá). Không đổi cửa sổ thời gian.',goLive:'Về trực tiếp',goLatest:'Về nến mới nhất',goLiveTitle:'Đưa cửa sổ thời gian về nến mới nhất và theo dõi (phím End). Không đổi thang giá.',
  freshAge:'{age} trước',freshUnknown:'chưa có độ mới',
  live_cached:'BỘ NHỚ ĐỆM',live_uncertain:'CHƯA CHẮC',live_unverified:'CHƯA RÕ ĐỘ MỚI',
  contGaps:'thiếu {count} đoạn',contUncertain:'có đoạn thiếu',contUncertainLong:'chưa chắc chắn, {count} đoạn thiếu chưa bù',contContinuous:'liên tục',
@@ -200,6 +200,33 @@ Object.assign(UI.vi,{
  mssCancelMajor:'Major {which} {major} không còn là mức đang hiệu lực.',
  sideBelow:'thấp hơn',sideAbove:'cao hơn',
  mssGatedDetail:'Xác nhận sau Inside Bar: một nến ngoài phạm vi đã đóng cửa {side} biên nến mẹ {level} (Major gốc {major}, chờ từ {since}).'
+});
+// Feedback 5 F4: New York clock and the sessions indicator.
+Object.assign(UI.en,{
+ zoneUnknown:'time zone unknown',zoneShort:'no time zone',srcZone:'Time zone of the data',zoneRow:'Time zone of this file',zoneNone:'Not set',
+ zoneNote:'This file states no time zone, so its times are shown as written. Name the zone it was written in to see New York time and sessions. New York means that the written clock is New York wall time.',
+ gSessions:'Sessions',lySessions:'Session highs and lows',sessColor:'Line colour',
+ sess_asia:'Asia',sess_london:'London',sess_nyam:'NY AM',sess_nypm:'NY PM',
+ sessRow_asia:'Asia · 20:00-00:00',sessRow_london:'London · 02:00-05:00',sessRow_nyam:'New York AM · 09:30-11:00',sessRow_nypm:'New York PM · 13:30-16:00',
+ sessDays:'Days shown',sessLabels:'Names on the lines',sessStop:'End a line when the same session starts again',sessReset:'Default sessions',
+ sessNote:'New York time. A line starts at the candle that made the high or the low and ends at the first closed candle that touches it after the session.',
+ sessWhy_tf:'Not drawn: the indicator works on timeframes up to H4.',sessWhy_zone:'Not drawn: the time zone of this file is unknown. Set it under Data source & instrument.',
+ sessWhy_base:'Not drawn: exact session boundaries need candles of 30 minutes or less that divide half an hour.',
+ sessWhy_loading:'Loading M15 candles of this instrument.',sessWhy_failed:'M15 candles of this instrument are not available now; trying again.',
+ sessWhy_late:'The M15 candles are not up to date; trying again. The last good ones are shown.',sessWhy_short:'The M15 history of this instrument does not reach back far enough for every session.'
+});
+Object.assign(UI.vi,{
+ zoneUnknown:'chưa rõ múi giờ',zoneShort:'chưa rõ múi',srcZone:'Múi giờ của dữ liệu',zoneRow:'Múi giờ của file này',zoneNone:'Chưa đặt',
+ zoneNote:'File này không ghi múi giờ nên giờ được hiển thị đúng như trong file. Hãy chọn múi giờ của file để xem giờ New York và các phiên. New York nghĩa là giờ ghi trong file chính là giờ New York.',
+ gSessions:'Phiên giao dịch',lySessions:'Đỉnh và đáy của phiên',sessColor:'Màu đường',
+ sess_asia:'Á',sess_london:'London',sess_nyam:'NY sáng',sess_nypm:'NY chiều',
+ sessRow_asia:'Phiên Á · 20:00-00:00',sessRow_london:'London · 02:00-05:00',sessRow_nyam:'New York sáng · 09:30-11:00',sessRow_nypm:'New York chiều · 13:30-16:00',
+ sessDays:'Số ngày hiển thị',sessLabels:'Tên trên đường',sessStop:'Kết thúc đường khi cùng phiên đó bắt đầu lại',sessReset:'Phiên mặc định',
+ sessNote:'Theo giờ New York. Đường bắt đầu tại nến tạo đỉnh hoặc đáy và kết thúc tại nến đã đóng đầu tiên chạm vào mức đó sau khi phiên kết thúc.',
+ sessWhy_tf:'Không vẽ: chỉ báo hoạt động trên khung thời gian tới H4.',sessWhy_zone:'Không vẽ: chưa rõ múi giờ của file này. Hãy đặt trong mục Nguồn dữ liệu & mã.',
+ sessWhy_base:'Không vẽ: ranh giới phiên chính xác cần nến từ 30 phút trở xuống và chia hết nửa giờ.',
+ sessWhy_loading:'Đang tải nến M15 của mã này.',sessWhy_failed:'Hiện chưa lấy được nến M15 của mã này; đang thử lại.',
+ sessWhy_late:'Nến M15 chưa cập nhật; đang thử lại. Đang hiển thị dữ liệu tốt gần nhất.',sessWhy_short:'Lịch sử M15 của mã này không đủ xa cho mọi phiên.'
 });
 const KIND={
  en:{major_established:'MAIN · ESTABLISHED',major_continuation:'MAIN · CONTINUATION',major_reversal:'MSS · S+ STRONG',major_updated:'MAIN · LEVELS UPDATED',internal_established:'INTERNAL · IDENTIFIED',internal_reversal:'INTERNAL · REVERSAL',internal_confirmed:'INTERNAL · CONFIRMED',mss_weak:'MSS · C WEAK',cisd:'CISD · B EARLY',start:'REPLAY STARTED',inside:'INSIDE BAR',breakout:'MOTHER RANGE BREAK',swing:'LOCAL SWING',replace:'SWING REPLACEMENT',pair:'OPPOSITE SWING',classification:'STRUCTURE',trend:'TREND CHANGE',mss_pending:'MSS · PENDING',mss_cancelled:'MSS · PENDING CANCELLED'},

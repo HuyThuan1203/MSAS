@@ -52,6 +52,8 @@ NODE_SUITES = (
     "tests/test_fb4_news_core.js",
     # Feedback 4 B: local higher timeframes and the two-chart protocol
     "tests/test_fb4_resample.js", "tests/test_fb4_layout_protocol.js",
+    # Feedback 5 F4: New York clock (vs Intl, 2000-2040) and the sessions indicator (rules, prefix, brute-force differential)
+    "tests/test_fb5_market_time.js", "tests/test_fb5_sessions.js",
     "tests/test_stream_causal.js",
     "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
     # Feedback 4: the replay path of studio.js equals the cold engines at every index, in every visiting order
@@ -62,6 +64,7 @@ NODE_SUITES = (
 EXCLUSIVE = {
     "test_v71_ui_interaction.py", "test_v71_ui_live.py", "test_fb4_perf_browser.py", "test_api.py",
     "test_v71_plugin_isolation.py", "test_v7_plugins.py", "test_v7_diagnostics.py", "test_v7_notify.py",
+    "test_fb5_notify_channels.py",
 }
 # Longest first, so no long suite is left to run alone at the end of the parallel part (measured 2026-12-24; order only).
 LONGEST = (

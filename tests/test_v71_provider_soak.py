@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'tests'), str(ROOT / 'scripts')]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tests'), str(ROOT / 'scripts' / 'perf')]
 import v71_soak_plan as P  # noqa: E402
 from market_gateway import adapters as A  # noqa: E402
 from market_gateway import streaming as S  # noqa: E402

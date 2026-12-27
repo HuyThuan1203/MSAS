@@ -103,19 +103,19 @@ Implemented in `static/studio.js` (`viewSpan`, `setZoom`, `panTo`, pointer handl
 * **Pan.** Pointer Events (mouse, pen, touch; the canvas has `touch-action:none`). Replay pans the window; a live series moves its
   replay cursor, so a pan never shows candles that are not closed yet. Pinch -> one finger continues as pan without a jump.
 * **No jump.** Closing candles, resyncs of the same series and `Next` never move a viewport the user panned; `Latest ▸` / `LIVE ▸`
-  (button, double-click, key `End`) returns and follows (time only; a manual price range is kept).
+  (button, key `End`) returns and follows (time only; a manual price range is kept).
 * **Price scale** covers the visible candles and at least the 80 candles before the right edge (before: only the 80 candles before
   the replay cursor, so panning back left candles outside the plot).
 * **Forming candle.** `setPartial` only stores the candle and schedules one frame: 300 updates in one task draw once.
 * **Keyboard.** The canvas is focusable (`tabindex=0`): `+ -` zoom, Left/Right step, `End` Go to Live (time only), `R` Auto Scale (price only).
 * **Price viewport (feedback UI-03).** Default = the automatic scale above (unchanged). A drag in the plot pans X **and** Y (diagonal
-  allowed; the Y part starts after 4 px, like the click threshold); a drag on the right price axis (cursor `ns-resize`) scales the
+  allowed; the drag and its Y part start after 4 px); a drag on the right price axis (cursor `ns-resize`) scales the
   range around its centre (down = taller candles); the wheel over the axis scales around the price under the pointer. Either switches
   to a **manual** range `{min,max}` (`yManual`) that live ticks, closed bars, overlay re-renders and resizes never touch. It is kept
   only inside one data context (dataset, timeframe, symbol, provider, live-or-replay; decision D09) and dropped when that changes.
-  While manual, a `Y: Manual · Reset Auto` pill is shown. Controls are independent: **Auto Scale** button / `R` / double-click on the
-  price axis reset Y only; **Go to Live** (`Go to Latest` for an offline replay) / `End` / double-click in the plot restore the time
-  window only. No drag ever fires the click-to-seek (a click without movement still seeks; a click on the axis never does). A lost
+  No notice is drawn on the chart; the Auto Scale button shows the state (`aria-pressed`). Controls are independent: **Auto Scale** button / `R` / double-click on the
+  price axis reset Y only; **Go to Live** (`Go to Latest` for an offline replay) / `End` restore the time
+  window only. A left click or double-click in the plot does nothing: cursor, view, price range and playback stay (Feedback 5, F2). A lost
   button-up (released outside the window), `pointercancel`, `lostpointercapture` or window blur end the gesture. Candles, wicks and
   zones are clipped to the plot when the manual range puts them outside. Touch: the canvas owns every gesture (`touch-action:none`),
   one finger pans X/Y, two fingers zoom time.

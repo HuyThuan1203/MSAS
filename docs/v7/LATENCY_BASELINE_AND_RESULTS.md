@@ -5,15 +5,15 @@ Raw probe captures stay in the private evidence store, outside the repository. R
 
 ## Method
 
-- `scripts/v7_latency_probe.py --path v6|v7 --provider binance|binance_usdm --minutes N`
+- `scripts/perf/v7_latency_probe.py --path v6|v7 --provider binance|binance_usdm --minutes N`
   - Runs the real gateway path (V6 REST polling, or V7 WS dual path).
   - At the same time it runs an independent reference: the venue's own WebSocket kline and aggTrade streams.
   - It corrects the local clock against the venue server time, and records the offset and its uncertainty (about 85–175 ms).
 - **Final latency** = wall time at `candle.closed` publish − candle end time.
 - **Forming info age** = how old the price shown by the latest `candle.partial` is, measured against the reference trade stream.
 - **Parity** = whether every gateway final is OHLCV-equal to the reference final.
-- `scripts/v7_browser_latency.py` drives Chromium and measures a venue event to the rendered frame.
-- `scripts/v7_load_test.py` runs a synthetic exchange with N series and M SSE clients, plus the engine worker.
+- `scripts/perf/v7_browser_latency.py` drives Chromium and measures a venue event to the rendered frame.
+- `scripts/perf/v7_load_test.py` runs a synthetic exchange with N series and M SSE clients, plus the engine worker.
 
 ## Binance spot BTCUSDT M1, 20 min each
 

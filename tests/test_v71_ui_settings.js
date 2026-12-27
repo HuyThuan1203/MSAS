@@ -9,8 +9,8 @@ const root=path.resolve(__dirname,'..');
 const Core=require('../static/settings.js');
 const I=require('../static/i18n.js');
 
-const COMPACT={mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,reversal:true,volume:false,priceLabels:true,drawTools:false,advancedPanels:false};
-const V7={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,reversal:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true};
+const COMPACT={mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,reversal:true,sessions:true,volume:false,priceLabels:true,drawTools:false,advancedPanels:false};
+const V7={mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,reversal:true,sessions:true,volume:false,priceLabels:true,drawTools:true,advancedPanels:true};
 assert.deepEqual({...Core.DEFAULTS},COMPACT,'first-install defaults are the compact view');
 // UI-04: the Structure feature (swings / zigzag / HH-HL-LH-LL) is gone from the schema; the engine still computes the swings.
 assert(!Core.KEYS.includes('swings')&&!('swings' in Core.DEFAULTS)&&!('swings' in Core.LEGACY_DEFAULTS),'the removed swings key is not part of the schema');
@@ -24,7 +24,7 @@ for(const k of ['internal','inside','fvg','fvgZones','raw','volume','drawTools',
 // per-kind layers S+ / C / B are gone from the schema (C lives in the audit list only).
 assert.equal(Core.DEFAULTS.reversal,true,'the reversal layer is ON in the compact default');
 for(const k of ['major_reversal','mss_weak','cisd']){assert(!Core.KEYS.includes(k)&&!(k in Core.DEFAULTS)&&!(k in Core.LEGACY_DEFAULTS),k+' is not part of the schema');}
-for(const k of ['mhml','reversal','priceLabels'])assert.equal(Core.DEFAULTS[k],true,k);
+for(const k of ['mhml','reversal','sessions','priceLabels'])assert.equal(Core.DEFAULTS[k],true,k);
 
 const oldV7=o=>{const x={...V7};delete x.reversal;return {...x,...o};};   // a schema-1 file: no `reversal` key
 const eff=raw=>{const r=Core.parse(raw);return {...Core.effective(r.explicit)};};

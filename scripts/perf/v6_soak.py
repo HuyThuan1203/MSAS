@@ -13,12 +13,14 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 import time
 import traceback
 from threading import Thread
 from http.server import ThreadingHTTPServer
 
 from playwright.async_api import async_playwright, TimeoutError as PWTimeout
+sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[1])]
 from v6_browser_parity import COLD, DOM, TRACE, check_dom, compare, server
 from market_gateway import config
 from market_gateway.manager import LiveManager
@@ -215,7 +217,7 @@ async def watch(page, key, out, seconds):
 
 async def run(args):
     out = args.out.resolve()
-    if out.is_relative_to(Path(__file__).resolve().parents[1]):
+    if out.is_relative_to(Path(__file__).resolve().parents[2]):
         raise ValueError('Use a fresh private directory outside the checkout')
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     cfg = copy.deepcopy(config.DEFAULTS)

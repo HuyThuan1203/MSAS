@@ -704,10 +704,14 @@ class Outbox:
         return _run(self.db, 'outbox', lambda c: _insert_outbox(c, destination, event_id, revision, payload,
                                                                 next_attempt_ms))
 
-    def claim_due(self, now: int, limit: int = 100) -> list[dict]:
+    def claim_due(self, now: int, limit: int = 100, channel: str | None = None) -> list[dict]:
+        """`channel`: only destinations 'channel:...' (one worker per channel, so a slow one never holds another's rows)."""
+        # ';' is the character after ':', so this is a range on the prefix
+        scope, args = (' AND destination >= ? AND destination < ?', (channel + ':', channel + ';')) if channel else ('', ())
+
         def claim(c):
-            rows = c.execute('SELECT id FROM notification_outbox WHERE state = ? AND next_attempt_ms <= ? '
-                             'ORDER BY next_attempt_ms, id LIMIT ?', ('pending', int(now), int(limit))).fetchall()
+            rows = c.execute('SELECT id FROM notification_outbox WHERE state = ? AND next_attempt_ms <= ?' + scope +
+                             ' ORDER BY next_attempt_ms, id LIMIT ?', ('pending', int(now), *args, int(limit))).fetchall()
             ids = [r[0] for r in rows]
             c.executemany("UPDATE notification_outbox SET state = 'sending', attempts = attempts + 1, updated_ms = ? "
                           "WHERE id = ? AND state = 'pending'", [(now_ms(), i) for i in ids])

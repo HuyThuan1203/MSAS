@@ -86,18 +86,19 @@ class Future(unittest.TestCase):
         texts = self.page.evaluate("""async()=>{const P=CanvasRenderingContext2D.prototype,real=P.fillText,out=[];
           P.fillText=function(s,x,y){if(this.canvas.id==='chart')out.push([s,x,y]);return real.call(this,s,x,y);};
           MSASStudio.redraw();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));P.fillText=real;return out;}""")
-        labels = [(s, round((x - v['left']) / v['step'] - .5 + v['first'])) for s, x, y in texts if abs(y - (v['h'] - 27)) < 1]
+        labels = [(s, round((x - v['left']) / v['step'] - .5 + v['first'])) for s, x, y in texts
+                  if abs(y - (v['h'] - 27)) < 1 and x <= v['left'] + v['innerW']]      # right of the plot stands the name of the clock
         self.assertGreater(max(i for _, i in labels), 140, 'no time label in the future')
-        for text, i in labels:      # hourly candles from 00:00: slot i opens at hour i
-            self.assertEqual(text, f'{i % 24:02d}:00', f'slot {i}')
+        for text, i in labels:      # hourly candles from 00:00 UTC: slot i opens at hour i; New York (EST) = UTC-5
+            self.assertEqual(text, f'{(i - 5) % 24:02d}:00', f'slot {i}')
 
     def test_the_crosshair_names_the_time_of_an_empty_future_slot(self):
         self.at(self.long, 119)
         v, b = self.pan(20), U.box(self.page)
-        for slot in (110, 119, 120, 131):                                   # hourly candles: slot i opens at hour i of 2026-12-01
+        for slot in (110, 119, 120, 131):                                   # hourly candles: slot i opens at hour i of 2026-12-01 UTC; New York (EST) = UTC-5
             self.page.mouse.move(b['x'] + v['left'] + (slot - v['first'] + .5) * v['step'], b['y'] + 200)
             self.page.wait_for_function("t=>{const e=document.getElementById('crossTime');return !e.hidden&&e.textContent===t}",
-                                        arg=f'{datetime(2026, 12, 1) + timedelta(hours=slot):%Y-%m-%d %H:%M}', timeout=3000)
+                                        arg=f'{datetime(2026, 12, 1) + timedelta(hours=slot - 5):%Y-%m-%d %H:%M}', timeout=3000)
             self.assertEqual(self.page.locator('#tooltip').is_visible(), slot < 120, 'a price where there is no candle')
         U.park(self.page)
         self.at(self.long, 70)                                              # in a replay nothing after the cursor has a time

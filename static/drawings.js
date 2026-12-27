@@ -58,7 +58,7 @@ const ICON={undo:'M9 7H4V2m0 5a9 9 0 1 1-1 7',redo:'M15 7h5V2m0 5a9 9 0 1 0 1 7'
  gear:'M4 7h10m4 0h2M4 17h2m4 0h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',copy:'M9 9h11v11H9zM15 9V4H4v11h5',trash:'M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',x:'M6 6l12 12M18 6 6 18'};
 const clone=v=>JSON.parse(JSON.stringify(v));
 const newId=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-let tool='cursor',items=[],base=[],key=null,selected=null,draft=null,drag=null,consume=false,swallow=false,clearing=false,pressed=null;
+let tool='cursor',items=[],base=[],key=null,selected=null,draft=null,drag=null,consume=false,swallow=false,pressed=null;
 let hidden=false,undo=[],redo=[],geo=null,info=null,editor=null,map=null,mapFor=null;
 let armed=null;                                            // look of the active tool before the first click
 let pointer=null,mods={shift:false,invert:false},snap=null,axis=null;   // last pointer position and what the magnet / Shift made of it
@@ -351,7 +351,7 @@ function track(evt){pointer={...local(evt),touch:evt.pointerType==='touch',over:
 // remove that chart's drawing. So a press the drawing tools take moves the focus here itself.
 function takeFocus(){document.activeElement?.blur?.();window.focus();}
 function onDown(evt){
- consume=clearing=false;pressed=null;
+ consume=false;pressed=null;
  if(ownUi(evt))return;
  if(!geo||evt.button!==0||evt.isPrimary===false||!info?.candles.length)return;
  togglePresets(false);   // it would cover the next drawing
@@ -370,7 +370,7 @@ function onDown(evt){
   drag={mode:'create',x:p.x,y:p.y};update();placeBar();return;
  }
  const sel=chosenItem(),h=sel?handleAt(sel,p):-1,target=h>=0||sel&&hit(sel,p)?sel:topmost(p);
- if(!target){if(selected){closeSettings(true);selected=null;clearing=true;refresh();}return;}   // empty chart: normal pan; a click seeks only when it did not deselect
+ if(!target){if(selected){closeSettings(true);selected=null;refresh();}return;}   // empty chart: normal pan
  consume=true;evt.preventDefault();evt.stopPropagation();takeFocus();
  if(selected!==target.id)closeSettings(true);
  selected=pressed=target.id;lastType=target.type;
@@ -424,8 +424,8 @@ function cancelDrag(){
  drag=null;draft=null;snap=axis=null;refresh();paintLayer();
 }
 function block(evt){
- if(evt.type==='dblclick'?swallow:consume||tool!=='cursor'||clearing&&evt.type==='click'){evt.stopPropagation();evt.preventDefault?.();}
- if(evt.type==='click'){swallow=consume;consume=clearing=false;}
+ if(evt.type==='dblclick'?swallow:consume||tool!=='cursor'){evt.stopPropagation();evt.preventDefault?.();}
+ if(evt.type==='click'){swallow=consume;consume=false;}
  else if(evt.type==='dblclick'&&pressed&&chosenItem()?.id===pressed)editItem(chosenItem());
 }
 // Double click: a one-line note is edited in place, everything else opens its settings.
@@ -557,13 +557,13 @@ function bounds(d){
  if(d.type==='fib')for(const l of C.fibLevels(d)){const y=geo.yAt(l.price);r.y1=Math.min(r.y1,y);r.y2=Math.max(r.y2,y);}
  return r;
 }
-// The candle tooltip (studio.js: about 190 x 155 px at pointer +15 / -53, kept inside the box) stays away while the pointer is on the
+// The candle tooltip (studio.js tipAt: about 190 x 155 px) stays away while the pointer is on the
 // selected drawing and wherever it would lie under the floating toolbar.
 let barBox=null;
 function syncTip(){
  const d=barBox&&pointer&&chosenItem();let off=false;
  if(d){
-  const x=Math.max(8,Math.min(geo.w-194,pointer.x+15)),y=Math.max(8,Math.min(geo.h-205,pointer.y-53));
+  const {x,y}=geo.tip(pointer,190);
   off=handleAt(d,pointer)>=0||hit(d,pointer)||x<barBox.x+barBox.w&&x+194>barBox.x&&y<barBox.y+barBox.h&&y+160>barBox.y;
  }
  document.body.classList.toggle('draw-tip-off',off);

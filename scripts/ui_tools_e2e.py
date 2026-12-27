@@ -486,14 +486,14 @@ async def section_D(page):
         await page.mouse.click(*(await at(page, .3, .9)))
     await page.wait_for_timeout(250)
     after = await progress(page)
-    await check("D.cursor-click-steps-replay", after != before, f"{before} -> {after}", page)
+    await check("D.cursor-click-does-not-seek", after == before, f"{before} -> {after}", page)
     await restore_head(page)
-    # click empty area with a drawing present, nothing selected: still steps
+    # click empty area with a drawing present, nothing selected: still no seek (Feedback 5, F2)
     await create_two(page, "hline", await at(page, .5, .2), await at(page, .5, .2), "click")
     await page.keyboard.press("Escape")
     before = await progress(page)
     await page.mouse.click(*(await at(page, .3, .9))); await page.wait_for_timeout(250)
-    await check("D.empty-click-with-drawings-steps", await progress(page) != before, f"{before} -> {await progress(page)}", page)
+    await check("D.empty-click-with-drawings-does-not-seek", await progress(page) == before, f"{before} -> {await progress(page)}", page)
     await restore_head(page)
     await clear_all(page)
 

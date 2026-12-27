@@ -1132,7 +1132,7 @@ class Series:
             try:
                 if self.listeners:
                     self.last_listener_seen = time.monotonic()
-                elif not self.autostart and time.monotonic() - self.last_listener_seen > idle:
+                elif not self.autostart and self.id not in self.mgr.pinned and time.monotonic() - self.last_listener_seen > idle:
                     self.mgr.release(self.id)
                     break
                 wait = self.next_due - time.monotonic()
@@ -1148,6 +1148,15 @@ class Series:
                     pass
 
 
+# Closed M15 candles next to a chart that cannot show a trading session exactly (sessions indicator, Feedback 5 F4b).
+COMPANION_STEP = T.FIXED_MS['M15']
+COMPANION_SPAN = 8 * T.FIXED_MS['D1']      # one answer: 5 days of sessions before any cursor inside the newest 3 days of the block
+COMPANION_GRID = 3 * T.FIXED_MS['D1']      # a block in the past ends on this grid, so the number of different answers is bounded
+COMPANION_PAST = 400 * T.FIXED_MS['D1']    # the oldest block; the endpoint refuses others, and blocks that have not begun
+COMPANION_KEEP = 64
+COMPANION_JOBS = threading.BoundedSemaphore(2)   # venue slots are shared with the candles alerts need
+
+
 class LiveManager:
     DERIVED_REPLAY = True      # G4: restart recovery from durable offsets (tests check this flag)
 
@@ -1160,6 +1169,7 @@ class LiveManager:
         self.held_signals: collections.deque = collections.deque(maxlen=1000)   # NEW alerts held as gap-uncertain (I08)
         self._held_keys: set = set()
         self.signal_listeners: list = []
+        self.pinned: frozenset = frozenset()   # series alert rules need (notifications/series.py): never released for being idle
         self.plugin_host = None          # plugins.runtime.PluginHost when plugins.enabled (display/export only)
         self.rt = cfg['realtime']
         self.st = cfg['storage']
@@ -1180,6 +1190,7 @@ class LiveManager:
         self.lock = threading.RLock()
         self.stopped = threading.Event()
         self.last_cleanup: list[str] = []
+        self._companions: dict[tuple, dict] = {}   # (provider, symbol, end) -> closed M15 candles, see companion()
 
     def make_provider(self, provider_id: str):
         if provider_id not in PROVIDERS:
@@ -1252,6 +1263,67 @@ class LiveManager:
             if s.transport == 'ws':
                 threading.Thread(target=s.run_stream, name=f'stream-{key}', daemon=True).start()
         return s
+
+    def companion(self, key: str, end: int | None = None) -> dict | None:
+        """Closed M15 candles of the instrument of a running series: the newest 8 days, or the 8 days before ``end``. Not a subscription: no worker,
+        no stream, no storage, no alerts. The venue is asked once per closed M15 candle (once per block of the past), whatever the number of
+        charts; a late or failed answer keeps the last good candles and is asked for again after 15, 30, ... 900 seconds."""
+        s = self.series.get(key)
+        if s is None:
+            return None
+        with s.lock:
+            provider_id = s.provider.id
+        with self.lock:
+            k = (provider_id, s.symbol, end)
+            e = self._companions.pop(k, None) or {'lock': threading.Lock(), 'rows': [], 'end': 0, 'clock': None, 'retry': 0.0, 'misses': 0, 'error': ''}
+            self._companions[k] = e                                     # last used, last dropped
+            while len(self._companions) > COMPANION_KEEP:
+                self._companions.pop(next(iter(self._companions)))
+        with e['lock']:
+            clock = lambda: e['clock'][0] + int((time.monotonic() - e['clock'][1]) * 1000)
+            if (not e['clock'] or e['end'] < self._companion_due(s, clock(), end)) and time.monotonic() >= e['retry']:
+                try:
+                    with COMPANION_JOBS:
+                        provider = self.make_provider(provider_id)
+                        now = provider.server_time_ms()                 # clock BEFORE the data
+                        e['clock'] = (now, time.monotonic())
+                        due = self._companion_due(s, now, end)
+                        rows = self._companion_rows(provider, s.symbol, due, now)
+                    if rows:
+                        e['rows'] = rows
+                    # A block of the past is complete once it was answered; the newest candle may still be on its way.
+                    e['end'] = due if end is not None else rows[-1][0] + COMPANION_STEP if rows else 0
+                    e['error'] = '' if e['end'] >= due else 'the newest M15 candle is not available yet'
+                except ProviderError as exc:
+                    e['error'], wait = str(exc), exc.retry_after
+                else:
+                    wait = 0
+                e['misses'] = e['misses'] + 1 if e['error'] else 0
+                e['retry'] = time.monotonic() + max(wait, min(900, 15 * 2 ** min(e['misses'] - 1, 6))) if e['error'] else 0.0
+            if e['error']:
+                next_ms = max(0, int((e['retry'] - time.monotonic()) * 1000))
+            else:
+                next_ms = None if end is not None else max(0, e['end'] + COMPANION_STEP + s.settle_ms() - clock())
+            return {'provider': provider_id, 'symbol': s.symbol, 'timeframe': 'M15', 'end': end, 'rows': e['rows'],
+                    'stale': bool(e['error']), 'error': e['error'], 'next_ms': next_ms}
+
+    @staticmethod
+    def _companion_due(s: Series, now: int, end: int | None) -> int:
+        """End of the last M15 candle that is final by the provider clock (at most ``end``)."""
+        return min((now - s.settle_ms()) // COMPANION_STEP * COMPANION_STEP, end or 1 << 62)
+
+    @staticmethod
+    def _companion_rows(provider, symbol: str, due: int, now: int) -> list[list]:
+        at, rows = due - COMPANION_SPAN, {}
+        for _ in range(12):                                             # the smallest page of a venue is 100 candles, the block has 768
+            page = provider.klines(symbol, 'M15', provider.max_limit, start_ms=at, now_ms=now)
+            rows.update((b.open_ms, [b.open_ms, b.high, b.low]) for b in page
+                        if b.closed and due - COMPANION_SPAN <= b.open_ms < due and valid_ohlc(b))
+            after = max((b.open_ms for b in page), default=at + (provider.max_limit - 1) * COMPANION_STEP) + COMPANION_STEP
+            if after <= at or after >= due:
+                break
+            at = after
+        return [rows[k] for k in sorted(rows)]
 
     def get(self, key: str) -> Series | None:
         return self.series.get(key)

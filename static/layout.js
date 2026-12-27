@@ -56,6 +56,7 @@ const READ={
  hello:()=>({}),active:()=>({}),want:()=>({}),
  config:m=>({sync:switches(m.sync),lang:m.lang==='vi'?'vi':'en',series:String(m.series||'').slice(0,200),
   layers:isObj(m.layers)?Object.fromEntries(Object.entries(m.layers).filter(([k,v])=>/^[A-Za-z]{1,40}$/.test(k)&&typeof v==='boolean')):{},
+  ...(isObj(m.sess)?{sess:m.sess}:{}),...(isObj(m.zones)?{zones:m.zones}:{}),
   struct:isObj(m.struct)&&num(m.struct.minPct)&&num(m.struct.maxPct)?{minPct:m.struct.minPct,maxPct:m.struct.maxPct}:null}),
  source:m=>source(m)&&clock(m)?{...source(m),...clock(m),zone:typeof m.zone==='string'?m.zone.slice(0,40):null,fallback:m.fallback===true}:null,
  open:m=>{const id=m.id===null?null:idOk(m.id)?m.id:undefined,tf=m.tf===null?null:tfOk(m.tf)?m.tf:undefined;
@@ -109,7 +110,7 @@ Object.assign(I.UI.en,{
  syncNeedsTwo:'Choose two charts to use the sync switches.',
  clockMixed:'Crosshair and range are not synced: only one of the two charts states its time zone, so their times cannot be compared.',
  clockFile:'Neither file states a time zone. The charts are aligned by the clock written in the files; check that both use the same zone.',
- clockZones:'The time zones differ ({a} / {b}). The charts are aligned by absolute time.',
+ clockZones:'The files are written in different time zones ({a} / {b}). The charts are aligned by absolute time and both show New York time.',
  paneTitle:'Chart 2',paneDivider:'Resize the two charts (arrow keys, double-click for equal size)',
  rangeLimited:'Range limited by zoom or data',rangeWait:'Waiting for the other chart…',rangeNone:'No closed candle here at the time shown in the other chart.',
  frameLabel:'Timeframe',frameNone:'{tf}: no complete candle in this data',frameFrom:'from {tf}',frameMissing:'{count} missing',
@@ -124,7 +125,7 @@ Object.assign(I.UI.vi,{
  syncNeedsTwo:'Chọn hai biểu đồ để dùng các công tắc đồng bộ.',
  clockMixed:'Không đồng bộ con trỏ và vùng hiển thị: chỉ một trong hai biểu đồ có múi giờ nên không thể so sánh thời gian.',
  clockFile:'Cả hai file đều không ghi múi giờ. Hai biểu đồ được căn theo giờ ghi trong file; hãy kiểm tra chúng dùng cùng múi giờ.',
- clockZones:'Múi giờ khác nhau ({a} / {b}). Hai biểu đồ được căn theo thời gian tuyệt đối.',
+ clockZones:'Hai file ghi theo múi giờ khác nhau ({a} / {b}). Hai biểu đồ được căn theo thời gian tuyệt đối và đều hiển thị giờ New York.',
  paneTitle:'Biểu đồ 2',paneDivider:'Đổi kích thước hai biểu đồ (phím mũi tên, nhấp đúp để chia đều)',
  rangeLimited:'Vùng hiển thị bị giới hạn bởi mức zoom hoặc dữ liệu',rangeWait:'Đang chờ biểu đồ kia…',rangeNone:'Chưa có nến nào đóng tại thời điểm đang xem ở biểu đồ kia.',
  frameLabel:'Khung thời gian',frameNone:'{tf}: dữ liệu chưa đủ một nến hoàn chỉnh',frameFrom:'từ {tf}',frameMissing:'thiếu {count}',
@@ -166,6 +167,7 @@ const ON={
   const was=st.sync;st.sync=m.sync;hostSeries=m.series;
   if(html.lang!==m.lang){$('languageSelect').value=m.lang;$('languageSelect').dispatchEvent(new Event('change',{bubbles:true}));}
   window.MSASSettings?.adopt?.(m.layers,m.struct);
+  if(m.sess)window.MSASSessions?.adopt(m.sess);if(m.zones)window.MSASMarketTime?.adopt(m.zones);       // both check every field themselves
   dropped(was);
  },
  source(m){
@@ -182,7 +184,8 @@ const ON={
 };
 function sendConfig(){
  if(PANE2)return;
- post('config',{sync:st.sync,lang:html.lang,series:series(),layers:{...window.MSASSettings?.layers},struct:window.MSASSettings?.structure?.get()||null});
+ post('config',{sync:st.sync,lang:html.lang,series:series(),layers:{...window.MSASSettings?.layers},struct:window.MSASSettings?.structure?.get()||null,
+  sess:window.MSASSessions?.get()||null,zones:window.MSASMarketTime?.zones()||null});
 }
 const series=()=>mine?mine.id+'|'+mine.tf:'';
 const listNow=()=>[...$('datasetSelect').options].map(o=>o.value).filter(v=>!v.startsWith('live:')).join('|');
@@ -302,27 +305,31 @@ function crossMoved(instant){
  if(!crossFrame)crossFrame=requestAnimationFrame(()=>{crossFrame=0;if(crossNext===crossSent)return;crossSent=crossNext;post('cross',crossSent===null?{t:null}:{t:crossSent,base:mine.base,known:mine.known});});
 }
 /** studio.js, every drawn frame: the candle now under a resting pointer (null = none), as this chart's own crosshair shows it. */
-function hovered(i){if(aiming&&st.sync.crosshair&&two()&&mine)crossMoved(i===null||cover||!crosshairOn()?null:S().times().open[i]);}
+function hovered(i){if(aiming&&st.sync.crosshair&&two()&&mine)crossMoved(i===null||cover||!crosshairOn()?null:openOf(i));}
+const openOf=i=>S().times().open[i]??S().forming()?.open??null;
 const crosshairOn=()=>$('toolCrosshair').getAttribute('aria-pressed')==='true';
 function watchPointer(){
- const c=$('chart');
- c.addEventListener('mousemove',ev=>{
+ const c=$('chart'),aim=ev=>{
   aiming=!ev.buttons;if(!st.sync.crosshair||!two()||!mine)return;
   const g=S().geo(),r=c.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;if(!g)return;
-  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&y>=g.top&&y<=g.bottom&&x>=g.left&&i>=g.first&&i<g.first+g.count&&i<=S().cursor();
-  crossMoved(ok?S().times().open[i]:null);
- });
+  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&y>=g.top&&y<=g.bottom&&x>=g.left&&i>=g.first&&i<g.first+g.count&&!!S().at(i);
+  crossMoved(ok?openOf(i):null);
+ };
+ c.addEventListener('mousemove',aim);c.addEventListener('mouseup',aim);   // released after a drag: the pointer rests again
  c.addEventListener('mouseleave',()=>{aiming=false;if(crossSent!==null||crossNext!==null)crossMoved(null);});
 }
 // The mark is one DOM element over the canvas: a synced crosshair never redraws the other chart's candles.
 function paintMark(){
  let el=$('syncCross');const s=S(),g=s?.geo();
- let i=-1;if(mark!==null&&st.sync.crosshair&&two()&&g&&!cover&&crosshairOn())i=C.candleAt(s.times(),mark,s.cursor());
- if(i<0||i<g.first||i>=g.first+g.count){if(el)el.hidden=true;return;}
+ let i=-1;if(mark!==null&&st.sync.crosshair&&two()&&g&&!cover&&crosshairOn()){
+  i=C.candleAt(s.times(),mark,s.cursor());const f=i<0&&s.forming();if(f&&mark>=f.open&&mark<f.close)i=s.cursor()+1;   // still forming here: what this chart draws now
+ }
+ if(i<0||i<g.first||i>=g.first+g.count){if(el)el.hidden=true;s?.mark(null);return;}
  if(!el){el=document.createElement('div');el.id='syncCross';el.className='sync-cross';el.setAttribute('aria-hidden','true');el.append(document.createElement('i'),document.createElement('b'));$('chartBox').append(el);}
  el.hidden=false;el.dataset.index=String(i);
  el.style.cssText=`left:${g.xAt(i)-g.step/2}px;width:${g.step}px;top:${g.top}px;height:${g.bottom-g.top}px`;
- el.lastChild.textContent=s.candles()[i].time.slice(0,16).replace('T',' ');
+ el.lastChild.textContent=s.stamp(s.at(i).time);
+ s.mark(i);                                                        // the same candle's box and O/H/L/C (studio.js)
 }
 // Things a switched-off sync leaves behind are removed at once.
 function dropped(was){
@@ -476,6 +483,7 @@ function startHost(){
  for(const type of ['pointerdown','focusin'])document.addEventListener(type,ev=>{if(two()&&!own(ev.target)&&ev.target!==frame)setActive(1);},true);
  window.addEventListener('blur',()=>{if(frame&&document.activeElement===frame)setActive(2);});
  window.MSASSettings?.onChange(sendConfig);window.MSASSettings?.structure?.onChange(sendConfig);
+ window.MSASSessions?.onChange(sendConfig);window.MSASMarketTime?.onChange(sendConfig);
 }
 function startPane(){
  $('layoutMenu').remove();$('chartBox').append($('importToast'));

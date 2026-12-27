@@ -7,11 +7,11 @@ Status: **tooling ready, long runs NOT executed.** V7.1 stabilization delivers t
 
 | Tool | Purpose |
 |---|---|
-| `scripts/v71_provider_reach.py` | Short read-only reachability probe per venue (REST time x3, one WS upgrade + first parsed frame, <= 20 s per endpoint). Records status, HTTP code, region-block label, latency and clock offset + uncertainty. Writes `qa-artifacts/v71/provider-reach.json`. No credentials, no proxy, no retry around a block. |
-| `scripts/v71_soak_plan.py plan` | Prints the 18-series plan and the finals per series for a given duration. |
-| `scripts/v71_soak_plan.py self-test` | Offline dry run with scripted faults. Must print `PASS` (the accounting is exact). Also run by `tests/test_v71_provider_soak.py`. |
-| `scripts/v71_soak_plan.py run --series a:SYM:TF,... --hours N` | The soak: real gateway path, independent REST reference, exact per-final accounting, stalls, rate limits, clock uncertainty, rotation log. Runs over 1 h need `--allow-long`. |
-| `scripts/v7_latency_probe.py` | Existing latency probe against the venue's own WS (Binance only). Kept for latency numbers; the soak harness is for parity coverage. |
+| `scripts/perf/v71_provider_reach.py` | Short read-only reachability probe per venue (REST time x3, one WS upgrade + first parsed frame, <= 20 s per endpoint). Records status, HTTP code, region-block label, latency and clock offset + uncertainty. Writes `qa-artifacts/v71/provider-reach.json`. No credentials, no proxy, no retry around a block. |
+| `scripts/perf/v71_soak_plan.py plan` | Prints the 18-series plan and the finals per series for a given duration. |
+| `scripts/perf/v71_soak_plan.py self-test` | Offline dry run with scripted faults. Must print `PASS` (the accounting is exact). Also run by `tests/test_v71_provider_soak.py`. |
+| `scripts/perf/v71_soak_plan.py run --series a:SYM:TF,... --hours N` | The soak: real gateway path, independent REST reference, exact per-final accounting, stalls, rate limits, clock uncertainty, rotation log. Runs over 1 h need `--allow-long`. |
+| `scripts/perf/v7_latency_probe.py` | Existing latency probe against the venue's own WS (Binance only). Kept for latency numbers; the soak harness is for parity coverage. |
 
 ## 2. What a run records for every series
 
@@ -43,10 +43,10 @@ The harness never edits `NATIVE_FINAL_EVIDENCE`: promotion is a reviewed code ch
 Preconditions: the final candidate commit is checked out and recorded; a clean data directory (the harness uses a temporary one); the
 host clock is NTP-synchronised; no VPN, proxy or region workaround; one process per host egress.
 
-1. `python scripts/v71_provider_reach.py` and keep the JSON. A venue that is blocked (451/403/reset) is **not** run: it stays BLOCKED/UNVERIFIED below.
-2. `python scripts/v71_soak_plan.py self-test` must print PASS.
+1. `python scripts/perf/v71_provider_reach.py` and keep the JSON. A venue that is blocked (451/403/reset) is **not** run: it stays BLOCKED/UNVERIFIED below.
+2. `python scripts/perf/v71_soak_plan.py self-test` must print PASS.
 3. **3 h per series** (one process; at most 6 series per process to keep the reference request rate low):
-   `python scripts/v71_soak_plan.py run --series binance:BTCUSDT:M1,binance_usdm:BTCUSDT:M1,okx:BTCUSDT:M1 --hours 3 --allow-long --out qa-artifacts/v71/soak`
+   `python scripts/perf/v71_soak_plan.py run --series binance:BTCUSDT:M1,binance_usdm:BTCUSDT:M1,okx:BTCUSDT:M1 --hours 3 --allow-long --out qa-artifacts/v71/soak`
 4. **24 h+ extension** for the series that passed step 3 (at least one per venue that streams): `--hours 25 --allow-long`. The hub rotates every 23 h
    (`streaming.ROTATE_SECONDS`). The summary has `rotation.run_reached_marker` and the connect log; the extension counts only if a
    `planned_rotation` for every streamed hub appears after 23 h with the series still `PASS` afterwards.
@@ -68,8 +68,8 @@ the run meaningless), no synthetic data; REST bootstrap/reconcile/settle stay on
 
 ## 5. The 18-series coverage matrix
 
-Selection (`PLAN` in `scripts/v71_soak_plan.py`): every venue at M1 and M5 (30 or more finals in 3 h), plus M15 at four venues for cadence
-coverage. Status is from `scripts/v71_provider_reach.py` on the QA host (Windows 11, one egress) and the 5 minute smoke on 2026-12-15 UTC:
+Selection (`PLAN` in `scripts/perf/v71_soak_plan.py`): every venue at M1 and M5 (30 or more finals in 3 h), plus M15 at four venues for cadence
+coverage. Status is from `scripts/perf/v71_provider_reach.py` on the QA host (Windows 11, one egress) and the 5 minute smoke on 2026-12-15 UTC:
 
 - **AUTHORIZED**: public REST and WS reached with the gateway's own client, frames parsed by the adapter, nothing blocking seen. Run it.
 - **UNVERIFIED**: reachable at least once, but not shown to be stable, or not tested from the egress that matters.

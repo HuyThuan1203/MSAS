@@ -52,7 +52,7 @@ def tearDownModule():
 
 STATE_JS = """(()=>{const v=MSASStudio.viewport();const q=id=>document.getElementById(id);
  return {vp:v,cur:MSASStudio.snapshot().current,mode:q('modeBadge').textContent,tf:q('canvasTimeframe').textContent,ds:q('datasetSelect').value,
-  ym:!q('yManual').hidden,lang:document.documentElement.lang,scrub:q('scrubber').value,prog:q('progressCount').textContent,
+  ym:q('autoScale').getAttribute('aria-pressed'),lang:document.documentElement.lang,scrub:q('scrubber').value,prog:q('progressCount').textContent,
   layers:['toggleInside','toggleReversal','toggleRaw'].map(i=>q(i).getAttribute('aria-pressed')),speed:q('speed').value,
   prefs:Object.keys(localStorage).sort().map(k=>k+'='+localStorage.getItem(k))};})()"""
 
@@ -137,7 +137,7 @@ class TestT31BackCloseState(Base):
         p.keyboard.press('Escape')
         U.park(p)
         before = self.state()
-        self.assertTrue(before['ym'], 'manual Y is on')
+        self.assertEqual(before['ym'], 'false', 'manual Y is on')
         self.open_help()
         # directory scroll position is restored by Back
         p.evaluate("document.getElementById('mhBody').scrollTop=9999")
@@ -403,7 +403,7 @@ class TestNoScrim(Base):
         v = U.vp(p)
         p.mouse.click(pt['x'] + 100, pt['y'])
         p.wait_for_timeout(200)
-        self.assertNotEqual(self.state()['cur'], cur, 'a real click on the chart still moves the replay cursor while Help is open')
+        self.assertEqual(self.state()['cur'], cur, 'a click on the chart does not move the replay cursor (Feedback 5, F2)')
         self.assertTrue(self.drawer_open(), 'and does not close Help')
         self.assertTrue(p.evaluate("getComputedStyle(document.body).overflow!=='hidden'"), 'page scroll is not locked')
 

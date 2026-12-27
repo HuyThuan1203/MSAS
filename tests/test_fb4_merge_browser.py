@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,7 @@ class Merge(unittest.TestCase):
         slot = int((v['innerW'] * .6) // v['step']) + v['first']
         self.assertLessEqual(slot, 19, 'the zoom did not bring a candle under the pointer')
         self.assertTrue(page.locator('#tooltip').is_visible())
-        self.assertIn(f'2026-12-01 {slot:02d}:00', page.inner_text('#tooltip'))
+        self.assertIn(f'{datetime(2026, 12, 1) + timedelta(hours=slot - 5):%Y-%m-%d %H:%M}', page.inner_text('#tooltip'))      # New York, EST = UTC-5
         tip = page.locator('#tooltip').bounding_box()
         self.assertTrue(b['x'] <= tip['x'] and tip['x'] + tip['width'] <= b['x'] + b['width'], (tip, b))
 

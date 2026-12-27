@@ -186,7 +186,7 @@ def section_open_close(browser, base):
     focus_in = page.evaluate("document.getElementById('settingsDialog').contains(document.activeElement)")
     check("A.focus-moves-into-dialog", focus_in)
     groups = page.evaluate("[...document.querySelectorAll('#settingsDialog details[data-group]')].map(d=>d.dataset.group)")
-    check("A.six-groups", groups == ["source", "chart", "structure", "drawings", "appearance", "advanced"], str(groups))
+    check("A.seven-groups", groups == ["source", "chart", "structure", "sessions", "drawings", "appearance", "advanced"], str(groups))
     opened = page.evaluate("[...document.querySelectorAll('#settingsDialog details[open]')].map(d=>d.dataset.group)")
     check("A.progressive-disclosure", opened == ["chart", "structure"], str(opened))
     page.keyboard.press("Escape")
@@ -592,10 +592,10 @@ def section_viewports(browser, base):
 
 
 LEGACY_FULL = {"mhml": True, "internal": True, "fvg": True, "fvgZones": False, "inside": True, "raw": False,
-               "reversal": True, "volume": False, "priceLabels": True, "drawTools": True,
+               "reversal": True, "sessions": True, "volume": False, "priceLabels": True, "drawTools": True,
                "advancedPanels": True}
 COMPACT = {"mhml": True, "internal": False, "fvg": False, "fvgZones": False, "inside": False, "raw": False,
-           "reversal": True, "volume": False, "priceLabels": True, "drawTools": False,
+           "reversal": True, "sessions": True, "volume": False, "priceLabels": True, "drawTools": False,
            "advancedPanels": False}
 
 

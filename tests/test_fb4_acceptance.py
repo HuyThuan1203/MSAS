@@ -1086,6 +1086,7 @@ class TwoChartBase(Base):
         page.mouse.move(x, box['y'] + box['height'] / 2, steps=5)
         page.wait_for_timeout(400)
         page.evaluate("document.getElementById('tooltip').style.visibility='hidden'")
+        f.evaluate("document.getElementById('tooltip').style.visibility='hidden'")   # chart 2 shows its own box too (Feedback 5, F5): measure the line only
         b = seen_pixels(page, f)
         v = self.vpf(f)
         cols = []
@@ -2159,12 +2160,12 @@ class RegressionBehaviourAcceptance(RegressionBase):
                 p.keyboard.press(key)
                 p.wait_for_timeout(80)
                 out.append(U.vp(p))
-            x, y = U.plot_center(p)
-            p.mouse.click(x, y)
-            p.wait_for_timeout(200)
-            out.append(U.vp(p))
             return out
         old, new = script(a), script(b)
+        before = U.vp(b)                                     # Feedback 5, F2 replaces the baseline's click-to-seek
+        b.mouse.click(*U.plot_center(b))
+        b.wait_for_timeout(200)
+        self.assertEqual(U.vp(b), before, 'a click in the plot moved something')
         self.assertEqual(old, [{k: n.get(k) for k in o} for o, n in zip(old, new)])
 
     def test_console_clean_en_vi_three_sizes(self):

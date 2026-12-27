@@ -20,6 +20,7 @@
  *    existing user sees exactly what they saw. v1 is converted to v2 only when the user next changes something.
  *  - No prefs and no "seen" stamp but older MSAS traces (feed / language / drawings keys): an upgrade of an install that
  *    never opened Settings. It keeps the view it had (LEGACY_DEFAULTS is stored once). Only a clean browser profile starts compact.
+ *  - `sessions` (Feedback 5) is ON in every default, so an existing user gets it too: a stored choice from before has no such key.
  *  - Corrupt / unreadable data falls back to DEFAULTS; the raw text is kept under `msas.prefs.v1.corrupt` (never lost silently).
  *  - Schema 3 (feedback UI-05 / LOG-01): the three reversal layers S+ (`major_reversal`), C (`mss_weak`) and B (`cisd`) are ONE layer,
  *    `reversal` ("Major reversal (MSS/CISD)", default ON). Stored old keys still load and are dropped on the next write: the new layer is
@@ -39,13 +40,13 @@ const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=3;
 // Owner decision (feedback slide 2): one active reversal annotation; C stays in the audit list only. Advanced layers stay opt-in.
 const DEFAULTS=Object.freeze({
  mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,
- reversal:true,
+ reversal:true,sessions:true,
  volume:false,priceLabels:true,drawTools:false,advancedPanels:false
 });
 // What V7 (schema 1) showed by default; also the "Full analysis" preset.
 const LEGACY_DEFAULTS=Object.freeze({
  mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,
- reversal:true,
+ reversal:true,sessions:true,
  volume:false,priceLabels:true,drawTools:true,advancedPanels:true
 });
 const KEYS=Object.keys(DEFAULTS);
@@ -145,7 +146,7 @@ const Core=window.MSASPrefsCore;
 const {KEY,SEEN,DEFAULTS,LEGACY_DEFAULTS,DELAYED_MS,STALE_MS}=Core;
 const classify=Core.classifyLive;
 const $=id=>document.getElementById(id);
-const I=window.MSASI18N;
+const I=window.MSASI18N,MT=window.MSASMarketTime;
 const lang=()=>document.documentElement.lang==='vi'?'vi':'en';
 const t=(k,p)=>I.text(k,lang(),p);
 
@@ -209,6 +210,7 @@ const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
  {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
  {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['reversal','lyReversal'],['fvg','lyFvg'],['fvgZones','lyFvgZones']],build:buildStructure},
+ {id:'sessions',title:'gSessions',open:false,rows:[['sessions','lySessions']],build:sec=>window.MSASSessions?.settings(sec)},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
  {id:'advanced',title:'gAdvanced',open:false,rows:[['raw','lyCandidates'],['advancedPanels','lyAdvPanels']],build:buildAdvanced}
@@ -257,11 +259,17 @@ function buildStructure(sec){
 let syncStructure=()=>{},relabelStructure=()=>{};
 function buildSource(sec){
  const dl=document.createElement('dl');dl.className='set-info';
- for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh'],['continuity','srcContinuity']]){
+ for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['zone','srcZone'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh'],['continuity','srcContinuity']]){
   const dt=document.createElement('dt');dt.dataset.i18n=key;dt.textContent=t(key);
   const dd=document.createElement('dd');dd.id='srcInfo_'+id;dd.className='mono';dd.textContent='—';dl.append(dt,dd);
  }
  sec.append(dl);
+ // A dataset without a time zone: the user may name it (kept per dataset); it is never guessed.
+ const l=document.createElement('label');l.className='set-row';l.id='zoneRow';
+ const sel=document.createElement('select');sel.id='dataZone';sel.append(new Option(t('zoneNone'),''));sel.options[0].dataset.i18n='zoneNone';
+ for(const z of MT.ZONES)sel.append(new Option(z==='NY'?'New York':z,z));
+ sel.addEventListener('change',()=>{const info=window.MSASStudio?.sourceInfo();if(info?.zoneOpen)MT.setZone(info.base,sel.value||null);});
+ l.append(span('zoneRow'),sel);const note=span('zoneNote','set-note');note.id='zoneNote';sec.append(l,note);
 }
 function buildAppearance(sec){
  const l=document.createElement('label');l.className='set-row';
@@ -347,7 +355,7 @@ function syncExternal(){
 function relabel(){
  if(!dialog)return;
  for(const e of dialog.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
- relabelStructure();
+ relabelStructure();window.MSASSessions?.relabel();
  for(const e of dialog.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
  $('settingsClose').setAttribute('aria-label',t('settingsClose'));
  syncExternal();refreshSource();renderBadge();renderAbout();
@@ -422,6 +430,7 @@ function refreshSource(){
  if(!dialog)return;
  const info=window.MSASStudio?.sourceInfo?.()||{},view=currentView(),set=(id,v)=>{const e=$('srcInfo_'+id);if(e)e.textContent=v||t('srcNone');};
  set('dataset',info.name);set('provider',info.provider);set('symbol',info.symbol);set('timeframe',info.timeframe);
+ set('zone',info.zoneOpen?t('zoneUnknown'):info.zone);$('zoneRow').hidden=$('zoneNote').hidden=!info.zoneOpen;$('dataZone').value=info.zoneOpen&&MT.zoneOf(info.base)||'';
  set('transport',view?transportText(view.transport):t('transportReplay'));
  set('status',view?stateLabel(classify(view)):t('transportReplay'));
  set('fresh',view&&view.freshness_ms!=null?ageText(view.freshness_ms):'');

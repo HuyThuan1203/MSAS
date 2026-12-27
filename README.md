@@ -1,7 +1,7 @@
-# MSAS 1.0
+# MSAS 1.1
 
 One local app for replaying and watching market structure on closed candles. New in 1.0 (trace, limits and evidence:
-`docs/v7/RELEASE_STATUS_1_0.md`):
+`docs/history/RELEASE_STATUS_1_0.md`):
 
 - **Two charts** side by side or stacked, each with its own instrument and timeframe; symbol, interval, crosshair and visible
   range can be synchronised separately. Offline data offers higher timeframes built from its closed candles.
@@ -11,7 +11,15 @@ One local app for replaying and watching market structure on closed candles. New
   the next release. Switch off with `"news": {"enabled": false}` in the configuration, or per page under Layers.
 - **Speed**: replay steps, playback, pointer moves and reopening data cost a fraction of what they did.
 
-Version numbers: 1.0.0 is the first complete release and follows the internal candidates numbered up to 7.2.0-rc.1.
+New in 1.1 (`docs/v7/FEEDBACK5_SPEC.md`, evidence in `docs/v7/FEEDBACK5_TRACE.md`):
+
+- **New York time** everywhere, with automatic daylight saving, and a built-in **sessions indicator** (Asia, London, NY AM, NY PM).
+- **Synced crosshair** shows Open, High, Low and Close in both charts; a click on the chart no longer moves anything.
+- **Alerts by Telegram, Gmail and Zalo**, off by default. Setup (Vietnamese): `docs/notify/SETUP_CHANNELS_VI.md`.
+
+Repository map: `docs/README.md`.
+
+Version numbers: 1.0.0 is the first complete release and follows the internal candidates numbered up to 7.2.0-rc.1. 1.1.0 is Feedback 5.
 
 ## V7 — WebSocket real-time path, server engine, SQLite, notifications (branch, not released)
 
@@ -22,10 +30,10 @@ Version numbers: 1.0.0 is the first complete release and follows the internal ca
 - Two features ship turned off:
   - `notifications.enabled` starts the Telegram notifier;
   - setting `MSAS_API_TOKEN` makes the API private.
-- Release status is in `docs/v7/RELEASE_STATUS.md`. Design, evidence and setup docs are in `docs/v7/`:
+- Release status is in `docs/history/RELEASE_STATUS.md`. Design, evidence and setup docs are in `docs/v7/`:
   - `ARCHITECTURE.md`, `DATA_CONTRACT.md`, `LATENCY_BASELINE_AND_RESULTS.md`, `PROVIDER_MATRIX.md`;
   - `TELEGRAM_SETUP.md`, `SECURITY_AND_DATA_RIGHTS.md`;
-  - `HANDOFF.md`.
+  - older release records and handovers are in `docs/history/`.
 
 ## V5.5 — Live market data (crypto spot) and one-shot setup
 
