@@ -1,7 +1,7 @@
 /* Drawing tools (Feedback 4): magnet layer, floating toolbar, presets, settings dialog. Tokens from studio.css. */
 .graph canvas#drawLayer{position:absolute;inset:0;background:none;pointer-events:none}
-body.drawing-active .graph .tooltip{display:none}   /* it would cover the next anchor; the O/H/L/C row above the chart stays */
-body.draw-tip-off .graph .tooltip{display:none}
+body.drawing-active .graph .tooltip:not(.synced){display:none}   /* it would cover the next anchor; the O/H/L/C row above the chart stays */
+body.draw-tip-off .graph .tooltip:not(.synced){display:none}
 body.draw-hover .graph #chart{cursor:pointer!important}
 .draw-history{position:absolute;z-index:5;left:6px;bottom:5px;display:flex;gap:2px}
 .draw-history .draw-btn{width:24px;height:24px;background:#0f1c26e6;border-color:#2c4454}

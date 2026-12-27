@@ -1,4 +1,4 @@
-"""V7.1 G7 / I25: scripts/v71_provider_reach.py classification and output, against local fake servers only."""
+"""V7.1 G7 / I25: scripts/perf/v71_provider_reach.py classification and output, against local fake servers only."""
 from __future__ import annotations
 
 import http.server
@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'tests'), str(ROOT / 'scripts')]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tests'), str(ROOT / 'scripts' / 'perf')]
 import v71_provider_reach as R  # noqa: E402
 from market_gateway.adapters import BybitSpot  # noqa: E402
 from v71_provider_ws_harness import FakeVenue, text, wait_for  # noqa: E402

@@ -10,7 +10,14 @@
       {"provider": "binance", "symbol": "BTCUSDT", "timeframes": ["M15", "H1"]}
     ]
   },
-  "notifications": {"enabled": false},
+  "notifications": {
+    "enabled": false,
+    "telegram": {"enabled": false, "chat_allowlist": [], "poll_commands": true},
+    "email": {"enabled": false, "address_allowlist": [], "host": "smtp.gmail.com", "port": 465, "security": "ssl"},
+    "zalo": {"enabled": false, "chat_allowlist": [], "poll_commands": true},
+    "max_age_timeframes": 2,
+    "rules": [{"kinds": ["mss_reversal"], "language": "vi", "watchlist": []}]
+  },
   "storage": {
     "data_dir": "/data",
     "backend": "shadow",

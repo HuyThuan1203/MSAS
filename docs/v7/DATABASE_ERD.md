@@ -9,7 +9,7 @@ gateway wiring of the durable replay is a patch for the manager lane
 Code: `market_gateway/db/sqlite_store.py` (stores, event log, checkpoints, outbox),
 `recovery.py` (durable replay), `local_state.py` (desktop settings/watchlists/gaps), schema
 `market_gateway/db/migrations/0001_init.sql` + `0002_derived_ledger.sql`, tests `tests/test_v7_db.py`
-and `tests/test_v71_db_*.py`, tools `scripts/v7_migrate_csv_to_sqlite.py`, `scripts/v7_db_bench.py` and
+and `tests/test_v71_db_*.py`, tools `scripts/v7_migrate_csv_to_sqlite.py`, `scripts/perf/v7_db_bench.py` and
 `ops/sqlite_backup.py`.
 Runtime: Python stdlib `sqlite3` only. No package is installed.
 
@@ -193,7 +193,7 @@ on its first load.
 
 ## 6. Measured benchmark (this host)
 
-`python scripts/v7_db_bench.py --out <file>`. The data is synthetic M1
+`python scripts/perf/v7_db_bench.py --out <file>`. The data is synthetic M1
 candles in a temp folder on the local system disk. Every append is
 durable: CSV fsyncs the journal and the day files; SQLite runs WAL with
 `synchronous=FULL`.
@@ -208,7 +208,7 @@ CPUs), Python 3.10.6, SQLite 3.37.2.
 | 500 rows x 50 commits | CSV | 11.945 | 15.605 | 19.291 | 19.291 | 2.82 MB |
 | 500 rows x 50 commits | SQLite | 3.679 | 4.508 | 12.539 | 12.539 | 2.47 MB db + 4.1 MB WAL |
 
-V7.1 re-run (schema 0002 adds the ledger trigger; same host; one run, `python scripts/v7_db_bench.py --startup 2000 10000 50000`):
+V7.1 re-run (schema 0002 adds the ledger trigger; same host; one run, `python scripts/perf/v7_db_bench.py --startup 2000 10000 50000`):
 
 | workload | p50 ms | p95 ms | p99 ms | max ms | target |
 |---|---|---|---|---|---|

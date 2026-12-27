@@ -12,7 +12,7 @@ services:
     image: msas-service:local
     container_name: msas-private
     restart: unless-stopped
-    env_file:
+    env_file:      # MSAS_API_TOKEN and the alert channel secrets (MSAS_TELEGRAM_BOT_TOKEN, MSAS_GMAIL_*, MSAS_ZALO_BOT_TOKEN)
       - .env.private
     environment:
       MSAS_REQUIRE_TOKEN: "1"

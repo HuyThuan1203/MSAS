@@ -538,8 +538,11 @@ class Sync(Base):
                     page.wait_for_timeout(30)
                     h, c = self.close(page), self.close(self.p2)
                     self.assertEqual(c['close'], want(h['close']))
-                page.mouse.click(*self.point(page, 185))         # click-to-seek in replay
+                before = page.evaluate('MSASStudio.pane.cursor()')
+                page.mouse.click(*self.point(page, before))      # Feedback 5, F2: a click moves nothing
                 page.wait_for_timeout(150)
+                self.assertEqual(page.evaluate('MSASStudio.pane.cursor()'), before)
+                self.goto(page, 185)                             # seek in replay
                 self.assertEqual(page.evaluate('MSASStudio.pane.cursor()'), 185)
                 self.assertEqual(self.close(self.p2)['close'], want(self.close(page)['close']))
                 page.select_option('#speed', '8')

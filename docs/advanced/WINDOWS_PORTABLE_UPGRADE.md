@@ -14,7 +14,7 @@ $env:DATA_DIR = "$env:USERPROFILE\Market_Structure_Studio_V5\data"
 & "C:\Program Files\Python310\python.exe" .\app\server.py
 ```
 
-4. In a new browser tab open `http://127.0.0.1:8081`, select BTCUSD/XAUUSD `18/06/2025 UTC`, check 48 closed candles, rewind/replay, verify Major/Minor levels & event stream. Press `Ctrl+C` in the V5 PowerShell when finished.
+4. In a new browser tab open `http://127.0.0.1:8081`, select BTCUSD/XAUUSD `18/06/2025`, check 48 closed candles, rewind/replay, verify Major/Minor levels & event stream. Press `Ctrl+C` in the V5 PowerShell when finished.
 5. The imported-data directory of V4 is not migrated automatically. If needed, close both apps first, back up `data/`, and copy only the uploaded dataset files (`*.json` metadata and their matching raw files) into the new V5 `data/` directory. Do not overwrite same IDs with different content.
 6. To move V5 to port 8080 later, stop the old V4 server (its exact process should be identified using `Get-NetTCPConnection -LocalPort 8080`) and restart V5 with `PORT=8080`.
 

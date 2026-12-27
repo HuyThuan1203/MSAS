@@ -24,7 +24,7 @@ No new venue qualifies as fully live verified. Initial BTC M1 reads on four venu
 ```sh
 python -m unittest discover -s tests -p test_v6_providers.py -v
 # Explicit network access only when permitted. Select only authorized venues.
-python scripts/v6_provider_smoke.py binance_usdm kraken coinbase okx
+python scripts/perf/v6_provider_smoke.py binance_usdm kraken coinbase okx
 ```
 
 ## Official references and remaining blocks

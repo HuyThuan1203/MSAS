@@ -8,8 +8,9 @@ Contract tested here:
   * default = automatic price scale (unchanged behaviour); a drag in the plot pans X and Y together, a drag on the price axis
     scales the price range; none of them ever moves the replay cursor
   * manual Y survives live ticks, closed bars, overlay re-render and resize inside one data context and is reset on a context
-    switch (decision D09); a visible "Y: Manual · Reset Auto" indicator exists while it is on
+    switch (decision D09); no notice on the chart, the Auto Scale button shows the state (Feedback 5, F1)
   * Auto Scale / R / double-click on the axis reset Y only; Go to Live / End restore the time window only
+  * a left click or double-click in the plot does nothing (Feedback 5, F2)
   * releasing outside the canvas, pointercancel, fast drags leave no stuck state; wheel zoom, crosshair and touch keep working
 
 Run: python -m unittest tests.test_fb_u1_viewport   (skips when Playwright/Chromium are missing)
@@ -117,15 +118,16 @@ class TestVerticalPan(Base):
 
     def test_t21_indicator_and_auto_scale_button_reflect_manual_y(self):
         page = self.page
-        self.assertTrue(page.locator('#yManual').is_hidden())
+        pressed = lambda: page.get_attribute('#autoScale', 'aria-pressed')
+        self.assertEqual(pressed(), 'true')
         self.drag_sampled(0, 60)
-        self.assertTrue(page.locator('#yManual').is_visible())
-        self.assertIn('Y: Manual', page.inner_text('#yManual'))
-        self.assertIn('Reset Auto', page.inner_text('#yManual'))
-        page.click('#yManual')
+        self.assertEqual(pressed(), 'false')
+        self.assertEqual(page.locator('#yManual').count(), 0, 'no "Y: Manual" chip (Feedback 5, F1)')
+        self.assertNotIn('Y: Manual', page.inner_text('body'))
+        page.click('#autoScale')
         page.wait_for_timeout(150)
         self.assertFalse(self.vp()['yManual'])
-        self.assertTrue(page.locator('#yManual').is_hidden())
+        self.assertEqual(pressed(), 'true')
 
     def test_t22_x_only_drag_keeps_manual_y_and_diagonal_moves_both(self):
         v0 = self.vp()
@@ -149,7 +151,7 @@ class TestVerticalPan(Base):
         self.assertFalse(v1['yManual'], 'a horizontal drag must not switch the price scale to manual')
         self.assertLess(v1['first'], v0['first'])
 
-    def test_click_without_movement_still_seeks_the_replay_cursor(self):
+    def test_click_without_movement_does_not_seek(self):
         page = self.page
         U.goto_index(page, 300)
         cx, cy = U.plot_center(page)
@@ -157,8 +159,7 @@ class TestVerticalPan(Base):
         x = U.box(page)['x'] + v['left'] + v['step'] * (v['count'] - 5.5)
         page.mouse.click(x, cy)
         page.wait_for_timeout(200)
-        self.assertEqual(self.vp()['current'], v['first'] + v['count'] - 6)
-        self.assertFalse(self.vp()['yManual'])
+        self.assertEqual(self.vp(), v, 'a click moved the cursor, the view or the price range')
 
 
 class TestAutoScaleVsGoLive(Base):
@@ -216,15 +217,13 @@ class TestAutoScaleVsGoLive(Base):
         self.assertFalse(a['yManual'], 'double-click on the price axis must reset the price scale')
         self.assertEqual((a['first'], a['viewRight'], a['current']), (v['first'], v['viewRight'], v['current']), 'axis double-click moved time / cursor')
 
-    def test_t24_double_click_in_the_plot_is_go_to_live_not_auto_scale(self):
+    def test_t24_double_click_in_the_plot_does_nothing(self):
         page = self.page
         v = self.pan_back_with_manual_y()
         page.mouse.dblclick(self.cx, self.cy)
         page.wait_for_timeout(250)
         a = self.vp()
-        self.assertIsNone(a['viewRight'])
-        self.assertTrue(a['yManual'])
-        self.assertEqual(domain(a), domain(v))
+        self.assertEqual(a, v, 'a double-click in the plot is two left clicks: nothing moves')
 
     def test_buttons_exist_with_tooltips_and_aria_in_en_and_vi(self):
         page = self.page
@@ -369,7 +368,7 @@ class TestPriceAxis(Base):
         H.load_dataset(page, IDS['b'], 4999)
         v = self.vp()
         self.assertFalse(v['yManual'], 'a new dataset must start with the automatic price scale')
-        self.assertTrue(page.locator('#yManual').is_hidden())
+        self.assertEqual(page.get_attribute('#autoScale', 'aria-pressed'), 'true')
         self.drag_sampled(0, 70)
         H.load_dataset(page, 'btcusd-sample')
         self.assertFalse(self.vp()['yManual'])

@@ -76,6 +76,7 @@ A series never falls back to the synthetic `simulated` provider.
 |---|---|
 | `GET /api/live/config` | `{enabled:false}` when off; providers, timeframes, storage, series |
 | `POST /api/live/subscriptions` | body `{provider, symbol, timeframe}` → status view (idempotent) |
+| `GET /api/live/companion?subscription_id=[&end=]` | closed M15 candles `[open_ms, high, low]` of the same instrument for the sessions indicator (8 days, cached until the next M15 close; not a subscription) |
 | `GET /api/live/history?subscription_id=` | closed candles in the importer payload shape + `live` block |
 | `GET /api/live/events?subscription_id=&after=` | SSE from a cursor (`after` = snapshot `last_event_id`; browser reconnects send `Last-Event-ID`). Missed events are replayed from a 5,000-event ring; if not replayable, or the cursor belongs to another server process, a `resync` event is sent. Types: `feed.status`, `history.reset`, `candle.partial`, `candle.closed`, `candle.corrected`, `gap.detected`, `source.changed`, `resync`. Max 20 listeners per series. |
 | `GET /api/live/status?subscription_id=` | health, lineage, rows, gaps, partial, storage path |

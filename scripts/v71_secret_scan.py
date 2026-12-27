@@ -25,6 +25,10 @@ RULES = [
     ('aws_access_key', HIGH, re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')),
     ('github_token', HIGH, re.compile(r'\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b')),
     ('telegram_bot_token', HIGH, re.compile(r'\b\d{8,10}:[A-Za-z0-9_-]{35}\b')),
+    # Zalo publishes no token format: the longer numeric form that telegram_bot_token does not cover, and any token in an API address
+    ('zalo_bot_token', HIGH, re.compile(r'\b\d{11,25}:[A-Za-z0-9_-]{20,}\b|bot-api\.zaloplatforms\.com/bot[A-Za-z0-9:_.~-]{10,}')),
+    ('gmail_app_password', HIGH, re.compile(r'''["'][a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4}["']|GMAIL_APP_PASSWORD\W{1,8}[a-z]{4} ?[a-z]{4} ?[a-z]{4} ?[a-z]{4}\b''')),
+    ('msas_env_secret', HIGH, re.compile(r'\bMSAS_(?:ZALO|TELEGRAM)_BOT_TOKEN["\']?\s*[=:]\s*["\']?(?=[A-Za-z:_.~-]*\d)[A-Za-z0-9:_.~-]{16,}')),
     ('slack_token', HIGH, re.compile(r'\bxox[abprs]-[A-Za-z0-9-]{10,}\b')),
     ('google_api_key', HIGH, re.compile(r'\bAIza[0-9A-Za-z_-]{35}\b')),
     ('jwt', HIGH, re.compile(r'\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b')),
@@ -34,7 +38,7 @@ RULES = [
     ('windows_user_path', MEDIUM, re.compile(r'\b[A-Za-z]:[\\/]+Users[\\/]+(?!Public\b|Default\b|<|\{|%|\$|USERNAME\b|user\b|name\b|runner\b|runneradmin\b)[A-Za-z0-9._-]+')),
     ('posix_user_path', MEDIUM, re.compile(r'(?<![A-Za-z0-9_.-])/(?:home|Users)/(?!runner\b|user\b|username\b|name\b|<|\{|\$|\.\.\.)[A-Za-z0-9._-]{2,}/')),
 ]
-ALLOW_MARKERS = re.compile(r'(?i)not[-_ ]a[-_ ]?(?:real[-_ ])?secret|placeholder|example|dummy|fake|changeme|xxxx|test[-_]token|\.invalid\b|your[-_ ]|<[^>]+>|\$\{?\w+\}?|unit-test')
+ALLOW_MARKERS = re.compile(r'(?i)not[-_ ]a[-_ ]?(?:real[-_ ])?secret|placeholder|example|dummy|fake|change_?me|xxxx|test[-_]token|\.invalid\b|your[-_ ]|<[^>]+>|\$\{?\w+\}?|unit-test')
 SKIP_SUFFIX = {'.png', '.jpg', '.jpeg', '.gif', '.ico', '.pdf', '.zip', '.xlsx', '.woff', '.woff2', '.ttf', '.sqlite3', '.db',
                '.pptx', '.mp4', '.webm', '.gz', '.dmg', '.exe', '.bin'}
 MAX_BYTES = 2 << 20

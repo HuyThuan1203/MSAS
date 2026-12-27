@@ -40,7 +40,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -79,7 +79,7 @@ def pct(values, q):
 
 
 def same(a, b) -> bool:
-    """OHLCV equality with the tolerance of scripts/v7_latency_probe.py (1e-9 relative); None volume equals None only."""
+    """OHLCV equality with the tolerance of scripts/perf/v7_latency_probe.py (1e-9 relative); None volume equals None only."""
     for x, y in zip(a, b):
         if x is None or y is None:
             if x is not y:

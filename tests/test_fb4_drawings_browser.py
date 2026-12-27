@@ -1164,12 +1164,9 @@ class TestFirstUse(Base):
         page.wait_for_timeout(120)
         self.assertIsNone(self.state()['selected'])
         self.assertEqual(S.vp(page)['current'], cur, 'the click also moved the replay')
-        first = S.vp(page)['first']
-        self.click(self.at(.15, .8))                     # nothing selected: the documented seek
+        self.click(self.at(.15, .8))                     # nothing selected: still no seek (Feedback 5, F2)
         page.wait_for_timeout(120)
-        self.assertAlmostEqual(S.vp(page)['current'], first + .15 * self.v['count'], delta=1.1)
-        S.goto_index(page, cur)
-        self.sync()
+        self.assertEqual(S.vp(page)['current'], cur)
         self.click(self.at(.5, .4))
         self.assertTrue(self.state()['selected'])
         v = S.vp(page)

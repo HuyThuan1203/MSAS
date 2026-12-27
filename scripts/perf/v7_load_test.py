@@ -9,7 +9,7 @@ Checks: every closed candle reaches every connected client in order with no
 gap (else the client must have received ``resync``), publish -> client receive
 latency, engine queue/latency, process CPU and RSS.
 
-  python scripts/v7_load_test.py --series 100 --clients 20 --seconds 120 --out qa-artifacts/v7
+  python scripts/perf/v7_load_test.py --series 100 --clients 20 --seconds 120 --out qa-artifacts/v7
 """
 from __future__ import annotations
 
@@ -26,8 +26,8 @@ import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'app'), str(ROOT / 'tests'), str(ROOT / 'scripts')]
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / 'app'), str(ROOT / 'tests'), str(ROOT / 'scripts' / 'perf')]
 import server  # noqa: E402
 from market_gateway import config as C  # noqa: E402
 from market_gateway.adapters import PROVIDERS, Bar  # noqa: E402

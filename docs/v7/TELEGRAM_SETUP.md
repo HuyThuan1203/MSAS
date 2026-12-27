@@ -1,5 +1,8 @@
 # Telegram notifications (V7, lane G5A)
 
+> Owner guide for all channels (Vietnamese, step by step): `docs/notify/SETUP_CHANNELS_VI.md`. Channel rules (holds, expiry, isolation):
+> `docs/notify/NOTIFICATION_CONTRACT.md` section 7. This file keeps the Telegram details.
+
 Package `notifications/`. Everything is OFF by default. No token is stored in the repo, config or logs.
 
 ## 1. Create the bot (owner steps)
@@ -24,20 +27,21 @@ The real transport is constructed only when the env token is set AND `notificati
 It returns `None` when disabled.
 
 ## 2. Pairing and allowlist
-- The app calls `notifier.pairing.create(user_id)` and shows the 8-character code once. Only its sha256 is stored; it expires after 10 minutes and works once.
+- Settings > Notifications (or `python scripts/notify/channels.py pair telegram`) shows an 8-character code once. Only its sha256 is stored; it expires after 10 minutes and works once.
 - The user sends `/start <code>` to the bot; the chat is linked to that user (`notify_destinations`).
 - `chat_allowlist`: empty = any chat holding a valid code; non-empty = only those chat ids can pair (a refused chat does not burn the code).
-- Revoke: `notifier.destinations.unlink('telegram:<chat_id>')`. A 403 "bot was blocked" from Telegram unlinks automatically and dead-letters queued items.
+- Revoke: *Unlink* in the same place. A 403 "bot was blocked" from Telegram unlinks automatically and dead-letters queued items.
 - Unknown chats get no reply and no data (except a generic answer to `/start`).
 
 ## 3. Commands (no trading commands exist)
 `/start <code>`, `/status`, `/watchlist`, `/pause`, `/resume`. They are read through a `getUpdates` long-poll loop
-(`bot_commands.poll_loop`), enabled only with `telegram.poll_commands: true`. Watchlist/kinds/quiet hours are rule data
-(`Destinations.upsert(chat, rules=..., overwrite=True)`); the commands only read them.
+(`bot_commands.poll_loop`), on with the channel unless `telegram.poll_commands` is `false` (then no chat can be linked). Watchlist, kinds and quiet
+hours are set per destination in Settings > Notifications; the commands only read them.
 
 ## 4. Rules
 Default: only `mss_reversal` (S+). Opt-in: `main_trend_flip`, `cisd_wick` (C), `cisd_delivery` (B), `major_levels`, `feed_status`.
-Watchlist entries `{provider, symbol, timeframe}`, `*` or missing = any, empty list = all series.
+Watchlist entries `{provider, symbol, timeframe}`, `*` or missing = any. Empty list = the `realtime.autostart` series (every series when nothing is
+started automatically). Named series are subscribed at start and never released for being idle.
 Quiet hours (UTC offset, `start`/`end` HH:MM, may wrap midnight): `low` priority is DROPPED, everything else is QUEUED
 and sent when quiet hours end (the text carries the candle time). Language `en` (default) or `vi`. `parse_mode` null (plain, default) or `MarkdownV2` (escaped).
 Records are refused when the candle close is older than `max_age_timeframes` x timeframe (default 2), so a restart or bootstrap cannot spam history.
@@ -52,14 +56,15 @@ text is not implemented (reply only).
 - `on_signal` only inserts into `notification_outbox` (unique on destination + record id; replays never duplicate).
 - Worker: claims due rows, sends, stores Telegram `message_id` in `message_ref`. Telegram API `ok` means Telegram accepted
   the message, NOT that the user read or even received it on a device.
-- Retry: 5xx / connection refused -> exponential backoff (2 s x 2^n, cap 300 s, +-20 % jitter), dead-letter after `max_attempts` (6).
+- Retry: 5xx -> exponential backoff (2 s x 2^n, cap 300 s, +-20 % jitter), dead-letter after `max_attempts` (6). No connection (DNS, refused, timeout,
+  TLS) or a refused token (401) -> the channel is on hold, rows stay pending and no attempt is counted, until they expire (contract section 7).
   429 -> wait `retry_after` (the whole chat is held). 400 chat not found -> dead. 403 -> dead + unlink.
-- Rate limits: 1 msg/s per chat, 20/min per group chat (id < 0). Deferrals for rate limits do not use up attempts.
+- Rate limits: 1 msg/s per chat, 20/min per group chat (id < 0); `sendPhoto` uploads up to 10 MB with a caption of at most 1024 characters. Deferrals for rate limits do not use up attempts.
 - **At-least-once is not guaranteed and exactly-once is NOT promised.** If a request may have reached Telegram (timeout,
   reset, or the process dying between the send and the DB mark) the row becomes `uncertain` and is NEVER resent
   automatically. Recovery: `notifier.uncertain_items()`, check the chat, then `resolve_uncertain(id, 'sent'|'resend'|'dead')`.
   Rows left in `sending` by a crash are moved to `uncertain` at start (`recover`).
-- The optional `image_hook` runs after the text was delivered; its failure never affects the text alert (the real transport has no photo upload yet).
+- The optional `image_hook` runs after the text was delivered; its failure never affects the text alert (no hook is configured by default, so alerts are text only).
 - Priority ordering and digest coalescing from the contract are not implemented (FIFO per due time).
 
 ## 7. APNs (BLOCKED)
@@ -70,7 +75,8 @@ Real APNs is blocked: it needs an Apple Developer account, an APNs auth key (.p8
 `Unregistered` / `BadDeviceToken` responses remove the device.
 
 ## 8. Real test send (opt-in, never run by tests)
-`MSAS_TELEGRAM_BOT_TOKEN=... python scripts/v7_telegram_test_send.py --chat <id> --i-confirm-real-send`
+`python scripts/notify/channels.py test telegram --to <chat id> --i-confirm-real-send` (all channels), or the older
+`python scripts/v7_telegram_test_send.py --chat <id> --i-confirm-real-send`.
 Refuses without both the env token and the flag. Output never contains the token.
 
 ## 9. Schema note

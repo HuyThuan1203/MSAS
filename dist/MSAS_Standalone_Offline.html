@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="msas-version" content="1.0.0"/>
+<meta name="msas-version" content="1.1.0"/>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
 <meta content="dark" name="color-scheme"/>
@@ -34,7 +34,8 @@ button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8
 .graph canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}   /* the chart owns every gesture: drag pans X and Y, pinch zooms (UI-03) */
 .axis-legend{position:absolute;left:25px;bottom:12px;font:10px ui-monospace,monospace;letter-spacing:.035em;color:#647f90;pointer-events:none}
 .tooltip{position:absolute;min-width:180px;z-index:6;pointer-events:none;border:1px solid #41677a;border-radius:10px;padding:11px 12px;background:#152735f2;box-shadow:0 12px 28px #000b;color:#a6bfcb;font-size:11px}
-.tooltip.hidden{display:none}.tooltip header{font-weight:760;color:#ecf7ff;margin-bottom:8px}.tip-rows{display:grid;grid-template-columns:50px 1fr;gap:2px 12px}.tip-rows b{color:#edf6fa}
+.tooltip{transition:none!important}/* its width is measured right after a class change */
+.tooltip.hidden{display:none}.tooltip.synced{min-width:0;white-space:nowrap}.tooltip header{font-weight:760;color:#ecf7ff;margin-bottom:8px}.tip-rows{display:grid;grid-template-columns:50px 1fr;gap:2px 12px}.tip-rows b{color:#edf6fa}
 .transport{display:flex;align-items:center;gap:7px}
 .ibtn{border-radius:10px;height:37px;width:37px;display:grid;place-items:center;color:#a7bdcc;border:1px solid #344b5b;background:#152734;transition:background .15s,border-color .15s,transform .15s}
 .ibtn:hover{background:#234050;border-color:#548091}.ibtn:active{transform:scale(.96)}
@@ -179,7 +180,6 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 .feed-state[data-status="market_closed"]{background:#3a4b57;color:#cfe0ea}
 .follow-live{position:absolute;z-index:5;right:104px;top:10px;height:26px;padding:0 10px;border:1px solid #0f6b55;border-radius:13px;background:#0f6b55;color:#fff;font-size:11px;font-weight:800;box-shadow:0 2px 10px #0006}
 .follow-live[hidden]{display:none}
-.y-manual{top:42px;background:#7b5a21;border-color:#a67c2e}.y-manual:hover{background:#8f6a28}
 .chart-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
 .follow-live:hover{background:#13866b}
 .settings-drawer{margin:0 0 0 auto;padding:0;height:100dvh;max-height:100dvh;width:min(420px,100vw);max-width:100vw;border:0;border-left:1px solid #446373;border-radius:0;background:#101d27;color:#e6f5fa;box-shadow:-18px 0 60px #000a;flex-direction:column}
@@ -197,7 +197,7 @@ body.drawing-active .graph canvas{cursor:crosshair;touch-action:none}
 .set-group[open]>summary::before{transform:rotate(90deg)}
 .set-group>:not(summary){margin-left:12px;margin-right:12px}
 .set-group[open]{padding-bottom:10px}
-.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:12px;color:#dcecf3;cursor:pointer}
+.set-row[hidden],.set-note[hidden]{display:none}.sess-name{flex:1;cursor:pointer}.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:12px;color:#dcecf3;cursor:pointer}
 .set-row input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:34px;height:19px;border-radius:10px;background:#31495a;border:1px solid #4a6a7e;cursor:pointer;transition:background .12s}
 .set-row input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#dff1f8;transition:transform .12s}
 .set-row input[type=checkbox]:checked{background:#1f8a72;border-color:#52c7ac}
@@ -273,7 +273,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .structure-strip[data-trend=up] .trend-pill{color:#68e2c1}.structure-strip[data-trend=down] .trend-pill{color:#ff9ba3}
 .error{margin:0;border-radius:0;flex:none}.error.show{display:block;padding:7px 12px}
 .graph{flex:1 1 0;min-height:360px;position:relative;min-width:0;overflow:hidden;user-select:none;background:#c6d2df}
-.follow-live{right:16px;top:10px}.y-manual{top:42px}
+.follow-live{right:16px;top:4px;height:24px}   /* wholly in the strip above the plot: badges, axis labels and the price pill start below it */
 .controls.dock{flex:none;display:block;border-top:1px solid #233542;padding:6px 12px;background:#0b141c}.controls.dock[hidden]{display:none}
 .dock-row{display:flex;align-items:center;gap:14px;min-width:0}
 .dock-kicker{font-size:10px;font-weight:800;letter-spacing:.14em;color:#7f9aab}
@@ -491,8 +491,8 @@ html[data-hide-adv] .structure-statusbar{display:flex}
 <style>
 /* Drawing tools (Feedback 4): magnet layer, floating toolbar, presets, settings dialog. Tokens from studio.css. */
 .graph canvas#drawLayer{position:absolute;inset:0;background:none;pointer-events:none}
-body.drawing-active .graph .tooltip{display:none}   /* it would cover the next anchor; the O/H/L/C row above the chart stays */
-body.draw-tip-off .graph .tooltip{display:none}
+body.drawing-active .graph .tooltip:not(.synced){display:none}   /* it would cover the next anchor; the O/H/L/C row above the chart stays */
+body.draw-tip-off .graph .tooltip:not(.synced){display:none}
 body.draw-hover .graph #chart{cursor:pointer!important}
 .draw-history{position:absolute;z-index:5;left:6px;bottom:5px;display:flex;gap:2px}
 .draw-history .draw-btn{width:24px;height:24px;background:#0f1c26e6;border-color:#2c4454}
@@ -859,7 +859,7 @@ html[data-pane] .controls.dock{padding:4px 10px}
 
 
 
-<script>window.MSAS_BUNDLED_DATASETS=[{"id":"btcusd-sample","name":"BTCUSD · M15 (mẫu)","filename":"BTCUSD_M15_sample.csv","payload":{"candles":[{"time":"2026-11-11 00:00:00","source_time":"2026-11-11 00:00:00","open":73697.87,"high":73715.0,"low":73550.2,"close":73570.17,"volume":142.54,"index":0},{"time":"2026-11-11 00:15:00","source_time":"2026-11-11 00:15:00","open":73570.17,"high":73605.4,"low":73480.1,"close":73560.93,"volume":189.12,"index":1},{"time":"2026-11-11 00:30:00","source_time":"2026-11-11 00:30:00","open":73560.93,"high":73640.0,"low":73475.5,"close":73490.44,"volume":165.8,"index":2},{"time":"2026-11-11 00:45:00","source_time":"2026-11-11 00:45:00","open":73490.44,"high":73510.25,"low":73420.0,"close":73438.45,"volume":130.45,"index":3},{"time":"2026-11-11 01:00:00","source_time":"2026-11-11 01:00:00","open":73438.45,"high":73450.0,"low":73255.8,"close":73308.57,"volume":245.9,"index":4},{"time":"2026-11-11 01:15:00","source_time":"2026-11-11 01:15:00","open":73308.57,"high":73690.0,"low":73300.15,"close":73681.46,"volume":312.67,"index":5},{"time":"2026-11-11 01:30:00","source_time":"2026-11-11 01:30:00","open":73681.46,"high":73775.3,"low":73670.0,"close":73756.28,"volume":278.34,"index":6},{"time":"2026-11-11 01:45:00","source_time":"2026-11-11 01:45:00","open":73756.28,"high":73760.0,"low":73485.0,"close":73496.52,"volume":210.18,"index":7},{"time":"2026-11-11 02:00:00","source_time":"2026-11-11 02:00:00","open":73496.52,"high":73505.1,"low":73330.4,"close":73343.7,"volume":195.4,"index":8},{"time":"2026-11-11 02:15:00","source_time":"2026-11-11 02:15:00","open":73343.7,"high":73360.8,"low":73245.0,"close":73258.46,"volume":220.75,"index":9},{"time":"2026-11-11 02:30:00","source_time":"2026-11-11 02:30:00","open":73258.46,"high":73655.0,"low":73250.2,"close":73639.15,"volume":298.11,"index":10},{"time":"2026-11-11 02:45:00","source_time":"2026-11-11 02:45:00","open":73639.15,"high":73645.9,"low":73520.0,"close":73540.6,"volume":154.62,"index":11},{"time":"2026-11-11 03:00:00","source_time":"2026-11-11 03:00:00","open":73540.6,"high":73735.0,"low":73535.1,"close":73721.75,"volume":188.9,"index":12},{"time":"2026-11-11 03:15:00","source_time":"2026-11-11 03:15:00","open":73721.75,"high":73730.4,"low":73695.0,"close":73704.5,"volume":112.35,"index":13},{"time":"2026-11-11 03:30:00","source_time":"2026-11-11 03:30:00","open":73704.5,"high":73728.6,"low":73645.2,"close":73657.7,"volume":128.49,"index":14},{"time":"2026-11-11 03:45:00","source_time":"2026-11-11 03:45:00","open":73657.7,"high":73680.0,"low":73635.8,"close":73669.5,"volume":105.7,"index":15},{"time":"2026-11-11 04:00:00","source_time":"2026-11-11 04:00:00","open":73669.5,"high":73795.4,"low":73600.1,"close":73609.7,"volume":264.82,"index":16},{"time":"2026-11-11 04:15:00","source_time":"2026-11-11 04:15:00","open":73609.7,"high":73615.0,"low":73440.5,"close":73575.8,"volume":231.19,"index":17},{"time":"2026-11-11 04:30:00","source_time":"2026-11-11 04:30:00","open":73575.8,"high":73750.25,"low":73570.0,"close":73693.57,"volume":192.44,"index":18},{"time":"2026-11-11 04:45:00","source_time":"2026-11-11 04:45:00","open":73693.57,"high":73705.0,"low":73625.1,"close":73633.28,"volume":140.88,"index":19},{"time":"2026-11-11 05:00:00","source_time":"2026-11-11 05:00:00","open":73633.28,"high":73710.5,"low":73615.0,"close":73685.4,"volume":158.23,"index":20},{"time":"2026-11-11 05:15:00","source_time":"2026-11-11 05:15:00","open":73685.4,"high":73820.0,"low":73680.1,"close":73795.15,"volume":240.6,"index":21},{"time":"2026-11-11 05:30:00","source_time":"2026-11-11 05:30:00","open":73795.15,"high":73845.8,"low":73740.25,"close":73760.9,"volume":175.32,"index":22},{"time":"2026-11-11 05:45:00","source_time":"2026-11-11 05:45:00","open":73760.9,"high":73780.0,"low":73690.4,"close":73712.3,"volume":149.1,"index":23},{"time":"2026-11-11 06:00:00","source_time":"2026-11-11 06:00:00","open":73712.3,"high":73740.6,"low":73580.0,"close":73605.85,"volume":205.77,"index":24},{"time":"2026-11-11 06:15:00","source_time":"2026-11-11 06:15:00","open":73605.85,"high":73630.2,"low":73510.5,"close":73545.1,"volume":188.45,"index":25},{"time":"2026-11-11 06:30:00","source_time":"2026-11-11 06:30:00","open":73545.1,"high":73680.9,"low":73530.0,"close":73662.4,"volume":212.9,"index":26},{"time":"2026-11-11 06:45:00","source_time":"2026-11-11 06:45:00","open":73662.4,"high":73750.0,"low":73655.3,"close":73738.75,"volume":194.15,"index":27},{"time":"2026-11-11 07:00:00","source_time":"2026-11-11 07:00:00","open":73738.75,"high":73890.5,"low":73730.0,"close":73865.2,"volume":310.48,"index":28},{"time":"2026-11-11 07:15:00","source_time":"2026-11-11 07:15:00","open":73865.2,"high":73950.0,"low":73840.15,"close":73918.6,"volume":342.19,"index":29},{"time":"2026-11-11 07:30:00","source_time":"2026-11-11 07:30:00","open":73918.6,"high":73940.8,"low":73810.4,"close":73830.0,"volume":267.55,"index":30},{"time":"2026-11-11 07:45:00","source_time":"2026-11-11 07:45:00","open":73830.0,"high":73885.25,"low":73795.0,"close":73872.45,"volume":198.3,"index":31},{"time":"2026-11-11 08:00:00","source_time":"2026-11-11 08:00:00","open":73872.45,"high":74020.0,"low":73860.5,"close":73995.8,"volume":385.62,"index":32},{"time":"2026-11-11 08:15:00","source_time":"2026-11-11 08:15:00","open":73995.8,"high":74085.4,"low":73960.0,"close":74042.1,"volume":410.25,"index":33},{"time":"2026-11-11 08:30:00","source_time":"2026-11-11 08:30:00","open":74042.1,"high":74060.0,"low":73910.2,"close":73935.75,"volume":295.8,"index":34},{"time":"2026-11-11 08:45:00","source_time":"2026-11-11 08:45:00","open":73935.75,"high":73980.6,"low":73890.0,"close":73958.9,"volume":224.14,"index":35},{"time":"2026-11-11 09:00:00","source_time":"2026-11-11 09:00:00","open":73958.9,"high":74015.3,"low":73880.45,"close":73902.15,"volume":251.9,"index":36},{"time":"2026-11-11 09:15:00","source_time":"2026-11-11 09:15:00","open":73902.15,"high":73925.0,"low":73785.6,"close":73810.4,"volume":278.65,"index":37},{"time":"2026-11-11 09:30:00","source_time":"2026-11-11 09:30:00","open":73810.4,"high":73860.75,"low":73770.0,"close":73845.2,"volume":190.33,"index":38},{"time":"2026-11-11 09:45:00","source_time":"2026-11-11 09:45:00","open":73845.2,"high":73910.0,"low":73830.5,"close":73894.6,"volume":215.72,"index":39}],"meta":{"source":"BTCUSD_M15_sample.csv","rows":40,"volume_present":true,"columns":["Timestamp","Open","High","Low","Close","Volume"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4,"volume":5},"mapping_mode":"header","timeframe":"M15","timezone":null,"interval_seconds":900,"gaps":0,"first_time":"2026-11-11 00:00:00","last_time":"2026-11-11 09:45:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','."]}},{"id":"xauusd-sample","name":"XAUUSD · M15 (mẫu)","filename":"XAUUSD_M15_10Hours.csv","payload":{"candles":[{"time":"2026-11-11 15:00:00+00:00","source_time":"2026-11-11 15:00:00+00:00","open":4022.4,"high":4023.5,"low":4022.1,"close":4023.5,"volume":null,"index":0},{"time":"2026-11-11 15:15:00+00:00","source_time":"2026-11-11 15:15:00+00:00","open":4025.4,"high":4025.4,"low":4014.8,"close":4014.8,"volume":null,"index":1},{"time":"2026-11-11 15:30:00+00:00","source_time":"2026-11-11 15:30:00+00:00","open":4014.2,"high":4015.3,"low":4014.2,"close":4015.3,"volume":null,"index":2},{"time":"2026-11-11 15:45:00+00:00","source_time":"2026-11-11 15:45:00+00:00","open":4013.1,"high":4013.1,"low":4009.8,"close":4009.8,"volume":null,"index":3},{"time":"2026-11-11 16:00:00+00:00","source_time":"2026-11-11 16:00:00+00:00","open":4012.3,"high":4012.5,"low":4012.2,"close":4012.5,"volume":null,"index":4},{"time":"2026-11-11 16:15:00+00:00","source_time":"2026-11-11 16:15:00+00:00","open":4011.8,"high":4013.7,"low":4011.8,"close":4012.6,"volume":null,"index":5},{"time":"2026-11-11 16:30:00+00:00","source_time":"2026-11-11 16:30:00+00:00","open":4010.1,"high":4010.1,"low":4007.9,"close":4007.9,"volume":null,"index":6},{"time":"2026-11-11 16:45:00+00:00","source_time":"2026-11-11 16:45:00+00:00","open":4007.4,"high":4007.4,"low":4007.1,"close":4007.1,"volume":null,"index":7},{"time":"2026-11-11 17:00:00+00:00","source_time":"2026-11-11 17:00:00+00:00","open":4008.1,"high":4008.1,"low":4006.1,"close":4006.1,"volume":null,"index":8},{"time":"2026-11-11 17:15:00+00:00","source_time":"2026-11-11 17:15:00+00:00","open":4008.1,"high":4013.4,"low":4008.1,"close":4013.4,"volume":null,"index":9},{"time":"2026-11-11 17:30:00+00:00","source_time":"2026-11-11 17:30:00+00:00","open":4011.0,"high":4011.0,"low":4009.4,"close":4009.4,"volume":null,"index":10},{"time":"2026-11-11 17:45:00+00:00","source_time":"2026-11-11 17:45:00+00:00","open":4007.4,"high":4007.4,"low":4004.7,"close":4004.7,"volume":null,"index":11},{"time":"2026-11-11 18:00:00+00:00","source_time":"2026-11-11 18:00:00+00:00","open":3999.9,"high":3999.9,"low":3995.8,"close":3999.4,"volume":null,"index":12},{"time":"2026-11-11 18:15:00+00:00","source_time":"2026-11-11 18:15:00+00:00","open":4000.4,"high":4000.4,"low":3998.9,"close":3999.6,"volume":null,"index":13},{"time":"2026-11-11 18:30:00+00:00","source_time":"2026-11-11 18:30:00+00:00","open":3999.8,"high":4001.5,"low":3998.0,"close":3998.0,"volume":null,"index":14},{"time":"2026-11-11 18:45:00+00:00","source_time":"2026-11-11 18:45:00+00:00","open":3997.8,"high":3997.8,"low":3995.1,"close":3995.2,"volume":null,"index":15},{"time":"2026-11-11 19:00:00+00:00","source_time":"2026-11-11 19:00:00+00:00","open":3994.4,"high":3994.4,"low":3992.4,"close":3992.4,"volume":null,"index":16},{"time":"2026-11-11 19:15:00+00:00","source_time":"2026-11-11 19:15:00+00:00","open":3993.6,"high":3993.6,"low":3991.1,"close":3991.3,"volume":null,"index":17},{"time":"2026-11-11 19:30:00+00:00","source_time":"2026-11-11 19:30:00+00:00","open":3996.5,"high":3996.5,"low":3995.4,"close":3995.4,"volume":null,"index":18},{"time":"2026-11-11 19:45:00+00:00","source_time":"2026-11-11 19:45:00+00:00","open":3994.2,"high":3994.2,"low":3993.7,"close":3994.0,"volume":null,"index":19},{"time":"2026-11-11 20:00:00+00:00","source_time":"2026-11-11 20:00:00+00:00","open":3993.8,"high":3993.8,"low":3991.8,"close":3993.2,"volume":null,"index":20},{"time":"2026-11-11 20:15:00+00:00","source_time":"2026-11-11 20:15:00+00:00","open":3993.6,"high":3993.7,"low":3991.0,"close":3993.7,"volume":null,"index":21},{"time":"2026-11-11 20:30:00+00:00","source_time":"2026-11-11 20:30:00+00:00","open":3993.1,"high":3993.4,"low":3991.8,"close":3993.4,"volume":null,"index":22},{"time":"2026-11-11 20:45:00+00:00","source_time":"2026-11-11 20:45:00+00:00","open":3994.0,"high":3994.7,"low":3994.0,"close":3994.0,"volume":null,"index":23},{"time":"2026-11-11 21:00:00+00:00","source_time":"2026-11-11 21:00:00+00:00","open":3991.5,"high":3991.5,"low":3990.7,"close":3991.3,"volume":null,"index":24},{"time":"2026-11-11 21:15:00+00:00","source_time":"2026-11-11 21:15:00+00:00","open":3992.4,"high":3992.4,"low":3991.1,"close":3991.4,"volume":null,"index":25},{"time":"2026-11-11 21:30:00+00:00","source_time":"2026-11-11 21:30:00+00:00","open":3990.6,"high":3992.5,"low":3990.6,"close":3992.5,"volume":null,"index":26},{"time":"2026-11-11 21:45:00+00:00","source_time":"2026-11-11 21:45:00+00:00","open":3992.3,"high":3994.0,"low":3992.3,"close":3993.4,"volume":null,"index":27},{"time":"2026-11-11 22:00:00+00:00","source_time":"2026-11-11 22:00:00+00:00","open":3994.3,"high":3994.3,"low":3994.3,"close":3994.3,"volume":null,"index":28},{"time":"2026-11-11 23:00:00+00:00","source_time":"2026-11-11 23:00:00+00:00","open":3994.7,"high":3996.4,"low":3990.7,"close":3990.7,"volume":null,"index":29},{"time":"2026-11-11 23:15:00+00:00","source_time":"2026-11-11 23:15:00+00:00","open":3989.8,"high":3989.8,"low":3987.3,"close":3989.7,"volume":null,"index":30},{"time":"2026-11-11 23:30:00+00:00","source_time":"2026-11-11 23:30:00+00:00","open":3987.1,"high":3987.1,"low":3986.4,"close":3987.1,"volume":null,"index":31},{"time":"2026-11-11 23:45:00+00:00","source_time":"2026-11-11 23:45:00+00:00","open":3986.9,"high":3986.9,"low":3983.7,"close":3985.6,"volume":null,"index":32},{"time":"2026-11-12 00:00:00+00:00","source_time":"2026-11-12 00:00:00+00:00","open":3983.4,"high":3983.4,"low":3976.1,"close":3976.1,"volume":null,"index":33},{"time":"2026-11-12 00:15:00+00:00","source_time":"2026-11-12 00:15:00+00:00","open":3977.5,"high":3989.7,"low":3977.5,"close":3989.7,"volume":null,"index":34},{"time":"2026-11-12 00:30:00+00:00","source_time":"2026-11-12 00:30:00+00:00","open":3988.2,"high":3988.2,"low":3987.9,"close":3988.1,"volume":null,"index":35},{"time":"2026-11-12 00:45:00+00:00","source_time":"2026-11-12 00:45:00+00:00","open":3990.9,"high":3995.3,"low":3990.9,"close":3995.3,"volume":null,"index":36},{"time":"2026-11-12 01:00:00+00:00","source_time":"2026-11-12 01:00:00+00:00","open":3999.5,"high":4001.4,"low":3998.7,"close":3998.7,"volume":null,"index":37},{"time":"2026-11-12 01:15:00+00:00","source_time":"2026-11-12 01:15:00+00:00","open":4003.6,"high":4004.4,"low":4000.1,"close":4000.1,"volume":null,"index":38},{"time":"2026-11-12 01:30:00+00:00","source_time":"2026-11-12 01:30:00+00:00","open":4000.0,"high":4000.0,"low":3998.3,"close":3998.3,"volume":null,"index":39}],"meta":{"source":"XAUUSD_M15_10Hours.csv","rows":40,"volume_present":false,"columns":["Timestamp","open","high","low","close"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4},"mapping_mode":"header","timeframe":"M15","timezone":"UTC+00:00","interval_seconds":900,"gaps":1,"first_time":"2026-11-11 15:00:00+00:00","last_time":"2026-11-12 01:30:00+00:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','.","Có 1 khoảng thời gian lệch nhịp chuẩn; giữ nguyên dữ liệu, không tạo nến giả.","Không có Volume: bỏ qua; nhận diện chỉ dùng OHLC."]}},{"id":"btcusd-20250618","name":"BTCUSD · M15 · 18/06/2025 UTC","filename":"BTCUSD_M15_12h_2025-06-18_UTC.csv","payload":{"candles":[{"time":"2025-06-18 06:00:00+00:00","source_time":"2025-06-18 06:00:00+00:00","open":105438.52,"high":105564.01,"low":105340.35,"close":105467.61,"volume":null,"index":0},{"time":"2025-06-18 06:15:00+00:00","source_time":"2025-06-18 06:15:00+00:00","open":105465.56,"high":105511.55,"low":105263.33,"close":105346.52,"volume":null,"index":1},{"time":"2025-06-18 06:30:00+00:00","source_time":"2025-06-18 06:30:00+00:00","open":105346.52,"high":105346.52,"low":105114.78,"close":105123.63,"volume":null,"index":2},{"time":"2025-06-18 06:45:00+00:00","source_time":"2025-06-18 06:45:00+00:00","open":105123.63,"high":105156.72,"low":104914.33,"close":104990.27,"volume":null,"index":3},{"time":"2025-06-18 07:00:00+00:00","source_time":"2025-06-18 07:00:00+00:00","open":104990.27,"high":105013.28,"low":104731.26,"close":104877.33,"volume":null,"index":4},{"time":"2025-06-18 07:15:00+00:00","source_time":"2025-06-18 07:15:00+00:00","open":104869.73,"high":105015.6,"low":104850.74,"close":104965.08,"volume":null,"index":5},{"time":"2025-06-18 07:30:00+00:00","source_time":"2025-06-18 07:30:00+00:00","open":104965.09,"high":105035.9,"low":104886.9,"close":104963.17,"volume":null,"index":6},{"time":"2025-06-18 07:45:00+00:00","source_time":"2025-06-18 07:45:00+00:00","open":104961.98,"high":105010.6,"low":104936.19,"close":104996.51,"volume":null,"index":7},{"time":"2025-06-18 08:00:00+00:00","source_time":"2025-06-18 08:00:00+00:00","open":104996.5,"high":105336.17,"low":104993.09,"close":105259.62,"volume":null,"index":8},{"time":"2025-06-18 08:15:00+00:00","source_time":"2025-06-18 08:15:00+00:00","open":105259.62,"high":105275.73,"low":105110.44,"close":105114.2,"volume":null,"index":9},{"time":"2025-06-18 08:30:00+00:00","source_time":"2025-06-18 08:30:00+00:00","open":105113.98,"high":105127.07,"low":104749.75,"close":104836.68,"volume":null,"index":10},{"time":"2025-06-18 08:45:00+00:00","source_time":"2025-06-18 08:45:00+00:00","open":104834.88,"high":105037.46,"low":104834.88,"close":104977.93,"volume":null,"index":11},{"time":"2025-06-18 09:00:00+00:00","source_time":"2025-06-18 09:00:00+00:00","open":104982.22,"high":105159.7,"low":104982.22,"close":105017.34,"volume":null,"index":12},{"time":"2025-06-18 09:15:00+00:00","source_time":"2025-06-18 09:15:00+00:00","open":105017.34,"high":105075.85,"low":104883.5,"close":104888.89,"volume":null,"index":13},{"time":"2025-06-18 09:30:00+00:00","source_time":"2025-06-18 09:30:00+00:00","open":104888.89,"high":104888.89,"low":104655.17,"close":104696.67,"volume":null,"index":14},{"time":"2025-06-18 09:45:00+00:00","source_time":"2025-06-18 09:45:00+00:00","open":104696.67,"high":104797.5,"low":104585.56,"close":104707.41,"volume":null,"index":15},{"time":"2025-06-18 10:00:00+00:00","source_time":"2025-06-18 10:00:00+00:00","open":104707.42,"high":104750.57,"low":104541.31,"close":104708.19,"volume":null,"index":16},{"time":"2025-06-18 10:15:00+00:00","source_time":"2025-06-18 10:15:00+00:00","open":104711.14,"high":104829.36,"low":104505.0,"close":104529.03,"volume":null,"index":17},{"time":"2025-06-18 10:30:00+00:00","source_time":"2025-06-18 10:30:00+00:00","open":104529.03,"high":104638.23,"low":104427.0,"close":104474.23,"volume":null,"index":18},{"time":"2025-06-18 10:45:00+00:00","source_time":"2025-06-18 10:45:00+00:00","open":104477.08,"high":104531.01,"low":104191.62,"close":104288.91,"volume":null,"index":19},{"time":"2025-06-18 11:00:00+00:00","source_time":"2025-06-18 11:00:00+00:00","open":104284.0,"high":104504.26,"low":104205.54,"close":104483.21,"volume":null,"index":20},{"time":"2025-06-18 11:15:00+00:00","source_time":"2025-06-18 11:15:00+00:00","open":104483.22,"high":104520.0,"low":104326.82,"close":104439.85,"volume":null,"index":21},{"time":"2025-06-18 11:30:00+00:00","source_time":"2025-06-18 11:30:00+00:00","open":104439.85,"high":104660.0,"low":104350.41,"close":104635.91,"volume":null,"index":22},{"time":"2025-06-18 11:45:00+00:00","source_time":"2025-06-18 11:45:00+00:00","open":104635.9,"high":104887.76,"low":104630.37,"close":104858.58,"volume":null,"index":23},{"time":"2025-06-18 12:00:00+00:00","source_time":"2025-06-18 12:00:00+00:00","open":104858.58,"high":104932.84,"low":104726.93,"close":104842.61,"volume":null,"index":24},{"time":"2025-06-18 12:15:00+00:00","source_time":"2025-06-18 12:15:00+00:00","open":104840.22,"high":104907.19,"low":104632.66,"close":104747.98,"volume":null,"index":25},{"time":"2025-06-18 12:30:00+00:00","source_time":"2025-06-18 12:30:00+00:00","open":104748.0,"high":104748.01,"low":104507.93,"close":104522.26,"volume":null,"index":26},{"time":"2025-06-18 12:45:00+00:00","source_time":"2025-06-18 12:45:00+00:00","open":104522.26,"high":104605.71,"low":104500.0,"close":104539.48,"volume":null,"index":27},{"time":"2025-06-18 13:00:00+00:00","source_time":"2025-06-18 13:00:00+00:00","open":104534.02,"high":104579.95,"low":104060.29,"close":104083.98,"volume":null,"index":28},{"time":"2025-06-18 13:15:00+00:00","source_time":"2025-06-18 13:15:00+00:00","open":104083.98,"high":104132.35,"low":103926.1,"close":103950.2,"volume":null,"index":29},{"time":"2025-06-18 13:30:00+00:00","source_time":"2025-06-18 13:30:00+00:00","open":103943.81,"high":104420.0,"low":103837.75,"close":104239.3,"volume":null,"index":30},{"time":"2025-06-18 13:45:00+00:00","source_time":"2025-06-18 13:45:00+00:00","open":104239.3,"high":104528.86,"low":103987.59,"close":104460.85,"volume":null,"index":31},{"time":"2025-06-18 14:00:00+00:00","source_time":"2025-06-18 14:00:00+00:00","open":104460.86,"high":105138.66,"low":104233.5,"close":105079.8,"volume":null,"index":32},{"time":"2025-06-18 14:15:00+00:00","source_time":"2025-06-18 14:15:00+00:00","open":105071.92,"high":105348.75,"low":104897.01,"close":105196.32,"volume":null,"index":33},{"time":"2025-06-18 14:30:00+00:00","source_time":"2025-06-18 14:30:00+00:00","open":105196.32,"high":105344.08,"low":104980.7,"close":105151.9,"volume":null,"index":34},{"time":"2025-06-18 14:45:00+00:00","source_time":"2025-06-18 14:45:00+00:00","open":105152.22,"high":105177.94,"low":104499.11,"close":104646.82,"volume":null,"index":35},{"time":"2025-06-18 15:00:00+00:00","source_time":"2025-06-18 15:00:00+00:00","open":104646.82,"high":104848.88,"low":104359.38,"close":104445.51,"volume":null,"index":36},{"time":"2025-06-18 15:15:00+00:00","source_time":"2025-06-18 15:15:00+00:00","open":104447.33,"high":104822.6,"low":104161.37,"close":104779.51,"volume":null,"index":37},{"time":"2025-06-18 15:30:00+00:00","source_time":"2025-06-18 15:30:00+00:00","open":104779.52,"high":104968.01,"low":104640.18,"close":104922.74,"volume":null,"index":38},{"time":"2025-06-18 15:45:00+00:00","source_time":"2025-06-18 15:45:00+00:00","open":104922.75,"high":105014.67,"low":104772.61,"close":104823.0,"volume":null,"index":39},{"time":"2025-06-18 16:00:00+00:00","source_time":"2025-06-18 16:00:00+00:00","open":104823.25,"high":104876.98,"low":104639.33,"close":104689.99,"volume":null,"index":40},{"time":"2025-06-18 16:15:00+00:00","source_time":"2025-06-18 16:15:00+00:00","open":104698.61,"high":104698.61,"low":104366.46,"close":104416.0,"volume":null,"index":41},{"time":"2025-06-18 16:30:00+00:00","source_time":"2025-06-18 16:30:00+00:00","open":104415.99,"high":104654.02,"low":104366.47,"close":104593.06,"volume":null,"index":42},{"time":"2025-06-18 16:45:00+00:00","source_time":"2025-06-18 16:45:00+00:00","open":104593.06,"high":104637.89,"low":104400.0,"close":104446.91,"volume":null,"index":43},{"time":"2025-06-18 17:00:00+00:00","source_time":"2025-06-18 17:00:00+00:00","open":104446.92,"high":104446.92,"low":104005.0,"close":104305.23,"volume":null,"index":44},{"time":"2025-06-18 17:15:00+00:00","source_time":"2025-06-18 17:15:00+00:00","open":104305.22,"high":104352.31,"low":104073.06,"close":104104.1,"volume":null,"index":45},{"time":"2025-06-18 17:30:00+00:00","source_time":"2025-06-18 17:30:00+00:00","open":104104.11,"high":104226.71,"low":103627.0,"close":104211.56,"volume":null,"index":46},{"time":"2025-06-18 17:45:00+00:00","source_time":"2025-06-18 17:45:00+00:00","open":104211.57,"high":104540.93,"low":104160.38,"close":104366.33,"volume":null,"index":47}],"meta":{"source":"BTCUSD_M15_12h_2025-06-18_UTC.csv","rows":48,"volume_present":false,"columns":["Timestamp","open","high","low","close"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4},"mapping_mode":"header","timeframe":"M15","timezone":"UTC+00:00","interval_seconds":900,"gaps":0,"first_time":"2025-06-18 06:00:00+00:00","last_time":"2025-06-18 17:45:00+00:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','.","Không có Volume: bỏ qua; nhận diện chỉ dùng OHLC."]}},{"id":"xauusd-20250618","name":"XAUUSD · M15 · 18/06/2025 UTC","filename":"XAUUSD_M15_12h_2025-06-18_UTC.csv","payload":{"candles":[{"time":"2025-06-18 06:00:00+00:00","source_time":"2025-06-18 06:00:00+00:00","open":3394.995,"high":3395.445,"low":3392.265,"close":3393.205,"volume":null,"index":0},{"time":"2025-06-18 06:15:00+00:00","source_time":"2025-06-18 06:15:00+00:00","open":3393.198,"high":3394.398,"low":3391.445,"close":3392.045,"volume":null,"index":1},{"time":"2025-06-18 06:30:00+00:00","source_time":"2025-06-18 06:30:00+00:00","open":3392.065,"high":3392.375,"low":3383.965,"close":3387.425,"volume":null,"index":2},{"time":"2025-06-18 06:45:00+00:00","source_time":"2025-06-18 06:45:00+00:00","open":3387.398,"high":3388.495,"low":3385.028,"close":3386.215,"volume":null,"index":3},{"time":"2025-06-18 07:00:00+00:00","source_time":"2025-06-18 07:00:00+00:00","open":3386.215,"high":3386.515,"low":3383.238,"close":3383.998,"volume":null,"index":4},{"time":"2025-06-18 07:15:00+00:00","source_time":"2025-06-18 07:15:00+00:00","open":3384.098,"high":3385.255,"low":3381.695,"close":3382.225,"volume":null,"index":5},{"time":"2025-06-18 07:30:00+00:00","source_time":"2025-06-18 07:30:00+00:00","open":3382.225,"high":3383.548,"low":3380.0,"close":3380.0,"volume":null,"index":6},{"time":"2025-06-18 07:45:00+00:00","source_time":"2025-06-18 07:45:00+00:00","open":3380.0,"high":3385.348,"low":3379.148,"close":3382.148,"volume":null,"index":7},{"time":"2025-06-18 08:00:00+00:00","source_time":"2025-06-18 08:00:00+00:00","open":3382.075,"high":3383.848,"low":3379.865,"close":3381.365,"volume":null,"index":8},{"time":"2025-06-18 08:15:00+00:00","source_time":"2025-06-18 08:15:00+00:00","open":3381.348,"high":3383.065,"low":3377.625,"close":3378.135,"volume":null,"index":9},{"time":"2025-06-18 08:30:00+00:00","source_time":"2025-06-18 08:30:00+00:00","open":3378.115,"high":3384.285,"low":3376.865,"close":3383.745,"volume":null,"index":10},{"time":"2025-06-18 08:45:00+00:00","source_time":"2025-06-18 08:45:00+00:00","open":3383.745,"high":3385.898,"low":3382.835,"close":3385.695,"volume":null,"index":11},{"time":"2025-06-18 09:00:00+00:00","source_time":"2025-06-18 09:00:00+00:00","open":3385.648,"high":3388.205,"low":3384.748,"close":3385.948,"volume":null,"index":12},{"time":"2025-06-18 09:15:00+00:00","source_time":"2025-06-18 09:15:00+00:00","open":3385.948,"high":3387.905,"low":3384.485,"close":3386.895,"volume":null,"index":13},{"time":"2025-06-18 09:30:00+00:00","source_time":"2025-06-18 09:30:00+00:00","open":3386.895,"high":3387.265,"low":3383.098,"close":3383.798,"volume":null,"index":14},{"time":"2025-06-18 09:45:00+00:00","source_time":"2025-06-18 09:45:00+00:00","open":3383.798,"high":3385.398,"low":3382.355,"close":3383.348,"volume":null,"index":15},{"time":"2025-06-18 10:00:00+00:00","source_time":"2025-06-18 10:00:00+00:00","open":3383.348,"high":3385.348,"low":3382.548,"close":3382.548,"volume":null,"index":16},{"time":"2025-06-18 10:15:00+00:00","source_time":"2025-06-18 10:15:00+00:00","open":3382.548,"high":3384.148,"low":3381.455,"close":3381.755,"volume":null,"index":17},{"time":"2025-06-18 10:30:00+00:00","source_time":"2025-06-18 10:30:00+00:00","open":3381.715,"high":3382.348,"low":3379.795,"close":3381.248,"volume":null,"index":18},{"time":"2025-06-18 10:45:00+00:00","source_time":"2025-06-18 10:45:00+00:00","open":3381.175,"high":3381.448,"low":3375.248,"close":3377.915,"volume":null,"index":19},{"time":"2025-06-18 11:00:00+00:00","source_time":"2025-06-18 11:00:00+00:00","open":3377.998,"high":3379.348,"low":3376.898,"close":3378.765,"volume":null,"index":20},{"time":"2025-06-18 11:15:00+00:00","source_time":"2025-06-18 11:15:00+00:00","open":3378.765,"high":3379.175,"low":3376.148,"close":3376.385,"volume":null,"index":21},{"time":"2025-06-18 11:30:00+00:00","source_time":"2025-06-18 11:30:00+00:00","open":3376.435,"high":3382.148,"low":3375.435,"close":3378.198,"volume":null,"index":22},{"time":"2025-06-18 11:45:00+00:00","source_time":"2025-06-18 11:45:00+00:00","open":3378.198,"high":3380.648,"low":3375.715,"close":3380.048,"volume":null,"index":23},{"time":"2025-06-18 12:00:00+00:00","source_time":"2025-06-18 12:00:00+00:00","open":3380.048,"high":3382.348,"low":3379.658,"close":3381.448,"volume":null,"index":24},{"time":"2025-06-18 12:15:00+00:00","source_time":"2025-06-18 12:15:00+00:00","open":3381.328,"high":3385.655,"low":3380.548,"close":3385.565,"volume":null,"index":25},{"time":"2025-06-18 12:30:00+00:00","source_time":"2025-06-18 12:30:00+00:00","open":3385.585,"high":3386.905,"low":3381.325,"close":3381.335,"volume":null,"index":26},{"time":"2025-06-18 12:45:00+00:00","source_time":"2025-06-18 12:45:00+00:00","open":3381.315,"high":3385.665,"low":3378.745,"close":3381.915,"volume":null,"index":27},{"time":"2025-06-18 13:00:00+00:00","source_time":"2025-06-18 13:00:00+00:00","open":3381.885,"high":3385.635,"low":3381.505,"close":3384.115,"volume":null,"index":28},{"time":"2025-06-18 13:15:00+00:00","source_time":"2025-06-18 13:15:00+00:00","open":3384.145,"high":3387.755,"low":3382.805,"close":3386.225,"volume":null,"index":29},{"time":"2025-06-18 13:30:00+00:00","source_time":"2025-06-18 13:30:00+00:00","open":3386.375,"high":3389.645,"low":3385.215,"close":3388.845,"volume":null,"index":30},{"time":"2025-06-18 13:45:00+00:00","source_time":"2025-06-18 13:45:00+00:00","open":3388.815,"high":3388.815,"low":3384.648,"close":3386.485,"volume":null,"index":31},{"time":"2025-06-18 14:00:00+00:00","source_time":"2025-06-18 14:00:00+00:00","open":3386.505,"high":3391.698,"low":3385.368,"close":3390.898,"volume":null,"index":32},{"time":"2025-06-18 14:15:00+00:00","source_time":"2025-06-18 14:15:00+00:00","open":3390.865,"high":3395.225,"low":3390.385,"close":3394.995,"volume":null,"index":33},{"time":"2025-06-18 14:30:00+00:00","source_time":"2025-06-18 14:30:00+00:00","open":3395.035,"high":3396.648,"low":3391.615,"close":3392.548,"volume":null,"index":34},{"time":"2025-06-18 14:45:00+00:00","source_time":"2025-06-18 14:45:00+00:00","open":3392.465,"high":3393.475,"low":3389.545,"close":3391.998,"volume":null,"index":35},{"time":"2025-06-18 15:00:00+00:00","source_time":"2025-06-18 15:00:00+00:00","open":3391.998,"high":3392.198,"low":3383.575,"close":3384.735,"volume":null,"index":36},{"time":"2025-06-18 15:15:00+00:00","source_time":"2025-06-18 15:15:00+00:00","open":3384.885,"high":3386.848,"low":3373.545,"close":3382.348,"volume":null,"index":37},{"time":"2025-06-18 15:30:00+00:00","source_time":"2025-06-18 15:30:00+00:00","open":3382.255,"high":3388.655,"low":3382.255,"close":3387.355,"volume":null,"index":38},{"time":"2025-06-18 15:45:00+00:00","source_time":"2025-06-18 15:45:00+00:00","open":3387.355,"high":3389.948,"low":3385.005,"close":3386.635,"volume":null,"index":39},{"time":"2025-06-18 16:00:00+00:00","source_time":"2025-06-18 16:00:00+00:00","open":3386.645,"high":3389.135,"low":3385.198,"close":3385.455,"volume":null,"index":40},{"time":"2025-06-18 16:15:00+00:00","source_time":"2025-06-18 16:15:00+00:00","open":3385.515,"high":3388.848,"low":3381.085,"close":3387.155,"volume":null,"index":41},{"time":"2025-06-18 16:30:00+00:00","source_time":"2025-06-18 16:30:00+00:00","open":3387.035,"high":3388.735,"low":3386.298,"close":3387.798,"volume":null,"index":42},{"time":"2025-06-18 16:45:00+00:00","source_time":"2025-06-18 16:45:00+00:00","open":3387.798,"high":3392.648,"low":3387.525,"close":3392.535,"volume":null,"index":43},{"time":"2025-06-18 17:00:00+00:00","source_time":"2025-06-18 17:00:00+00:00","open":3392.485,"high":3394.498,"low":3390.225,"close":3390.348,"volume":null,"index":44},{"time":"2025-06-18 17:15:00+00:00","source_time":"2025-06-18 17:15:00+00:00","open":3390.348,"high":3392.445,"low":3389.735,"close":3392.085,"volume":null,"index":45},{"time":"2025-06-18 17:30:00+00:00","source_time":"2025-06-18 17:30:00+00:00","open":3392.135,"high":3393.015,"low":3390.898,"close":3391.525,"volume":null,"index":46},{"time":"2025-06-18 17:45:00+00:00","source_time":"2025-06-18 17:45:00+00:00","open":3391.525,"high":3392.255,"low":3390.605,"close":3390.745,"volume":null,"index":47}],"meta":{"source":"XAUUSD_M15_12h_2025-06-18_UTC.csv","rows":48,"volume_present":false,"columns":["Timestamp","open","high","low","close"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4},"mapping_mode":"header","timeframe":"M15","timezone":"UTC+00:00","interval_seconds":900,"gaps":0,"first_time":"2025-06-18 06:00:00+00:00","last_time":"2025-06-18 17:45:00+00:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','.","Không có Volume: bỏ qua; nhận diện chỉ dùng OHLC."]}}];</script>
+<script>window.MSAS_BUNDLED_DATASETS=[{"id":"btcusd-sample","name":"BTCUSD · M15 (mẫu)","filename":"BTCUSD_M15_sample.csv","payload":{"candles":[{"time":"2026-11-11 00:00:00","source_time":"2026-11-11 00:00:00","open":73697.87,"high":73715.0,"low":73550.2,"close":73570.17,"volume":142.54,"index":0},{"time":"2026-11-11 00:15:00","source_time":"2026-11-11 00:15:00","open":73570.17,"high":73605.4,"low":73480.1,"close":73560.93,"volume":189.12,"index":1},{"time":"2026-11-11 00:30:00","source_time":"2026-11-11 00:30:00","open":73560.93,"high":73640.0,"low":73475.5,"close":73490.44,"volume":165.8,"index":2},{"time":"2026-11-11 00:45:00","source_time":"2026-11-11 00:45:00","open":73490.44,"high":73510.25,"low":73420.0,"close":73438.45,"volume":130.45,"index":3},{"time":"2026-11-11 01:00:00","source_time":"2026-11-11 01:00:00","open":73438.45,"high":73450.0,"low":73255.8,"close":73308.57,"volume":245.9,"index":4},{"time":"2026-11-11 01:15:00","source_time":"2026-11-11 01:15:00","open":73308.57,"high":73690.0,"low":73300.15,"close":73681.46,"volume":312.67,"index":5},{"time":"2026-11-11 01:30:00","source_time":"2026-11-11 01:30:00","open":73681.46,"high":73775.3,"low":73670.0,"close":73756.28,"volume":278.34,"index":6},{"time":"2026-11-11 01:45:00","source_time":"2026-11-11 01:45:00","open":73756.28,"high":73760.0,"low":73485.0,"close":73496.52,"volume":210.18,"index":7},{"time":"2026-11-11 02:00:00","source_time":"2026-11-11 02:00:00","open":73496.52,"high":73505.1,"low":73330.4,"close":73343.7,"volume":195.4,"index":8},{"time":"2026-11-11 02:15:00","source_time":"2026-11-11 02:15:00","open":73343.7,"high":73360.8,"low":73245.0,"close":73258.46,"volume":220.75,"index":9},{"time":"2026-11-11 02:30:00","source_time":"2026-11-11 02:30:00","open":73258.46,"high":73655.0,"low":73250.2,"close":73639.15,"volume":298.11,"index":10},{"time":"2026-11-11 02:45:00","source_time":"2026-11-11 02:45:00","open":73639.15,"high":73645.9,"low":73520.0,"close":73540.6,"volume":154.62,"index":11},{"time":"2026-11-11 03:00:00","source_time":"2026-11-11 03:00:00","open":73540.6,"high":73735.0,"low":73535.1,"close":73721.75,"volume":188.9,"index":12},{"time":"2026-11-11 03:15:00","source_time":"2026-11-11 03:15:00","open":73721.75,"high":73730.4,"low":73695.0,"close":73704.5,"volume":112.35,"index":13},{"time":"2026-11-11 03:30:00","source_time":"2026-11-11 03:30:00","open":73704.5,"high":73728.6,"low":73645.2,"close":73657.7,"volume":128.49,"index":14},{"time":"2026-11-11 03:45:00","source_time":"2026-11-11 03:45:00","open":73657.7,"high":73680.0,"low":73635.8,"close":73669.5,"volume":105.7,"index":15},{"time":"2026-11-11 04:00:00","source_time":"2026-11-11 04:00:00","open":73669.5,"high":73795.4,"low":73600.1,"close":73609.7,"volume":264.82,"index":16},{"time":"2026-11-11 04:15:00","source_time":"2026-11-11 04:15:00","open":73609.7,"high":73615.0,"low":73440.5,"close":73575.8,"volume":231.19,"index":17},{"time":"2026-11-11 04:30:00","source_time":"2026-11-11 04:30:00","open":73575.8,"high":73750.25,"low":73570.0,"close":73693.57,"volume":192.44,"index":18},{"time":"2026-11-11 04:45:00","source_time":"2026-11-11 04:45:00","open":73693.57,"high":73705.0,"low":73625.1,"close":73633.28,"volume":140.88,"index":19},{"time":"2026-11-11 05:00:00","source_time":"2026-11-11 05:00:00","open":73633.28,"high":73710.5,"low":73615.0,"close":73685.4,"volume":158.23,"index":20},{"time":"2026-11-11 05:15:00","source_time":"2026-11-11 05:15:00","open":73685.4,"high":73820.0,"low":73680.1,"close":73795.15,"volume":240.6,"index":21},{"time":"2026-11-11 05:30:00","source_time":"2026-11-11 05:30:00","open":73795.15,"high":73845.8,"low":73740.25,"close":73760.9,"volume":175.32,"index":22},{"time":"2026-11-11 05:45:00","source_time":"2026-11-11 05:45:00","open":73760.9,"high":73780.0,"low":73690.4,"close":73712.3,"volume":149.1,"index":23},{"time":"2026-11-11 06:00:00","source_time":"2026-11-11 06:00:00","open":73712.3,"high":73740.6,"low":73580.0,"close":73605.85,"volume":205.77,"index":24},{"time":"2026-11-11 06:15:00","source_time":"2026-11-11 06:15:00","open":73605.85,"high":73630.2,"low":73510.5,"close":73545.1,"volume":188.45,"index":25},{"time":"2026-11-11 06:30:00","source_time":"2026-11-11 06:30:00","open":73545.1,"high":73680.9,"low":73530.0,"close":73662.4,"volume":212.9,"index":26},{"time":"2026-11-11 06:45:00","source_time":"2026-11-11 06:45:00","open":73662.4,"high":73750.0,"low":73655.3,"close":73738.75,"volume":194.15,"index":27},{"time":"2026-11-11 07:00:00","source_time":"2026-11-11 07:00:00","open":73738.75,"high":73890.5,"low":73730.0,"close":73865.2,"volume":310.48,"index":28},{"time":"2026-11-11 07:15:00","source_time":"2026-11-11 07:15:00","open":73865.2,"high":73950.0,"low":73840.15,"close":73918.6,"volume":342.19,"index":29},{"time":"2026-11-11 07:30:00","source_time":"2026-11-11 07:30:00","open":73918.6,"high":73940.8,"low":73810.4,"close":73830.0,"volume":267.55,"index":30},{"time":"2026-11-11 07:45:00","source_time":"2026-11-11 07:45:00","open":73830.0,"high":73885.25,"low":73795.0,"close":73872.45,"volume":198.3,"index":31},{"time":"2026-11-11 08:00:00","source_time":"2026-11-11 08:00:00","open":73872.45,"high":74020.0,"low":73860.5,"close":73995.8,"volume":385.62,"index":32},{"time":"2026-11-11 08:15:00","source_time":"2026-11-11 08:15:00","open":73995.8,"high":74085.4,"low":73960.0,"close":74042.1,"volume":410.25,"index":33},{"time":"2026-11-11 08:30:00","source_time":"2026-11-11 08:30:00","open":74042.1,"high":74060.0,"low":73910.2,"close":73935.75,"volume":295.8,"index":34},{"time":"2026-11-11 08:45:00","source_time":"2026-11-11 08:45:00","open":73935.75,"high":73980.6,"low":73890.0,"close":73958.9,"volume":224.14,"index":35},{"time":"2026-11-11 09:00:00","source_time":"2026-11-11 09:00:00","open":73958.9,"high":74015.3,"low":73880.45,"close":73902.15,"volume":251.9,"index":36},{"time":"2026-11-11 09:15:00","source_time":"2026-11-11 09:15:00","open":73902.15,"high":73925.0,"low":73785.6,"close":73810.4,"volume":278.65,"index":37},{"time":"2026-11-11 09:30:00","source_time":"2026-11-11 09:30:00","open":73810.4,"high":73860.75,"low":73770.0,"close":73845.2,"volume":190.33,"index":38},{"time":"2026-11-11 09:45:00","source_time":"2026-11-11 09:45:00","open":73845.2,"high":73910.0,"low":73830.5,"close":73894.6,"volume":215.72,"index":39}],"meta":{"source":"BTCUSD_M15_sample.csv","rows":40,"volume_present":true,"columns":["Timestamp","Open","High","Low","Close","Volume"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4,"volume":5},"mapping_mode":"header","timeframe":"M15","timezone":null,"interval_seconds":900,"gaps":0,"first_time":"2026-11-11 00:00:00","last_time":"2026-11-11 09:45:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','."]}},{"id":"xauusd-sample","name":"XAUUSD · M15 (mẫu)","filename":"XAUUSD_M15_10Hours.csv","payload":{"candles":[{"time":"2026-11-11 15:00:00+00:00","source_time":"2026-11-11 15:00:00+00:00","open":4022.4,"high":4023.5,"low":4022.1,"close":4023.5,"volume":null,"index":0},{"time":"2026-11-11 15:15:00+00:00","source_time":"2026-11-11 15:15:00+00:00","open":4025.4,"high":4025.4,"low":4014.8,"close":4014.8,"volume":null,"index":1},{"time":"2026-11-11 15:30:00+00:00","source_time":"2026-11-11 15:30:00+00:00","open":4014.2,"high":4015.3,"low":4014.2,"close":4015.3,"volume":null,"index":2},{"time":"2026-11-11 15:45:00+00:00","source_time":"2026-11-11 15:45:00+00:00","open":4013.1,"high":4013.1,"low":4009.8,"close":4009.8,"volume":null,"index":3},{"time":"2026-11-11 16:00:00+00:00","source_time":"2026-11-11 16:00:00+00:00","open":4012.3,"high":4012.5,"low":4012.2,"close":4012.5,"volume":null,"index":4},{"time":"2026-11-11 16:15:00+00:00","source_time":"2026-11-11 16:15:00+00:00","open":4011.8,"high":4013.7,"low":4011.8,"close":4012.6,"volume":null,"index":5},{"time":"2026-11-11 16:30:00+00:00","source_time":"2026-11-11 16:30:00+00:00","open":4010.1,"high":4010.1,"low":4007.9,"close":4007.9,"volume":null,"index":6},{"time":"2026-11-11 16:45:00+00:00","source_time":"2026-11-11 16:45:00+00:00","open":4007.4,"high":4007.4,"low":4007.1,"close":4007.1,"volume":null,"index":7},{"time":"2026-11-11 17:00:00+00:00","source_time":"2026-11-11 17:00:00+00:00","open":4008.1,"high":4008.1,"low":4006.1,"close":4006.1,"volume":null,"index":8},{"time":"2026-11-11 17:15:00+00:00","source_time":"2026-11-11 17:15:00+00:00","open":4008.1,"high":4013.4,"low":4008.1,"close":4013.4,"volume":null,"index":9},{"time":"2026-11-11 17:30:00+00:00","source_time":"2026-11-11 17:30:00+00:00","open":4011.0,"high":4011.0,"low":4009.4,"close":4009.4,"volume":null,"index":10},{"time":"2026-11-11 17:45:00+00:00","source_time":"2026-11-11 17:45:00+00:00","open":4007.4,"high":4007.4,"low":4004.7,"close":4004.7,"volume":null,"index":11},{"time":"2026-11-11 18:00:00+00:00","source_time":"2026-11-11 18:00:00+00:00","open":3999.9,"high":3999.9,"low":3995.8,"close":3999.4,"volume":null,"index":12},{"time":"2026-11-11 18:15:00+00:00","source_time":"2026-11-11 18:15:00+00:00","open":4000.4,"high":4000.4,"low":3998.9,"close":3999.6,"volume":null,"index":13},{"time":"2026-11-11 18:30:00+00:00","source_time":"2026-11-11 18:30:00+00:00","open":3999.8,"high":4001.5,"low":3998.0,"close":3998.0,"volume":null,"index":14},{"time":"2026-11-11 18:45:00+00:00","source_time":"2026-11-11 18:45:00+00:00","open":3997.8,"high":3997.8,"low":3995.1,"close":3995.2,"volume":null,"index":15},{"time":"2026-11-11 19:00:00+00:00","source_time":"2026-11-11 19:00:00+00:00","open":3994.4,"high":3994.4,"low":3992.4,"close":3992.4,"volume":null,"index":16},{"time":"2026-11-11 19:15:00+00:00","source_time":"2026-11-11 19:15:00+00:00","open":3993.6,"high":3993.6,"low":3991.1,"close":3991.3,"volume":null,"index":17},{"time":"2026-11-11 19:30:00+00:00","source_time":"2026-11-11 19:30:00+00:00","open":3996.5,"high":3996.5,"low":3995.4,"close":3995.4,"volume":null,"index":18},{"time":"2026-11-11 19:45:00+00:00","source_time":"2026-11-11 19:45:00+00:00","open":3994.2,"high":3994.2,"low":3993.7,"close":3994.0,"volume":null,"index":19},{"time":"2026-11-11 20:00:00+00:00","source_time":"2026-11-11 20:00:00+00:00","open":3993.8,"high":3993.8,"low":3991.8,"close":3993.2,"volume":null,"index":20},{"time":"2026-11-11 20:15:00+00:00","source_time":"2026-11-11 20:15:00+00:00","open":3993.6,"high":3993.7,"low":3991.0,"close":3993.7,"volume":null,"index":21},{"time":"2026-11-11 20:30:00+00:00","source_time":"2026-11-11 20:30:00+00:00","open":3993.1,"high":3993.4,"low":3991.8,"close":3993.4,"volume":null,"index":22},{"time":"2026-11-11 20:45:00+00:00","source_time":"2026-11-11 20:45:00+00:00","open":3994.0,"high":3994.7,"low":3994.0,"close":3994.0,"volume":null,"index":23},{"time":"2026-11-11 21:00:00+00:00","source_time":"2026-11-11 21:00:00+00:00","open":3991.5,"high":3991.5,"low":3990.7,"close":3991.3,"volume":null,"index":24},{"time":"2026-11-11 21:15:00+00:00","source_time":"2026-11-11 21:15:00+00:00","open":3992.4,"high":3992.4,"low":3991.1,"close":3991.4,"volume":null,"index":25},{"time":"2026-11-11 21:30:00+00:00","source_time":"2026-11-11 21:30:00+00:00","open":3990.6,"high":3992.5,"low":3990.6,"close":3992.5,"volume":null,"index":26},{"time":"2026-11-11 21:45:00+00:00","source_time":"2026-11-11 21:45:00+00:00","open":3992.3,"high":3994.0,"low":3992.3,"close":3993.4,"volume":null,"index":27},{"time":"2026-11-11 22:00:00+00:00","source_time":"2026-11-11 22:00:00+00:00","open":3994.3,"high":3994.3,"low":3994.3,"close":3994.3,"volume":null,"index":28},{"time":"2026-11-11 23:00:00+00:00","source_time":"2026-11-11 23:00:00+00:00","open":3994.7,"high":3996.4,"low":3990.7,"close":3990.7,"volume":null,"index":29},{"time":"2026-11-11 23:15:00+00:00","source_time":"2026-11-11 23:15:00+00:00","open":3989.8,"high":3989.8,"low":3987.3,"close":3989.7,"volume":null,"index":30},{"time":"2026-11-11 23:30:00+00:00","source_time":"2026-11-11 23:30:00+00:00","open":3987.1,"high":3987.1,"low":3986.4,"close":3987.1,"volume":null,"index":31},{"time":"2026-11-11 23:45:00+00:00","source_time":"2026-11-11 23:45:00+00:00","open":3986.9,"high":3986.9,"low":3983.7,"close":3985.6,"volume":null,"index":32},{"time":"2026-11-12 00:00:00+00:00","source_time":"2026-11-12 00:00:00+00:00","open":3983.4,"high":3983.4,"low":3976.1,"close":3976.1,"volume":null,"index":33},{"time":"2026-11-12 00:15:00+00:00","source_time":"2026-11-12 00:15:00+00:00","open":3977.5,"high":3989.7,"low":3977.5,"close":3989.7,"volume":null,"index":34},{"time":"2026-11-12 00:30:00+00:00","source_time":"2026-11-12 00:30:00+00:00","open":3988.2,"high":3988.2,"low":3987.9,"close":3988.1,"volume":null,"index":35},{"time":"2026-11-12 00:45:00+00:00","source_time":"2026-11-12 00:45:00+00:00","open":3990.9,"high":3995.3,"low":3990.9,"close":3995.3,"volume":null,"index":36},{"time":"2026-11-12 01:00:00+00:00","source_time":"2026-11-12 01:00:00+00:00","open":3999.5,"high":4001.4,"low":3998.7,"close":3998.7,"volume":null,"index":37},{"time":"2026-11-12 01:15:00+00:00","source_time":"2026-11-12 01:15:00+00:00","open":4003.6,"high":4004.4,"low":4000.1,"close":4000.1,"volume":null,"index":38},{"time":"2026-11-12 01:30:00+00:00","source_time":"2026-11-12 01:30:00+00:00","open":4000.0,"high":4000.0,"low":3998.3,"close":3998.3,"volume":null,"index":39}],"meta":{"source":"XAUUSD_M15_10Hours.csv","rows":40,"volume_present":false,"columns":["Timestamp","open","high","low","close"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4},"mapping_mode":"header","timeframe":"M15","timezone":"UTC+00:00","interval_seconds":900,"gaps":1,"first_time":"2026-11-11 15:00:00+00:00","last_time":"2026-11-12 01:30:00+00:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','.","Có 1 khoảng thời gian lệch nhịp chuẩn; giữ nguyên dữ liệu, không tạo nến giả.","Không có Volume: bỏ qua; nhận diện chỉ dùng OHLC."]}},{"id":"btcusd-20250618","name":"BTCUSD · M15 · 18/06/2025","filename":"BTCUSD_M15_12h_2025-06-18_UTC.csv","payload":{"candles":[{"time":"2025-06-18 06:00:00+00:00","source_time":"2025-06-18 06:00:00+00:00","open":105438.52,"high":105564.01,"low":105340.35,"close":105467.61,"volume":null,"index":0},{"time":"2025-06-18 06:15:00+00:00","source_time":"2025-06-18 06:15:00+00:00","open":105465.56,"high":105511.55,"low":105263.33,"close":105346.52,"volume":null,"index":1},{"time":"2025-06-18 06:30:00+00:00","source_time":"2025-06-18 06:30:00+00:00","open":105346.52,"high":105346.52,"low":105114.78,"close":105123.63,"volume":null,"index":2},{"time":"2025-06-18 06:45:00+00:00","source_time":"2025-06-18 06:45:00+00:00","open":105123.63,"high":105156.72,"low":104914.33,"close":104990.27,"volume":null,"index":3},{"time":"2025-06-18 07:00:00+00:00","source_time":"2025-06-18 07:00:00+00:00","open":104990.27,"high":105013.28,"low":104731.26,"close":104877.33,"volume":null,"index":4},{"time":"2025-06-18 07:15:00+00:00","source_time":"2025-06-18 07:15:00+00:00","open":104869.73,"high":105015.6,"low":104850.74,"close":104965.08,"volume":null,"index":5},{"time":"2025-06-18 07:30:00+00:00","source_time":"2025-06-18 07:30:00+00:00","open":104965.09,"high":105035.9,"low":104886.9,"close":104963.17,"volume":null,"index":6},{"time":"2025-06-18 07:45:00+00:00","source_time":"2025-06-18 07:45:00+00:00","open":104961.98,"high":105010.6,"low":104936.19,"close":104996.51,"volume":null,"index":7},{"time":"2025-06-18 08:00:00+00:00","source_time":"2025-06-18 08:00:00+00:00","open":104996.5,"high":105336.17,"low":104993.09,"close":105259.62,"volume":null,"index":8},{"time":"2025-06-18 08:15:00+00:00","source_time":"2025-06-18 08:15:00+00:00","open":105259.62,"high":105275.73,"low":105110.44,"close":105114.2,"volume":null,"index":9},{"time":"2025-06-18 08:30:00+00:00","source_time":"2025-06-18 08:30:00+00:00","open":105113.98,"high":105127.07,"low":104749.75,"close":104836.68,"volume":null,"index":10},{"time":"2025-06-18 08:45:00+00:00","source_time":"2025-06-18 08:45:00+00:00","open":104834.88,"high":105037.46,"low":104834.88,"close":104977.93,"volume":null,"index":11},{"time":"2025-06-18 09:00:00+00:00","source_time":"2025-06-18 09:00:00+00:00","open":104982.22,"high":105159.7,"low":104982.22,"close":105017.34,"volume":null,"index":12},{"time":"2025-06-18 09:15:00+00:00","source_time":"2025-06-18 09:15:00+00:00","open":105017.34,"high":105075.85,"low":104883.5,"close":104888.89,"volume":null,"index":13},{"time":"2025-06-18 09:30:00+00:00","source_time":"2025-06-18 09:30:00+00:00","open":104888.89,"high":104888.89,"low":104655.17,"close":104696.67,"volume":null,"index":14},{"time":"2025-06-18 09:45:00+00:00","source_time":"2025-06-18 09:45:00+00:00","open":104696.67,"high":104797.5,"low":104585.56,"close":104707.41,"volume":null,"index":15},{"time":"2025-06-18 10:00:00+00:00","source_time":"2025-06-18 10:00:00+00:00","open":104707.42,"high":104750.57,"low":104541.31,"close":104708.19,"volume":null,"index":16},{"time":"2025-06-18 10:15:00+00:00","source_time":"2025-06-18 10:15:00+00:00","open":104711.14,"high":104829.36,"low":104505.0,"close":104529.03,"volume":null,"index":17},{"time":"2025-06-18 10:30:00+00:00","source_time":"2025-06-18 10:30:00+00:00","open":104529.03,"high":104638.23,"low":104427.0,"close":104474.23,"volume":null,"index":18},{"time":"2025-06-18 10:45:00+00:00","source_time":"2025-06-18 10:45:00+00:00","open":104477.08,"high":104531.01,"low":104191.62,"close":104288.91,"volume":null,"index":19},{"time":"2025-06-18 11:00:00+00:00","source_time":"2025-06-18 11:00:00+00:00","open":104284.0,"high":104504.26,"low":104205.54,"close":104483.21,"volume":null,"index":20},{"time":"2025-06-18 11:15:00+00:00","source_time":"2025-06-18 11:15:00+00:00","open":104483.22,"high":104520.0,"low":104326.82,"close":104439.85,"volume":null,"index":21},{"time":"2025-06-18 11:30:00+00:00","source_time":"2025-06-18 11:30:00+00:00","open":104439.85,"high":104660.0,"low":104350.41,"close":104635.91,"volume":null,"index":22},{"time":"2025-06-18 11:45:00+00:00","source_time":"2025-06-18 11:45:00+00:00","open":104635.9,"high":104887.76,"low":104630.37,"close":104858.58,"volume":null,"index":23},{"time":"2025-06-18 12:00:00+00:00","source_time":"2025-06-18 12:00:00+00:00","open":104858.58,"high":104932.84,"low":104726.93,"close":104842.61,"volume":null,"index":24},{"time":"2025-06-18 12:15:00+00:00","source_time":"2025-06-18 12:15:00+00:00","open":104840.22,"high":104907.19,"low":104632.66,"close":104747.98,"volume":null,"index":25},{"time":"2025-06-18 12:30:00+00:00","source_time":"2025-06-18 12:30:00+00:00","open":104748.0,"high":104748.01,"low":104507.93,"close":104522.26,"volume":null,"index":26},{"time":"2025-06-18 12:45:00+00:00","source_time":"2025-06-18 12:45:00+00:00","open":104522.26,"high":104605.71,"low":104500.0,"close":104539.48,"volume":null,"index":27},{"time":"2025-06-18 13:00:00+00:00","source_time":"2025-06-18 13:00:00+00:00","open":104534.02,"high":104579.95,"low":104060.29,"close":104083.98,"volume":null,"index":28},{"time":"2025-06-18 13:15:00+00:00","source_time":"2025-06-18 13:15:00+00:00","open":104083.98,"high":104132.35,"low":103926.1,"close":103950.2,"volume":null,"index":29},{"time":"2025-06-18 13:30:00+00:00","source_time":"2025-06-18 13:30:00+00:00","open":103943.81,"high":104420.0,"low":103837.75,"close":104239.3,"volume":null,"index":30},{"time":"2025-06-18 13:45:00+00:00","source_time":"2025-06-18 13:45:00+00:00","open":104239.3,"high":104528.86,"low":103987.59,"close":104460.85,"volume":null,"index":31},{"time":"2025-06-18 14:00:00+00:00","source_time":"2025-06-18 14:00:00+00:00","open":104460.86,"high":105138.66,"low":104233.5,"close":105079.8,"volume":null,"index":32},{"time":"2025-06-18 14:15:00+00:00","source_time":"2025-06-18 14:15:00+00:00","open":105071.92,"high":105348.75,"low":104897.01,"close":105196.32,"volume":null,"index":33},{"time":"2025-06-18 14:30:00+00:00","source_time":"2025-06-18 14:30:00+00:00","open":105196.32,"high":105344.08,"low":104980.7,"close":105151.9,"volume":null,"index":34},{"time":"2025-06-18 14:45:00+00:00","source_time":"2025-06-18 14:45:00+00:00","open":105152.22,"high":105177.94,"low":104499.11,"close":104646.82,"volume":null,"index":35},{"time":"2025-06-18 15:00:00+00:00","source_time":"2025-06-18 15:00:00+00:00","open":104646.82,"high":104848.88,"low":104359.38,"close":104445.51,"volume":null,"index":36},{"time":"2025-06-18 15:15:00+00:00","source_time":"2025-06-18 15:15:00+00:00","open":104447.33,"high":104822.6,"low":104161.37,"close":104779.51,"volume":null,"index":37},{"time":"2025-06-18 15:30:00+00:00","source_time":"2025-06-18 15:30:00+00:00","open":104779.52,"high":104968.01,"low":104640.18,"close":104922.74,"volume":null,"index":38},{"time":"2025-06-18 15:45:00+00:00","source_time":"2025-06-18 15:45:00+00:00","open":104922.75,"high":105014.67,"low":104772.61,"close":104823.0,"volume":null,"index":39},{"time":"2025-06-18 16:00:00+00:00","source_time":"2025-06-18 16:00:00+00:00","open":104823.25,"high":104876.98,"low":104639.33,"close":104689.99,"volume":null,"index":40},{"time":"2025-06-18 16:15:00+00:00","source_time":"2025-06-18 16:15:00+00:00","open":104698.61,"high":104698.61,"low":104366.46,"close":104416.0,"volume":null,"index":41},{"time":"2025-06-18 16:30:00+00:00","source_time":"2025-06-18 16:30:00+00:00","open":104415.99,"high":104654.02,"low":104366.47,"close":104593.06,"volume":null,"index":42},{"time":"2025-06-18 16:45:00+00:00","source_time":"2025-06-18 16:45:00+00:00","open":104593.06,"high":104637.89,"low":104400.0,"close":104446.91,"volume":null,"index":43},{"time":"2025-06-18 17:00:00+00:00","source_time":"2025-06-18 17:00:00+00:00","open":104446.92,"high":104446.92,"low":104005.0,"close":104305.23,"volume":null,"index":44},{"time":"2025-06-18 17:15:00+00:00","source_time":"2025-06-18 17:15:00+00:00","open":104305.22,"high":104352.31,"low":104073.06,"close":104104.1,"volume":null,"index":45},{"time":"2025-06-18 17:30:00+00:00","source_time":"2025-06-18 17:30:00+00:00","open":104104.11,"high":104226.71,"low":103627.0,"close":104211.56,"volume":null,"index":46},{"time":"2025-06-18 17:45:00+00:00","source_time":"2025-06-18 17:45:00+00:00","open":104211.57,"high":104540.93,"low":104160.38,"close":104366.33,"volume":null,"index":47}],"meta":{"source":"BTCUSD_M15_12h_2025-06-18_UTC.csv","rows":48,"volume_present":false,"columns":["Timestamp","open","high","low","close"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4},"mapping_mode":"header","timeframe":"M15","timezone":"UTC+00:00","interval_seconds":900,"gaps":0,"first_time":"2025-06-18 06:00:00+00:00","last_time":"2025-06-18 17:45:00+00:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','.","Không có Volume: bỏ qua; nhận diện chỉ dùng OHLC."]}},{"id":"xauusd-20250618","name":"XAUUSD · M15 · 18/06/2025","filename":"XAUUSD_M15_12h_2025-06-18_UTC.csv","payload":{"candles":[{"time":"2025-06-18 06:00:00+00:00","source_time":"2025-06-18 06:00:00+00:00","open":3394.995,"high":3395.445,"low":3392.265,"close":3393.205,"volume":null,"index":0},{"time":"2025-06-18 06:15:00+00:00","source_time":"2025-06-18 06:15:00+00:00","open":3393.198,"high":3394.398,"low":3391.445,"close":3392.045,"volume":null,"index":1},{"time":"2025-06-18 06:30:00+00:00","source_time":"2025-06-18 06:30:00+00:00","open":3392.065,"high":3392.375,"low":3383.965,"close":3387.425,"volume":null,"index":2},{"time":"2025-06-18 06:45:00+00:00","source_time":"2025-06-18 06:45:00+00:00","open":3387.398,"high":3388.495,"low":3385.028,"close":3386.215,"volume":null,"index":3},{"time":"2025-06-18 07:00:00+00:00","source_time":"2025-06-18 07:00:00+00:00","open":3386.215,"high":3386.515,"low":3383.238,"close":3383.998,"volume":null,"index":4},{"time":"2025-06-18 07:15:00+00:00","source_time":"2025-06-18 07:15:00+00:00","open":3384.098,"high":3385.255,"low":3381.695,"close":3382.225,"volume":null,"index":5},{"time":"2025-06-18 07:30:00+00:00","source_time":"2025-06-18 07:30:00+00:00","open":3382.225,"high":3383.548,"low":3380.0,"close":3380.0,"volume":null,"index":6},{"time":"2025-06-18 07:45:00+00:00","source_time":"2025-06-18 07:45:00+00:00","open":3380.0,"high":3385.348,"low":3379.148,"close":3382.148,"volume":null,"index":7},{"time":"2025-06-18 08:00:00+00:00","source_time":"2025-06-18 08:00:00+00:00","open":3382.075,"high":3383.848,"low":3379.865,"close":3381.365,"volume":null,"index":8},{"time":"2025-06-18 08:15:00+00:00","source_time":"2025-06-18 08:15:00+00:00","open":3381.348,"high":3383.065,"low":3377.625,"close":3378.135,"volume":null,"index":9},{"time":"2025-06-18 08:30:00+00:00","source_time":"2025-06-18 08:30:00+00:00","open":3378.115,"high":3384.285,"low":3376.865,"close":3383.745,"volume":null,"index":10},{"time":"2025-06-18 08:45:00+00:00","source_time":"2025-06-18 08:45:00+00:00","open":3383.745,"high":3385.898,"low":3382.835,"close":3385.695,"volume":null,"index":11},{"time":"2025-06-18 09:00:00+00:00","source_time":"2025-06-18 09:00:00+00:00","open":3385.648,"high":3388.205,"low":3384.748,"close":3385.948,"volume":null,"index":12},{"time":"2025-06-18 09:15:00+00:00","source_time":"2025-06-18 09:15:00+00:00","open":3385.948,"high":3387.905,"low":3384.485,"close":3386.895,"volume":null,"index":13},{"time":"2025-06-18 09:30:00+00:00","source_time":"2025-06-18 09:30:00+00:00","open":3386.895,"high":3387.265,"low":3383.098,"close":3383.798,"volume":null,"index":14},{"time":"2025-06-18 09:45:00+00:00","source_time":"2025-06-18 09:45:00+00:00","open":3383.798,"high":3385.398,"low":3382.355,"close":3383.348,"volume":null,"index":15},{"time":"2025-06-18 10:00:00+00:00","source_time":"2025-06-18 10:00:00+00:00","open":3383.348,"high":3385.348,"low":3382.548,"close":3382.548,"volume":null,"index":16},{"time":"2025-06-18 10:15:00+00:00","source_time":"2025-06-18 10:15:00+00:00","open":3382.548,"high":3384.148,"low":3381.455,"close":3381.755,"volume":null,"index":17},{"time":"2025-06-18 10:30:00+00:00","source_time":"2025-06-18 10:30:00+00:00","open":3381.715,"high":3382.348,"low":3379.795,"close":3381.248,"volume":null,"index":18},{"time":"2025-06-18 10:45:00+00:00","source_time":"2025-06-18 10:45:00+00:00","open":3381.175,"high":3381.448,"low":3375.248,"close":3377.915,"volume":null,"index":19},{"time":"2025-06-18 11:00:00+00:00","source_time":"2025-06-18 11:00:00+00:00","open":3377.998,"high":3379.348,"low":3376.898,"close":3378.765,"volume":null,"index":20},{"time":"2025-06-18 11:15:00+00:00","source_time":"2025-06-18 11:15:00+00:00","open":3378.765,"high":3379.175,"low":3376.148,"close":3376.385,"volume":null,"index":21},{"time":"2025-06-18 11:30:00+00:00","source_time":"2025-06-18 11:30:00+00:00","open":3376.435,"high":3382.148,"low":3375.435,"close":3378.198,"volume":null,"index":22},{"time":"2025-06-18 11:45:00+00:00","source_time":"2025-06-18 11:45:00+00:00","open":3378.198,"high":3380.648,"low":3375.715,"close":3380.048,"volume":null,"index":23},{"time":"2025-06-18 12:00:00+00:00","source_time":"2025-06-18 12:00:00+00:00","open":3380.048,"high":3382.348,"low":3379.658,"close":3381.448,"volume":null,"index":24},{"time":"2025-06-18 12:15:00+00:00","source_time":"2025-06-18 12:15:00+00:00","open":3381.328,"high":3385.655,"low":3380.548,"close":3385.565,"volume":null,"index":25},{"time":"2025-06-18 12:30:00+00:00","source_time":"2025-06-18 12:30:00+00:00","open":3385.585,"high":3386.905,"low":3381.325,"close":3381.335,"volume":null,"index":26},{"time":"2025-06-18 12:45:00+00:00","source_time":"2025-06-18 12:45:00+00:00","open":3381.315,"high":3385.665,"low":3378.745,"close":3381.915,"volume":null,"index":27},{"time":"2025-06-18 13:00:00+00:00","source_time":"2025-06-18 13:00:00+00:00","open":3381.885,"high":3385.635,"low":3381.505,"close":3384.115,"volume":null,"index":28},{"time":"2025-06-18 13:15:00+00:00","source_time":"2025-06-18 13:15:00+00:00","open":3384.145,"high":3387.755,"low":3382.805,"close":3386.225,"volume":null,"index":29},{"time":"2025-06-18 13:30:00+00:00","source_time":"2025-06-18 13:30:00+00:00","open":3386.375,"high":3389.645,"low":3385.215,"close":3388.845,"volume":null,"index":30},{"time":"2025-06-18 13:45:00+00:00","source_time":"2025-06-18 13:45:00+00:00","open":3388.815,"high":3388.815,"low":3384.648,"close":3386.485,"volume":null,"index":31},{"time":"2025-06-18 14:00:00+00:00","source_time":"2025-06-18 14:00:00+00:00","open":3386.505,"high":3391.698,"low":3385.368,"close":3390.898,"volume":null,"index":32},{"time":"2025-06-18 14:15:00+00:00","source_time":"2025-06-18 14:15:00+00:00","open":3390.865,"high":3395.225,"low":3390.385,"close":3394.995,"volume":null,"index":33},{"time":"2025-06-18 14:30:00+00:00","source_time":"2025-06-18 14:30:00+00:00","open":3395.035,"high":3396.648,"low":3391.615,"close":3392.548,"volume":null,"index":34},{"time":"2025-06-18 14:45:00+00:00","source_time":"2025-06-18 14:45:00+00:00","open":3392.465,"high":3393.475,"low":3389.545,"close":3391.998,"volume":null,"index":35},{"time":"2025-06-18 15:00:00+00:00","source_time":"2025-06-18 15:00:00+00:00","open":3391.998,"high":3392.198,"low":3383.575,"close":3384.735,"volume":null,"index":36},{"time":"2025-06-18 15:15:00+00:00","source_time":"2025-06-18 15:15:00+00:00","open":3384.885,"high":3386.848,"low":3373.545,"close":3382.348,"volume":null,"index":37},{"time":"2025-06-18 15:30:00+00:00","source_time":"2025-06-18 15:30:00+00:00","open":3382.255,"high":3388.655,"low":3382.255,"close":3387.355,"volume":null,"index":38},{"time":"2025-06-18 15:45:00+00:00","source_time":"2025-06-18 15:45:00+00:00","open":3387.355,"high":3389.948,"low":3385.005,"close":3386.635,"volume":null,"index":39},{"time":"2025-06-18 16:00:00+00:00","source_time":"2025-06-18 16:00:00+00:00","open":3386.645,"high":3389.135,"low":3385.198,"close":3385.455,"volume":null,"index":40},{"time":"2025-06-18 16:15:00+00:00","source_time":"2025-06-18 16:15:00+00:00","open":3385.515,"high":3388.848,"low":3381.085,"close":3387.155,"volume":null,"index":41},{"time":"2025-06-18 16:30:00+00:00","source_time":"2025-06-18 16:30:00+00:00","open":3387.035,"high":3388.735,"low":3386.298,"close":3387.798,"volume":null,"index":42},{"time":"2025-06-18 16:45:00+00:00","source_time":"2025-06-18 16:45:00+00:00","open":3387.798,"high":3392.648,"low":3387.525,"close":3392.535,"volume":null,"index":43},{"time":"2025-06-18 17:00:00+00:00","source_time":"2025-06-18 17:00:00+00:00","open":3392.485,"high":3394.498,"low":3390.225,"close":3390.348,"volume":null,"index":44},{"time":"2025-06-18 17:15:00+00:00","source_time":"2025-06-18 17:15:00+00:00","open":3390.348,"high":3392.445,"low":3389.735,"close":3392.085,"volume":null,"index":45},{"time":"2025-06-18 17:30:00+00:00","source_time":"2025-06-18 17:30:00+00:00","open":3392.135,"high":3393.015,"low":3390.898,"close":3391.525,"volume":null,"index":46},{"time":"2025-06-18 17:45:00+00:00","source_time":"2025-06-18 17:45:00+00:00","open":3391.525,"high":3392.255,"low":3390.605,"close":3390.745,"volume":null,"index":47}],"meta":{"source":"XAUUSD_M15_12h_2025-06-18_UTC.csv","rows":48,"volume_present":false,"columns":["Timestamp","open","high","low","close"],"mapping":{"timestamp":0,"open":1,"high":2,"low":3,"close":4},"mapping_mode":"header","timeframe":"M15","timezone":"UTC+00:00","interval_seconds":900,"gaps":0,"first_time":"2025-06-18 06:00:00+00:00","last_time":"2025-06-18 17:45:00+00:00"},"warnings":["Mã hóa utf-8-sig; phân cách ','.","Không có Volume: bỏ qua; nhận diện chỉ dùng OHLC."]}}];</script>
 <script>
 /*
  * MSAS Standalone — local-only API adapter.
@@ -1134,7 +1134,7 @@ Object.assign(UI.en,{
  lyCandidates:'Candidate swings (raw)',lyAdvPanels:'Internal structure panels',lyDiag:'Diagnostics mode',lyDiagOn:'On (?diagnostics=1)',lyDiagOff:'Off',
  langLabel:'Language',themeNote:'Chart colours are fixed: solid canvas, no grid.',exportJson:'Export analysis JSON',
  live_delayed:'DELAYED',live_market_closed:'MARKET CLOSED',followLive:'LIVE ▸',followLatest:'Latest ▸',followTitle:'Return to the newest candle and follow it',
- autoScale:'Auto Scale',autoScaleTitle:'Reset the price axis to automatic scaling (R, or double-click the price axis). The time window is not changed.',goLive:'Go to Live',goLatest:'Go to Latest',goLiveTitle:'Return the time window to the newest candle and follow it (End). The price scale is not changed.',yManual:'Y: Manual · Reset Auto',yManualTitle:'The price scale is fixed manually. Click to return to automatic scaling.',
+ autoScale:'Auto Scale',autoScaleTitle:'Reset the price axis to automatic scaling (R, or double-click the price axis). The time window is not changed.',goLive:'Go to Live',goLatest:'Go to Latest',goLiveTitle:'Return the time window to the newest candle and follow it (End). The price scale is not changed.',
  freshAge:'{age} ago',freshUnknown:'age n/a',
  live_cached:'CACHED',live_uncertain:'UNCERTAIN',live_unverified:'AGE UNKNOWN',
  contGaps:'{count} gap(s)',contUncertain:'gaps',contUncertainLong:'uncertain, {count} unresolved gap(s)',contContinuous:'continuous',
@@ -1157,7 +1157,7 @@ Object.assign(UI.vi,{
  lyCandidates:'Swing ứng viên (thô)',lyAdvPanels:'Bảng cấu trúc phụ',lyDiag:'Chế độ chẩn đoán',lyDiagOn:'Bật (?diagnostics=1)',lyDiagOff:'Tắt',
  langLabel:'Ngôn ngữ',themeNote:'Màu biểu đồ cố định: nền đặc, không lưới.',exportJson:'Xuất JSON phân tích',
  live_delayed:'TRỄ',live_market_closed:'THỊ TRƯỜNG ĐÓNG',followLive:'TRỰC TIẾP ▸',followLatest:'Mới nhất ▸',followTitle:'Quay về nến mới nhất và theo dõi',
- autoScale:'Tự động co giãn',autoScaleTitle:'Đặt lại trục giá về tự động co giãn (phím R, hoặc nhấp đúp trục giá). Không đổi cửa sổ thời gian.',goLive:'Về trực tiếp',goLatest:'Về nến mới nhất',goLiveTitle:'Đưa cửa sổ thời gian về nến mới nhất và theo dõi (phím End). Không đổi thang giá.',yManual:'Y: Thủ công · Đặt lại Tự động',yManualTitle:'Thang giá đang được cố định thủ công. Nhấp để quay về tự động co giãn.',
+ autoScale:'Tự động co giãn',autoScaleTitle:'Đặt lại trục giá về tự động co giãn (phím R, hoặc nhấp đúp trục giá). Không đổi cửa sổ thời gian.',goLive:'Về trực tiếp',goLatest:'Về nến mới nhất',goLiveTitle:'Đưa cửa sổ thời gian về nến mới nhất và theo dõi (phím End). Không đổi thang giá.',
  freshAge:'{age} trước',freshUnknown:'chưa có độ mới',
  live_cached:'BỘ NHỚ ĐỆM',live_uncertain:'CHƯA CHẮC',live_unverified:'CHƯA RÕ ĐỘ MỚI',
  contGaps:'thiếu {count} đoạn',contUncertain:'có đoạn thiếu',contUncertainLong:'chưa chắc chắn, {count} đoạn thiếu chưa bù',contContinuous:'liên tục',
@@ -1265,6 +1265,33 @@ Object.assign(UI.vi,{
  mssCancelMajor:'Major {which} {major} không còn là mức đang hiệu lực.',
  sideBelow:'thấp hơn',sideAbove:'cao hơn',
  mssGatedDetail:'Xác nhận sau Inside Bar: một nến ngoài phạm vi đã đóng cửa {side} biên nến mẹ {level} (Major gốc {major}, chờ từ {since}).'
+});
+// Feedback 5 F4: New York clock and the sessions indicator.
+Object.assign(UI.en,{
+ zoneUnknown:'time zone unknown',zoneShort:'no time zone',srcZone:'Time zone of the data',zoneRow:'Time zone of this file',zoneNone:'Not set',
+ zoneNote:'This file states no time zone, so its times are shown as written. Name the zone it was written in to see New York time and sessions. New York means that the written clock is New York wall time.',
+ gSessions:'Sessions',lySessions:'Session highs and lows',sessColor:'Line colour',
+ sess_asia:'Asia',sess_london:'London',sess_nyam:'NY AM',sess_nypm:'NY PM',
+ sessRow_asia:'Asia · 20:00-00:00',sessRow_london:'London · 02:00-05:00',sessRow_nyam:'New York AM · 09:30-11:00',sessRow_nypm:'New York PM · 13:30-16:00',
+ sessDays:'Days shown',sessLabels:'Names on the lines',sessStop:'End a line when the same session starts again',sessReset:'Default sessions',
+ sessNote:'New York time. A line starts at the candle that made the high or the low and ends at the first closed candle that touches it after the session.',
+ sessWhy_tf:'Not drawn: the indicator works on timeframes up to H4.',sessWhy_zone:'Not drawn: the time zone of this file is unknown. Set it under Data source & instrument.',
+ sessWhy_base:'Not drawn: exact session boundaries need candles of 30 minutes or less that divide half an hour.',
+ sessWhy_loading:'Loading M15 candles of this instrument.',sessWhy_failed:'M15 candles of this instrument are not available now; trying again.',
+ sessWhy_late:'The M15 candles are not up to date; trying again. The last good ones are shown.',sessWhy_short:'The M15 history of this instrument does not reach back far enough for every session.'
+});
+Object.assign(UI.vi,{
+ zoneUnknown:'chưa rõ múi giờ',zoneShort:'chưa rõ múi',srcZone:'Múi giờ của dữ liệu',zoneRow:'Múi giờ của file này',zoneNone:'Chưa đặt',
+ zoneNote:'File này không ghi múi giờ nên giờ được hiển thị đúng như trong file. Hãy chọn múi giờ của file để xem giờ New York và các phiên. New York nghĩa là giờ ghi trong file chính là giờ New York.',
+ gSessions:'Phiên giao dịch',lySessions:'Đỉnh và đáy của phiên',sessColor:'Màu đường',
+ sess_asia:'Á',sess_london:'London',sess_nyam:'NY sáng',sess_nypm:'NY chiều',
+ sessRow_asia:'Phiên Á · 20:00-00:00',sessRow_london:'London · 02:00-05:00',sessRow_nyam:'New York sáng · 09:30-11:00',sessRow_nypm:'New York chiều · 13:30-16:00',
+ sessDays:'Số ngày hiển thị',sessLabels:'Tên trên đường',sessStop:'Kết thúc đường khi cùng phiên đó bắt đầu lại',sessReset:'Phiên mặc định',
+ sessNote:'Theo giờ New York. Đường bắt đầu tại nến tạo đỉnh hoặc đáy và kết thúc tại nến đã đóng đầu tiên chạm vào mức đó sau khi phiên kết thúc.',
+ sessWhy_tf:'Không vẽ: chỉ báo hoạt động trên khung thời gian tới H4.',sessWhy_zone:'Không vẽ: chưa rõ múi giờ của file này. Hãy đặt trong mục Nguồn dữ liệu & mã.',
+ sessWhy_base:'Không vẽ: ranh giới phiên chính xác cần nến từ 30 phút trở xuống và chia hết nửa giờ.',
+ sessWhy_loading:'Đang tải nến M15 của mã này.',sessWhy_failed:'Hiện chưa lấy được nến M15 của mã này; đang thử lại.',
+ sessWhy_late:'Nến M15 chưa cập nhật; đang thử lại. Đang hiển thị dữ liệu tốt gần nhất.',sessWhy_short:'Lịch sử M15 của mã này không đủ xa cho mọi phiên.'
 });
 const KIND={
  en:{major_established:'MAIN · ESTABLISHED',major_continuation:'MAIN · CONTINUATION',major_reversal:'MSS · S+ STRONG',major_updated:'MAIN · LEVELS UPDATED',internal_established:'INTERNAL · IDENTIFIED',internal_reversal:'INTERNAL · REVERSAL',internal_confirmed:'INTERNAL · CONFIRMED',mss_weak:'MSS · C WEAK',cisd:'CISD · B EARLY',start:'REPLAY STARTED',inside:'INSIDE BAR',breakout:'MOTHER RANGE BREAK',swing:'LOCAL SWING',replace:'SWING REPLACEMENT',pair:'OPPOSITE SWING',classification:'STRUCTURE',trend:'TREND CHANGE',mss_pending:'MSS · PENDING',mss_cancelled:'MSS · PENDING CANCELLED'},
@@ -2787,6 +2814,336 @@ function future(candles,stepMs,index=candles.length-1){        // index: the new
 return {FRAMES,future,parseTime,formatTime,times,lastAtOrBefore,stepOf,frames,resample};
 });
 
+</script><script data-module="market_time.js">
+/* New York market time (Feedback 5, F4a): the ONE converter between candle time strings, instants and the New York clock.
+ *
+ * Presentation only: candle objects, ids, drawing anchors, exports, sync messages and engine input keep the source time. US rule, no Intl: EDT (UTC-4) from
+ * the 2nd Sunday of March 02:00 EST to the 1st Sunday of November 02:00 EDT; 1987-2006 1st Sunday of April to last Sunday of October (last Sunday of
+ * April before that). Daily and longer candles show their own trading date. A time without a zone is never guessed: it keeps the clock it is
+ * written in unless the user names the zone in Settings (stored per dataset in `msas.zone.v1`; 'NY' = the written clock is New York wall time).
+ * Loadable in Node: tests/test_fb5_market_time.js.
+ */
+(function(root,factory){
+ const api=factory(typeof module==='object'&&module.exports?require('./resample.js'):root.MSASResample);
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ root.MSASMarketTime=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(R){
+'use strict';
+const MIN=60000,HOUR=60*MIN,DAY=24*HOUR,KEY='msas.zone.v1';
+const ZONES=Object.freeze(['UTC','NY','UTC-08:00','UTC-07:00','UTC-06:00','UTC-05:00','UTC-04:00','UTC-03:00','UTC+01:00','UTC+02:00','UTC+03:00','UTC+04:00','UTC+05:30','UTC+07:00','UTC+08:00','UTC+09:00','UTC+10:00']);
+/* Midnight (as if UTC) of the n-th Sunday of a month; n=0: the last one. */
+function sunday(year,month,n){
+ if(!n){const last=Date.UTC(year,month+1,0);return last-new Date(last).getUTCDay()*DAY;}
+ const first=Date.UTC(year,month,1);return first+((7-new Date(first).getUTCDay())%7+7*(n-1))*DAY;
+}
+const years=new Map();
+/** The two instants of a year at which the New York clocks change: [to EDT, to EST]. */
+function changes(year){
+ let c=years.get(year);
+ if(!c)years.set(year,c=year>=2007?[sunday(year,2,2)+7*HOUR,sunday(year,10,1)+6*HOUR]:[sunday(year,3,year>=1987?1:0)+7*HOUR,sunday(year,9,0)+6*HOUR]);
+ return c;
+}
+/** Minutes east of UTC in New York at an instant: -300 (EST) or -240 (EDT). */
+function offset(ms){const c=changes(new Date(ms).getUTCFullYear());return ms>=c[0]&&ms<c[1]?-240:-300;}
+const abbr=ms=>offset(ms)===-240?'EDT':'EST';
+/** Instant -> the New York wall clock, as the epoch ms a UTC clock would show the same digits at. */
+const wall=ms=>ms+offset(ms)*MIN;
+/** The inverse. A wall time the clocks skip in March is the instant they skip to (02:00 -> 03:00 EDT); one that comes twice in November is the first. */
+function instant(w){const early=w+240*MIN;return offset(early)===-240?early:w+300*MIN;}
+const format=ms=>new Date(wall(ms)).toISOString().slice(0,16).replace('T',' ');
+/** 'UTC', 'UTC+07:00' or 'NY' -> itself in one spelling; anything else -> null. */
+function zone(z){
+ if(z==='NY')return z;
+ const m=/^(?:UTC|GMT)?([+-])(\d\d):?(\d\d)$/.exec(String(z??''));
+ if(!m)return z==='UTC'||z==='Z'||z==='GMT'?'UTC':null;
+ return +m[2]>14||+m[3]>59?null:m[2]+m[3]==='0000'?'UTC':'UTC'+m[1]+m[2]+':'+m[3];
+}
+const minutes=z=>z==='UTC'?0:(z[3]==='-'?-1:1)*(+z.slice(4,6)*60+ +z.slice(7));
+/**
+ * The clock of one dataset. meta = its metadata, first = the time text of its first candle, chosen = the zone the user named for it (used only when the
+ * file has none). zone: 'file' (every time text carries its offset), a zone, or null = unknown.
+ */
+function clock(meta,first,chosen=null){
+ const own=R.parseTime(first)?.offset!=null,z=own?'file':zone(meta?.timezone)||zone(chosen);
+ const daily=/^(D|W|MN)/.test(meta?.timeframe||'')||meta?.interval_seconds>=86400;
+ const lift=ms=>z==='NY'?instant(ms):ms-minutes(z)*MIN;
+ const at=text=>{const p=R.parseTime(text);return !p?null:p.offset!==null?p.ms:z&&z!=='file'?lift(p.ms):null;};
+ const stamp=text=>{if(daily)return String(text).slice(0,10);const ms=at(text);return ms===null?String(text).slice(0,16).replace('T',' '):format(ms);};
+ const memo=new WeakMap();
+ return {zone:z,known:z!==null,daily,instant:at,stamp,
+  /** Short label: HH:MM, or MM-DD for daily and longer candles. */
+  time:text=>daily?stamp(text).slice(5):stamp(text).slice(11),
+  /** 'EST' / 'EDT' of a time text; '' for a date or an unknown zone. */
+  abbr(text){const ms=daily?null:at(text);return ms===null?'':abbr(ms);},
+  /** Open / close instants of candles of this dataset, or null when the zone is unknown. */
+  times(candles,step){
+   const t=R.times(candles,step);if(z==='file'||!z)return z&&t;
+   let m=memo.get(candles);
+   if(!m||m.open.length!==t.open.length){const open=t.open.map(lift);m={open,close:open.map((o,i)=>Math.min(step>=HOUR?lift(t.open[i]+step):o+step,i+1<open.length?open[i+1]:Infinity))};memo.set(candles,m);}
+   return m;
+  }};
+}
+/* ---- the zone the user named for a dataset without one ---------------------------------------------------------------------------------------- */
+let zones={};const listeners=[];
+function clean(x){const out={};if(x&&typeof x==='object'&&!Array.isArray(x))for(const [id,z] of Object.entries(x))if(/^[\w.-]{1,120}$/.test(id)&&ZONES.includes(z))out[id]=z;return out;}
+function parse(raw){try{return clean(JSON.parse(raw).zones);}catch(_){return {};}}
+const changed=()=>{for(const f of listeners)f();};
+/** Take over the zones of the host page (chart 2) or of another tab; nothing is stored. */
+function adopt(x){const next=clean(x);if(JSON.stringify(next)===JSON.stringify(zones))return;zones=next;changed();}
+function setZone(id,z){
+ if((zones[id]??null)===(z||null))return;
+ const next={...zones};if(ZONES.includes(z))next[id]=z;else delete next[id];
+ zones=clean(next);try{localStorage.setItem(KEY,JSON.stringify({v:1,zones}));}catch(_){}
+ changed();
+}
+if(typeof window!=='undefined'&&typeof document!=='undefined'){
+ try{zones=parse(localStorage.getItem(KEY));}catch(_){}
+ window.addEventListener('storage',e=>{if(e.key===KEY)adopt(parse(e.newValue));});
+}
+const own=id=>Object.prototype.hasOwnProperty.call(zones,id)?zones[id]:null;
+return {KEY,ZONES,changes,offset,abbr,wall,instant,format,zone,clock,parse,zones:()=>({...zones}),zoneOf:own,setZone,adopt,onChange:f=>listeners.push(f)};
+});
+
+</script><script data-module="sessions.js">
+/* Sessions indicator (Feedback 5, F4b): highest High and lowest Low of the Asia, London, New York AM and New York PM sessions as dashed lines.
+ *
+ * Presentation only: never an engine input, never part of an export. `compute` is pure: its answer depends only on the candles that closed at or before
+ * `until` (the cursor), never on the order in which cursors were visited. studio.js calls render() once per drawn frame, below the candles and inside the
+ * plot clip; levels are kept per candle array + cursor, so a pan or a zoom only maps slots to pixels.
+ *
+ * A session needs candles that divide 30 minutes. Local data: the dataset as stored. Live data: the chart's own candles when they qualify and reach back
+ * far enough, else closed M15 candles of the same instrument (GET /api/live/companion: one shared, cached answer per instrument, no subscription),
+ * continued after the last of them with the chart's own candles where those are fine enough. Tests: tests/test_fb5_sessions.js.
+ */
+(function(root,factory){
+ const node=typeof module==='object'&&module.exports,api=factory(node?require('./resample.js'):root.MSASResample,node?require('./market_time.js'):root.MSASMarketTime);
+ if(node)module.exports=api;
+ root.MSASSessionsCore=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(R,MT){
+'use strict';
+const MIN=60000,HOUR=60*MIN,DAY=24*HOUR,M15=15*MIN,KEY='msas.sessions.v1',MAX_DAYS=5,SPACE=10;
+// Minutes after New York midnight. Colours: sampled from the owner's picture.
+const SESSIONS=Object.freeze([{id:'asia',from:1200,to:1440,color:'#df6b92'},{id:'london',from:120,to:300,color:'#55b9d1'},
+ {id:'nyam',from:570,to:660,color:'#762326'},{id:'nypm',from:810,to:960,color:'#3861f6'}]);
+const atLeast=(list,x)=>R.lastAtOrBefore(list,x-1)+1;                       // first index with list[i] >= x (whole ms)
+/** Can candles of this interval be told apart at the session boundaries? */
+const exact=(step,t)=>step>0&&30*MIN%step===0&&t.open.length>0&&t.open[0]%step===0;
+/**
+ * src = {open[],close[],candles[]} (instants, ascending); until = the instant known so far. Returns the levels, oldest session first:
+ * {session, side:'high'|'low', level, start, end, from, to, state} with from = index of the (earliest) candle that made the level and to = index of the
+ * candle at which the line ends, or null. state: running (session not over), open, mitigated, stopped (the same session started again; only with stop).
+ */
+function compute(src,until,{days=2,stop=false}={}){
+ const {open,close,candles}=src,n=R.lastAtOrBefore(close,until)+1,since=until-days*DAY,list=[];
+ if(!n)return [];
+ const today=Math.floor(MT.wall(until)/DAY)*DAY;
+ for(let day=today-(days+1)*DAY;day<=today;day+=DAY)for(const s of SESSIONS){
+  const start=MT.instant(day+s.from*MIN),end=MT.instant(day+s.to*MIN);
+  if(start<since||start>=until||open[0]>start)continue;                     // open[0] > start: the data begins inside it, its extreme is unknown
+  let hi=-1,lo=-1,first=-1;
+  for(let i=atLeast(open,start);i<n&&open[i]<end;i++){
+   if(close[i]>end)continue;
+   if(first<0)first=hi=lo=i;
+   if(candles[i].high>candles[hi].high)hi=i;
+   if(candles[i].low<candles[lo].low)lo=i;
+  }
+  if(first>=0)list.push({session:s.id,start,end,first,hi,lo});
+ }
+ list.sort((a,b)=>a.start-b.start);
+ const out=[];
+ list.forEach((s,k)=>{
+  const next=stop?list.find((x,j)=>j>k&&x.session===s.session):null,after=atLeast(open,s.end);
+  for(const side of ['high','low']){
+   const from=side==='high'?s.hi:s.lo,level=candles[from][side];let to=null,state=until<s.end?'running':'open';
+   if(state==='open')for(let i=after;i<n;i++)if(side==='high'?candles[i].high>=level:candles[i].low<=level){to=i;state='mitigated';break;}
+   if(next&&(to===null||next.first<to)){to=next.first;state='stopped';}
+   out.push({session:s.session,side,level,start:s.start,end:s.end,from,to,state});
+  }
+ });
+ return out;
+}
+/** Older closed M15 candles, continued with the chart's own ones. null = there is a hole between the two (then only one of them can be used). */
+function join(a,b,until){
+ const n=R.lastAtOrBefore(a.close,until)+1,end=n?a.close[n-1]:-Infinity,k=atLeast(b.open,end);
+ if(!n||b.open[0]>end)return null;
+ const put=f=>a[f].slice(0,n).concat(b[f].slice(k));
+ return {open:put('open'),close:put('close'),candles:put('candles')};
+}
+/** Which 8-day block of M15 candles holds the sessions before a cursor in the past: its end, on a 3-day grid (server: COMPANION_GRID). */
+const blockEnd=until=>Math.ceil(until/(3*DAY))*3*DAY;
+const defaults=()=>({days:2,labels:false,stop:false,...Object.fromEntries(SESSIONS.map(s=>[s.id,{on:true,color:s.color}]))});
+/** Stored or received settings -> valid ones, field by field. */
+function normalize(x){
+ const d=defaults();if(!x||typeof x!=='object')return d;
+ if(Number.isInteger(x.days)&&x.days>=1&&x.days<=MAX_DAYS)d.days=x.days;
+ for(const k of ['labels','stop'])if(typeof x[k]==='boolean')d[k]=x[k];
+ for(const s of SESSIONS){const v=x[s.id];if(!v||typeof v!=='object')continue;if(typeof v.on==='boolean')d[s.id].on=v.on;if(/^#[0-9a-f]{6}$/i.test(v.color))d[s.id].color=v.color.toLowerCase();}
+ return d;
+}
+const parse=raw=>{try{return normalize(JSON.parse(raw));}catch(_){return defaults();}};
+return {KEY,SESSIONS,MAX_DAYS,SPACE,M15,DAY,HOUR,exact,compute,join,blockEnd,defaults,normalize,parse};
+});
+
+(function(){
+'use strict';
+if(typeof document==='undefined')return;     // Node: only MSASSessionsCore is wanted
+const C=window.MSASSessionsCore,R=window.MSASResample,I=window.MSASI18N,{SESSIONS,M15,DAY,HOUR}=C;
+const t=(k,p)=>I.text(k,document.documentElement.lang==='vi'?'vi':'en',p);
+let cfg=C.defaults(),memo=null,reason='',drawn=[];const listeners=[],syncs=[];
+try{cfg=C.parse(localStorage.getItem(C.KEY));}catch(_){}
+const redraw=()=>window.MSASStudio?.redraw?.();
+/** Take over settings (chart 2 from its host, or another tab): nothing is stored. */
+function adopt(x){const n=C.normalize(x);if(JSON.stringify(n)===JSON.stringify(cfg))return;cfg=n;memo=null;for(const f of [...syncs,...listeners])f();redraw();}
+function set(change){adopt({...cfg,...change});try{localStorage.setItem(C.KEY,JSON.stringify({v:1,...cfg}));}catch(_){}}
+window.addEventListener('storage',e=>{if(e.key===C.KEY)adopt(C.parse(e.newValue));});
+
+/* ---- closed M15 candles next to a live chart ------------------------------------------------------------------------------------------------------
+ * One request at a time, asked for only while a drawn chart needs it. `head` is refreshed when the next M15 candle has closed (the server says when);
+ * a block in the past never changes. A failed answer keeps the last good candles and is tried again later and later. An answer for an instrument
+ * that is no longer on the chart is dropped. */
+const store=new Map(),stats={asks:0,failed:0,dropped:0};
+let inst='',sub='',want=null,timer=0,job=null,fails=0,parked=false,bucket=0,late=false;
+function plan(ms){clearTimeout(timer);timer=setTimeout(ask,ms);}
+function rest(){if(want===null)return;clearTimeout(timer);job?.abort();job=null;want=null;parked=false;}
+function need(instrument,subscription,key){
+ if(instrument!==inst){rest();store.clear();inst=instrument;fails=0;late=false;}
+ sub=subscription;if(key===want)return;
+ clearTimeout(timer);want=key;fails=0;
+ if(!job&&(key==='head'||!store.has(key)))plan(key==='head'?0:250);             // 250 ms: dragging the timeline does not ask for every block on the way
+}
+function read(body){                                                           // trust boundary: only plain, ordered numbers become candles
+ const d={open:[],close:[],candles:[]};
+ if(!Array.isArray(body?.rows))throw Error('rows');
+ for(const [o,high,low] of body.rows){
+  if(![o,high,low].every(Number.isFinite)||low>high||o%M15||d.open.length&&o<=d.open.at(-1))throw Error('row');
+  d.open.push(o);d.close.push(o+M15);d.candles.push({high,low});
+ }
+ return d;
+}
+async function ask(){
+ if(document.hidden){parked=true;return;}
+ const key=want,who=inst,ctl=job=new AbortController(),limit=setTimeout(()=>ctl.abort(),45000);let wait=null;
+ if(key===null){job=null;clearTimeout(limit);return;}
+ stats.asks++;
+ try{
+  const r=await fetch('/api/live/companion?subscription_id='+encodeURIComponent(sub)+(key==='head'?'':'&end='+key),{cache:'no-store',signal:ctl.signal});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const body=await r.json(),d=read(body);
+  if(job!==ctl||who!==inst){stats.dropped++;return;}
+  if(body.provider+':'+body.symbol!==who)throw Error('source');                 // the server just changed venue; the chart reloads and asks for that one
+  if(d.open.length||key!=='head'){store.delete(key);store.set(key,d);if(store.size>8)store.delete([...store.keys()].find(k=>k!=='head'&&k!==want));}
+  late=!!body.stale;fails=late?fails+1:0;
+  if(late||key==='head')wait=Math.max(1000,Math.min(60000,(Number(body.next_ms)||0)+300));
+ }catch(_){
+  if(job!==ctl)return;                                                         // given up on purpose
+  stats.failed++;late=true;wait=Math.min(300000,5000*2**fails++);
+ }finally{clearTimeout(limit);}
+ job=null;memo=null;redraw();
+ if(want!==key)plan(0);else if(wait!==null)plan(wait);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&parked){parked=false;ask();}});
+
+/* ---- drawing ------------------------------------------------------------------------------------------------------------------------------------- */
+/** The candles that decide the levels, and the instant known so far; null + `reason` when there are none. */
+function source(q){
+ reason='';
+ const own=q.clock.times(q.candles,q.step);
+ if(q.step>4*HOUR||q.clock.daily)reason='tf';else if(!own)reason='zone';
+ if(reason){rest();return null;}
+ const until=own.close[q.current];
+ if(!q.live){
+  rest();const step=R.stepOf(q.base),c=q.base.candles,b=q.clock.times(c,step);
+  if(!C.exact(step,b)){reason='base';return null;}
+  return {src:{...b,candles:c},until};
+ }
+ const fine=C.exact(q.step,own),mine={open:own.open,close:own.close,candles:q.candles},span=cfg.days*DAY;
+ if(fine&&own.open[0]<=until-span){rest();return {src:mine,until};}
+ const m=q.meta||{},newest=own.close.at(-1),key=until>newest-2.5*DAY?'head':C.blockEnd(until);
+ need(m.provider+':'+m.symbol,q.id.slice(5),key);
+ const d=store.get(key);
+ if(d&&key==='head'&&newest-d.close.at(-1)>=M15&&bucket!==Math.floor(newest/M15)){bucket=Math.floor(newest/M15);if(!job)plan(300);}     // this chart saw an M15 candle close first
+ if(!d?.open.length){reason=d?'short':late?'failed':'loading';     // empty: the venue does not keep candles that old
+  return fine?{src:mine,until}:null;}
+ const now=q.head?Math.max(until,d.close.at(-1)):until,both=fine?C.join(d,mine,now):null;
+ if(late)reason='late';else if(d.open[0]>until-span)reason='short';
+ return {src:both||(fine?mine:d),until:now};
+}
+/** Slot of source candle k on this chart: the chart candle that shows it; `hit` picks the exact one when the chart is finer than the source. */
+function slot(q,own,src,k,hit){
+ const a=src.open[k],b=src.close[k];
+ if(a>=own.close[q.current])return q.current+Math.max(1,Math.floor(R.future(q.candles,q.step,q.current).slot(a-own.open[q.current])));
+ const i=R.lastAtOrBefore(own.open,a,q.current);
+ for(let j=Math.max(0,i);j<=q.current&&own.open[j]<b;j++)if(own.open[j]>=a&&hit(q.candles[j]))return j;
+ return i;
+}
+function levels(q){
+ const key=[q.candles,q.candles.length,q.current,q.rev,q.clock,q.head,q.base];
+ if(memo&&memo.key.every((x,i)=>x===key[i]))return memo.list;
+ const s=source(q);let list=[];
+ if(s){
+  const own=q.clock.times(q.candles,q.step);
+  list=C.compute(s.src,s.until,cfg).filter(l=>cfg[l.session].on).map(l=>{
+   const same=c=>c[l.side]===l.level,over=c=>l.side==='high'?c.high>=l.level:c.low<=l.level;
+   return {...l,a:slot(q,own,s.src,l.from,same),b:l.to===null?null:slot(q,own,s.src,l.to,l.state==='mitigated'?over:()=>true),
+    made:s.src.open[l.from],ended:l.to===null?null:s.src.open[l.to]};
+  });
+ }
+ memo={key,list};status();return list;
+}
+const DASH=[6,7],PERIOD=13;   // another period than MH/ML (7+4): on one level each shows through the other's gaps
+/** studio.js draw(): below the candles, already clipped to the plot. q: see the call. */
+function render(ctx,g,q){
+ drawn=[];
+ if(!q.on||q.hidden){rest();memo=null;reason=q.on?reason:'off';status();return;}
+ const dpr=ctx.getTransform().a||1,right=g.left+g.innerW;
+ ctx.save();ctx.lineWidth=1;ctx.setLineDash(DASH);ctx.font='9px ui-monospace,monospace';ctx.textAlign='left';
+ for(const l of levels(q)){
+  const y=(Math.round((g.yAt(l.level)-.5)*dpr))/dpr+.5,from=l.a<0?g.left:g.xAt(l.a);
+  const x2=Math.min(right,l.b===null?g.xAt(q.current+C.SPACE):Math.max(g.xAt(l.b),from+g.step/2));
+  const x1=from<g.left?from+Math.ceil((g.left-from)/PERIOD)*PERIOD-PERIOD:from;            // off-screen starts keep the phase of their dashes
+  if(y<g.top||y>g.bottom||x2<=g.left||x1>=x2)continue;
+  const color=cfg[l.session].color,text=cfg.labels?t('sess_'+l.session)+' '+(l.side==='high'?'H':'L'):'';
+  ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
+  if(text){ctx.fillStyle=color;ctx.fillText(text,Math.max(g.left,x1)+3,l.side==='high'?y-4:y+10);}
+  drawn.push({session:l.session,side:l.side,level:l.level,state:l.state,made:l.made,ended:l.ended,a:l.a,b:l.b,x1:Math.max(g.left,x1),x2,y,color,text});
+ }
+ ctx.restore();
+}
+
+/* ---- settings (built into the drawer by settings.js) ------------------------------------------------------------------------------------------------ */
+let line=null,shown=null;
+function status(){
+ const text=reason&&reason!=='off'?t('sessWhy_'+reason):'';
+ if(line&&text!==shown){shown=text;line.textContent=text;line.hidden=!text;}
+}
+function settings(sec){
+ const el=(tag,p={},...kids)=>{const e=Object.assign(document.createElement(tag),p);e.append(...kids);return e;};
+ const word=k=>{const e=el('span',{textContent:t(k)});e.dataset.i18n=k;return e;};
+ const toggle=(id,on)=>{const i=el('input',{type:'checkbox',id});i.setAttribute('role','switch');i.addEventListener('change',()=>on(i.checked));return i;};
+ line=el('p',{id:'sessStatus',className:'set-note'});line.setAttribute('role','status');
+ const rows=SESSIONS.map(s=>{
+  const color=el('input',{type:'color',id:'sessColor_'+s.id}),on=toggle('sess_'+s.id,v=>set({[s.id]:{...cfg[s.id],on:v}}));
+  color.dataset.i18nAria='sessColor';color.setAttribute('aria-label',t('sessColor'));
+  color.addEventListener('input',()=>set({[s.id]:{...cfg[s.id],color:color.value}}));
+  syncs.push(()=>{color.value=cfg[s.id].color;on.checked=cfg[s.id].on;});
+  const label=el('label',{className:'sess-name'},word('sessRow_'+s.id));label.htmlFor=on.id;
+  return el('div',{className:'set-row'},label,color,on);
+ });
+ const days=el('select',{id:'sessDays'},...Array.from({length:C.MAX_DAYS},(_,i)=>new Option(String(i+1),String(i+1))));
+ days.addEventListener('change',()=>set({days:Number(days.value)}));
+ const labels=toggle('sessLabels',v=>set({labels:v})),stop=toggle('sessStop',v=>set({stop:v}));
+ const reset=el('button',{type:'button',id:'sessReset',className:'upload-btn',textContent:t('sessReset')});reset.dataset.i18n='sessReset';
+ reset.addEventListener('click',()=>set(C.defaults()));
+ syncs.push(()=>{days.value=String(cfg.days);labels.checked=cfg.labels;stop.checked=cfg.stop;});
+ const row=(k,i)=>el('label',{className:'set-row'},word(k),i),note=word('sessNote');note.className='set-note';
+ sec.append(line,...rows,row('sessDays',days),row('sessLabels',labels),row('sessStop',stop),note,reset);
+ for(const f of syncs)f();
+ shown=null;status();
+}
+window.MSASSessions={render,settings,relabel(){shown=null;status();},get:()=>structuredClone(cfg),set,adopt,onChange:f=>listeners.push(f),refresh:()=>{if(want!==null&&!job)plan(0);},
+ state:()=>({reason,lines:structuredClone(drawn),levels:structuredClone(memo?.list||[]),want,instrument:inst,asking:!!job,last:store.get(want)?.close.at(-1)??null,...stats})};
+})();
+
 </script><script data-module="layout.js">
 /* MSAS chart layout (Feedback 4 B): one chart, two left/right, or two top/bottom, with TradingView-style sync switches.
  *
@@ -2846,6 +3203,7 @@ const READ={
  hello:()=>({}),active:()=>({}),want:()=>({}),
  config:m=>({sync:switches(m.sync),lang:m.lang==='vi'?'vi':'en',series:String(m.series||'').slice(0,200),
   layers:isObj(m.layers)?Object.fromEntries(Object.entries(m.layers).filter(([k,v])=>/^[A-Za-z]{1,40}$/.test(k)&&typeof v==='boolean')):{},
+  ...(isObj(m.sess)?{sess:m.sess}:{}),...(isObj(m.zones)?{zones:m.zones}:{}),
   struct:isObj(m.struct)&&num(m.struct.minPct)&&num(m.struct.maxPct)?{minPct:m.struct.minPct,maxPct:m.struct.maxPct}:null}),
  source:m=>source(m)&&clock(m)?{...source(m),...clock(m),zone:typeof m.zone==='string'?m.zone.slice(0,40):null,fallback:m.fallback===true}:null,
  open:m=>{const id=m.id===null?null:idOk(m.id)?m.id:undefined,tf=m.tf===null?null:tfOk(m.tf)?m.tf:undefined;
@@ -2899,7 +3257,7 @@ Object.assign(I.UI.en,{
  syncNeedsTwo:'Choose two charts to use the sync switches.',
  clockMixed:'Crosshair and range are not synced: only one of the two charts states its time zone, so their times cannot be compared.',
  clockFile:'Neither file states a time zone. The charts are aligned by the clock written in the files; check that both use the same zone.',
- clockZones:'The time zones differ ({a} / {b}). The charts are aligned by absolute time.',
+ clockZones:'The files are written in different time zones ({a} / {b}). The charts are aligned by absolute time and both show New York time.',
  paneTitle:'Chart 2',paneDivider:'Resize the two charts (arrow keys, double-click for equal size)',
  rangeLimited:'Range limited by zoom or data',rangeWait:'Waiting for the other chart…',rangeNone:'No closed candle here at the time shown in the other chart.',
  frameLabel:'Timeframe',frameNone:'{tf}: no complete candle in this data',frameFrom:'from {tf}',frameMissing:'{count} missing',
@@ -2914,7 +3272,7 @@ Object.assign(I.UI.vi,{
  syncNeedsTwo:'Chọn hai biểu đồ để dùng các công tắc đồng bộ.',
  clockMixed:'Không đồng bộ con trỏ và vùng hiển thị: chỉ một trong hai biểu đồ có múi giờ nên không thể so sánh thời gian.',
  clockFile:'Cả hai file đều không ghi múi giờ. Hai biểu đồ được căn theo giờ ghi trong file; hãy kiểm tra chúng dùng cùng múi giờ.',
- clockZones:'Múi giờ khác nhau ({a} / {b}). Hai biểu đồ được căn theo thời gian tuyệt đối.',
+ clockZones:'Hai file ghi theo múi giờ khác nhau ({a} / {b}). Hai biểu đồ được căn theo thời gian tuyệt đối và đều hiển thị giờ New York.',
  paneTitle:'Biểu đồ 2',paneDivider:'Đổi kích thước hai biểu đồ (phím mũi tên, nhấp đúp để chia đều)',
  rangeLimited:'Vùng hiển thị bị giới hạn bởi mức zoom hoặc dữ liệu',rangeWait:'Đang chờ biểu đồ kia…',rangeNone:'Chưa có nến nào đóng tại thời điểm đang xem ở biểu đồ kia.',
  frameLabel:'Khung thời gian',frameNone:'{tf}: dữ liệu chưa đủ một nến hoàn chỉnh',frameFrom:'từ {tf}',frameMissing:'thiếu {count}',
@@ -2956,6 +3314,7 @@ const ON={
   const was=st.sync;st.sync=m.sync;hostSeries=m.series;
   if(html.lang!==m.lang){$('languageSelect').value=m.lang;$('languageSelect').dispatchEvent(new Event('change',{bubbles:true}));}
   window.MSASSettings?.adopt?.(m.layers,m.struct);
+  if(m.sess)window.MSASSessions?.adopt(m.sess);if(m.zones)window.MSASMarketTime?.adopt(m.zones);       // both check every field themselves
   dropped(was);
  },
  source(m){
@@ -2972,7 +3331,8 @@ const ON={
 };
 function sendConfig(){
  if(PANE2)return;
- post('config',{sync:st.sync,lang:html.lang,series:series(),layers:{...window.MSASSettings?.layers},struct:window.MSASSettings?.structure?.get()||null});
+ post('config',{sync:st.sync,lang:html.lang,series:series(),layers:{...window.MSASSettings?.layers},struct:window.MSASSettings?.structure?.get()||null,
+  sess:window.MSASSessions?.get()||null,zones:window.MSASMarketTime?.zones()||null});
 }
 const series=()=>mine?mine.id+'|'+mine.tf:'';
 const listNow=()=>[...$('datasetSelect').options].map(o=>o.value).filter(v=>!v.startsWith('live:')).join('|');
@@ -3092,27 +3452,31 @@ function crossMoved(instant){
  if(!crossFrame)crossFrame=requestAnimationFrame(()=>{crossFrame=0;if(crossNext===crossSent)return;crossSent=crossNext;post('cross',crossSent===null?{t:null}:{t:crossSent,base:mine.base,known:mine.known});});
 }
 /** studio.js, every drawn frame: the candle now under a resting pointer (null = none), as this chart's own crosshair shows it. */
-function hovered(i){if(aiming&&st.sync.crosshair&&two()&&mine)crossMoved(i===null||cover||!crosshairOn()?null:S().times().open[i]);}
+function hovered(i){if(aiming&&st.sync.crosshair&&two()&&mine)crossMoved(i===null||cover||!crosshairOn()?null:openOf(i));}
+const openOf=i=>S().times().open[i]??S().forming()?.open??null;
 const crosshairOn=()=>$('toolCrosshair').getAttribute('aria-pressed')==='true';
 function watchPointer(){
- const c=$('chart');
- c.addEventListener('mousemove',ev=>{
+ const c=$('chart'),aim=ev=>{
   aiming=!ev.buttons;if(!st.sync.crosshair||!two()||!mine)return;
   const g=S().geo(),r=c.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;if(!g)return;
-  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&y>=g.top&&y<=g.bottom&&x>=g.left&&i>=g.first&&i<g.first+g.count&&i<=S().cursor();
-  crossMoved(ok?S().times().open[i]:null);
- });
+  const i=Math.floor((x-g.left)/g.step)+g.first,ok=crosshairOn()&&!cover&&!ev.buttons&&y>=g.top&&y<=g.bottom&&x>=g.left&&i>=g.first&&i<g.first+g.count&&!!S().at(i);
+  crossMoved(ok?openOf(i):null);
+ };
+ c.addEventListener('mousemove',aim);c.addEventListener('mouseup',aim);   // released after a drag: the pointer rests again
  c.addEventListener('mouseleave',()=>{aiming=false;if(crossSent!==null||crossNext!==null)crossMoved(null);});
 }
 // The mark is one DOM element over the canvas: a synced crosshair never redraws the other chart's candles.
 function paintMark(){
  let el=$('syncCross');const s=S(),g=s?.geo();
- let i=-1;if(mark!==null&&st.sync.crosshair&&two()&&g&&!cover&&crosshairOn())i=C.candleAt(s.times(),mark,s.cursor());
- if(i<0||i<g.first||i>=g.first+g.count){if(el)el.hidden=true;return;}
+ let i=-1;if(mark!==null&&st.sync.crosshair&&two()&&g&&!cover&&crosshairOn()){
+  i=C.candleAt(s.times(),mark,s.cursor());const f=i<0&&s.forming();if(f&&mark>=f.open&&mark<f.close)i=s.cursor()+1;   // still forming here: what this chart draws now
+ }
+ if(i<0||i<g.first||i>=g.first+g.count){if(el)el.hidden=true;s?.mark(null);return;}
  if(!el){el=document.createElement('div');el.id='syncCross';el.className='sync-cross';el.setAttribute('aria-hidden','true');el.append(document.createElement('i'),document.createElement('b'));$('chartBox').append(el);}
  el.hidden=false;el.dataset.index=String(i);
  el.style.cssText=`left:${g.xAt(i)-g.step/2}px;width:${g.step}px;top:${g.top}px;height:${g.bottom-g.top}px`;
- el.lastChild.textContent=s.candles()[i].time.slice(0,16).replace('T',' ');
+ el.lastChild.textContent=s.stamp(s.at(i).time);
+ s.mark(i);                                                        // the same candle's box and O/H/L/C (studio.js)
 }
 // Things a switched-off sync leaves behind are removed at once.
 function dropped(was){
@@ -3266,6 +3630,7 @@ function startHost(){
  for(const type of ['pointerdown','focusin'])document.addEventListener(type,ev=>{if(two()&&!own(ev.target)&&ev.target!==frame)setActive(1);},true);
  window.addEventListener('blur',()=>{if(frame&&document.activeElement===frame)setActive(2);});
  window.MSASSettings?.onChange(sendConfig);window.MSASSettings?.structure?.onChange(sendConfig);
+ window.MSASSessions?.onChange(sendConfig);window.MSASMarketTime?.onChange(sendConfig);
 }
 function startPane(){
  $('layoutMenu').remove();$('chartBox').append($('importToast'));
@@ -3927,7 +4292,7 @@ const ICON={undo:'M9 7H4V2m0 5a9 9 0 1 1-1 7',redo:'M15 7h5V2m0 5a9 9 0 1 0 1 7'
  gear:'M4 7h10m4 0h2M4 17h2m4 0h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',copy:'M9 9h11v11H9zM15 9V4H4v11h5',trash:'M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',x:'M6 6l12 12M18 6 6 18'};
 const clone=v=>JSON.parse(JSON.stringify(v));
 const newId=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-let tool='cursor',items=[],base=[],key=null,selected=null,draft=null,drag=null,consume=false,swallow=false,clearing=false,pressed=null;
+let tool='cursor',items=[],base=[],key=null,selected=null,draft=null,drag=null,consume=false,swallow=false,pressed=null;
 let hidden=false,undo=[],redo=[],geo=null,info=null,editor=null,map=null,mapFor=null;
 let armed=null;                                            // look of the active tool before the first click
 let pointer=null,mods={shift:false,invert:false},snap=null,axis=null;   // last pointer position and what the magnet / Shift made of it
@@ -4220,7 +4585,7 @@ function track(evt){pointer={...local(evt),touch:evt.pointerType==='touch',over:
 // remove that chart's drawing. So a press the drawing tools take moves the focus here itself.
 function takeFocus(){document.activeElement?.blur?.();window.focus();}
 function onDown(evt){
- consume=clearing=false;pressed=null;
+ consume=false;pressed=null;
  if(ownUi(evt))return;
  if(!geo||evt.button!==0||evt.isPrimary===false||!info?.candles.length)return;
  togglePresets(false);   // it would cover the next drawing
@@ -4239,7 +4604,7 @@ function onDown(evt){
   drag={mode:'create',x:p.x,y:p.y};update();placeBar();return;
  }
  const sel=chosenItem(),h=sel?handleAt(sel,p):-1,target=h>=0||sel&&hit(sel,p)?sel:topmost(p);
- if(!target){if(selected){closeSettings(true);selected=null;clearing=true;refresh();}return;}   // empty chart: normal pan; a click seeks only when it did not deselect
+ if(!target){if(selected){closeSettings(true);selected=null;refresh();}return;}   // empty chart: normal pan
  consume=true;evt.preventDefault();evt.stopPropagation();takeFocus();
  if(selected!==target.id)closeSettings(true);
  selected=pressed=target.id;lastType=target.type;
@@ -4293,8 +4658,8 @@ function cancelDrag(){
  drag=null;draft=null;snap=axis=null;refresh();paintLayer();
 }
 function block(evt){
- if(evt.type==='dblclick'?swallow:consume||tool!=='cursor'||clearing&&evt.type==='click'){evt.stopPropagation();evt.preventDefault?.();}
- if(evt.type==='click'){swallow=consume;consume=clearing=false;}
+ if(evt.type==='dblclick'?swallow:consume||tool!=='cursor'){evt.stopPropagation();evt.preventDefault?.();}
+ if(evt.type==='click'){swallow=consume;consume=false;}
  else if(evt.type==='dblclick'&&pressed&&chosenItem()?.id===pressed)editItem(chosenItem());
 }
 // Double click: a one-line note is edited in place, everything else opens its settings.
@@ -4426,13 +4791,13 @@ function bounds(d){
  if(d.type==='fib')for(const l of C.fibLevels(d)){const y=geo.yAt(l.price);r.y1=Math.min(r.y1,y);r.y2=Math.max(r.y2,y);}
  return r;
 }
-// The candle tooltip (studio.js: about 190 x 155 px at pointer +15 / -53, kept inside the box) stays away while the pointer is on the
+// The candle tooltip (studio.js tipAt: about 190 x 155 px) stays away while the pointer is on the
 // selected drawing and wherever it would lie under the floating toolbar.
 let barBox=null;
 function syncTip(){
  const d=barBox&&pointer&&chosenItem();let off=false;
  if(d){
-  const x=Math.max(8,Math.min(geo.w-194,pointer.x+15)),y=Math.max(8,Math.min(geo.h-205,pointer.y-53));
+  const {x,y}=geo.tip(pointer,190);
   off=handleAt(d,pointer)>=0||hit(d,pointer)||x<barBox.x+barBox.w&&x+194>barBox.x&&y<barBox.y+barBox.h&&y+160>barBox.y;
  }
  document.body.classList.toggle('draw-tip-off',off);
@@ -4632,6 +4997,7 @@ if(document.readyState==='complete')wireToggle();else document.addEventListener(
  *    existing user sees exactly what they saw. v1 is converted to v2 only when the user next changes something.
  *  - No prefs and no "seen" stamp but older MSAS traces (feed / language / drawings keys): an upgrade of an install that
  *    never opened Settings. It keeps the view it had (LEGACY_DEFAULTS is stored once). Only a clean browser profile starts compact.
+ *  - `sessions` (Feedback 5) is ON in every default, so an existing user gets it too: a stored choice from before has no such key.
  *  - Corrupt / unreadable data falls back to DEFAULTS; the raw text is kept under `msas.prefs.v1.corrupt` (never lost silently).
  *  - Schema 3 (feedback UI-05 / LOG-01): the three reversal layers S+ (`major_reversal`), C (`mss_weak`) and B (`cisd`) are ONE layer,
  *    `reversal` ("Major reversal (MSS/CISD)", default ON). Stored old keys still load and are dropped on the next write: the new layer is
@@ -4651,13 +5017,13 @@ const KEY='msas.prefs.v1',SEEN='msas.prefs.seen',SCHEMA=3;
 // Owner decision (feedback slide 2): one active reversal annotation; C stays in the audit list only. Advanced layers stay opt-in.
 const DEFAULTS=Object.freeze({
  mhml:true,internal:false,fvg:false,fvgZones:false,inside:false,raw:false,
- reversal:true,
+ reversal:true,sessions:true,
  volume:false,priceLabels:true,drawTools:false,advancedPanels:false
 });
 // What V7 (schema 1) showed by default; also the "Full analysis" preset.
 const LEGACY_DEFAULTS=Object.freeze({
  mhml:true,internal:true,fvg:true,fvgZones:false,inside:true,raw:false,
- reversal:true,
+ reversal:true,sessions:true,
  volume:false,priceLabels:true,drawTools:true,advancedPanels:true
 });
 const KEYS=Object.keys(DEFAULTS);
@@ -4757,7 +5123,7 @@ const Core=window.MSASPrefsCore;
 const {KEY,SEEN,DEFAULTS,LEGACY_DEFAULTS,DELAYED_MS,STALE_MS}=Core;
 const classify=Core.classifyLive;
 const $=id=>document.getElementById(id);
-const I=window.MSASI18N;
+const I=window.MSASI18N,MT=window.MSASMarketTime;
 const lang=()=>document.documentElement.lang==='vi'?'vi':'en';
 const t=(k,p)=>I.text(k,lang(),p);
 
@@ -4821,6 +5187,7 @@ const GROUPS=[
  {id:'source',title:'gSource',open:false,build:buildSource},
  {id:'chart',title:'gChart',open:true,pre:buildPresets,rows:[['volume','lyVolume'],['priceLabels','lyPrices'],['inside','lyInside']]},
  {id:'structure',title:'gStructure',open:true,rows:[['mhml','lyMhml'],['internal','lyInternal'],['reversal','lyReversal'],['fvg','lyFvg'],['fvgZones','lyFvgZones']],build:buildStructure},
+ {id:'sessions',title:'gSessions',open:false,rows:[['sessions','lySessions']],build:sec=>window.MSASSessions?.settings(sec)},
  {id:'drawings',title:'gDrawings',open:false,rows:[['drawTools','lyDrawTools']],note:'lyDrawNote'},
  {id:'appearance',title:'gAppearance',open:false,build:buildAppearance},
  {id:'advanced',title:'gAdvanced',open:false,rows:[['raw','lyCandidates'],['advancedPanels','lyAdvPanels']],build:buildAdvanced}
@@ -4869,11 +5236,17 @@ function buildStructure(sec){
 let syncStructure=()=>{},relabelStructure=()=>{};
 function buildSource(sec){
  const dl=document.createElement('dl');dl.className='set-info';
- for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh'],['continuity','srcContinuity']]){
+ for(const [id,key] of [['dataset','srcDataset'],['provider','srcProvider'],['symbol','srcSymbol'],['timeframe','srcTimeframe'],['zone','srcZone'],['transport','srcTransport'],['status','srcStatus'],['fresh','srcFresh'],['continuity','srcContinuity']]){
   const dt=document.createElement('dt');dt.dataset.i18n=key;dt.textContent=t(key);
   const dd=document.createElement('dd');dd.id='srcInfo_'+id;dd.className='mono';dd.textContent='—';dl.append(dt,dd);
  }
  sec.append(dl);
+ // A dataset without a time zone: the user may name it (kept per dataset); it is never guessed.
+ const l=document.createElement('label');l.className='set-row';l.id='zoneRow';
+ const sel=document.createElement('select');sel.id='dataZone';sel.append(new Option(t('zoneNone'),''));sel.options[0].dataset.i18n='zoneNone';
+ for(const z of MT.ZONES)sel.append(new Option(z==='NY'?'New York':z,z));
+ sel.addEventListener('change',()=>{const info=window.MSASStudio?.sourceInfo();if(info?.zoneOpen)MT.setZone(info.base,sel.value||null);});
+ l.append(span('zoneRow'),sel);const note=span('zoneNote','set-note');note.id='zoneNote';sec.append(l,note);
 }
 function buildAppearance(sec){
  const l=document.createElement('label');l.className='set-row';
@@ -4959,7 +5332,7 @@ function syncExternal(){
 function relabel(){
  if(!dialog)return;
  for(const e of dialog.querySelectorAll('[data-i18n]'))e.textContent=t(e.dataset.i18n);
- relabelStructure();
+ relabelStructure();window.MSASSessions?.relabel();
  for(const e of dialog.querySelectorAll('[data-i18n-aria]'))e.setAttribute('aria-label',t(e.dataset.i18nAria));
  $('settingsClose').setAttribute('aria-label',t('settingsClose'));
  syncExternal();refreshSource();renderBadge();renderAbout();
@@ -5034,6 +5407,7 @@ function refreshSource(){
  if(!dialog)return;
  const info=window.MSASStudio?.sourceInfo?.()||{},view=currentView(),set=(id,v)=>{const e=$('srcInfo_'+id);if(e)e.textContent=v||t('srcNone');};
  set('dataset',info.name);set('provider',info.provider);set('symbol',info.symbol);set('timeframe',info.timeframe);
+ set('zone',info.zoneOpen?t('zoneUnknown'):info.zone);$('zoneRow').hidden=$('zoneNote').hidden=!info.zoneOpen;$('dataZone').value=info.zoneOpen&&MT.zoneOf(info.base)||'';
  set('transport',view?transportText(view.transport):t('transportReplay'));
  set('status',view?stateLabel(classify(view)):t('transportReplay'));
  set('fresh',view&&view.freshness_ms!=null?ageText(view.freshness_ms):'');
@@ -5076,6 +5450,235 @@ window.MSASSettings={
  explicit:()=>({...explicit}),status:()=>prefStatus,view:presetOf,
  onChange:f=>listeners.push(f),setLiveStatus,classify,liveState,liveLabel,liveInfo,delayedMs:DELAYED_MS,staleMs:STALE_MS
 };
+})();
+
+</script><script data-module="notify_panel.js">
+/* Feedback 5, section N: alert channels (Telegram, Gmail, Zalo) of the server. Self-contained: own strings (EN / VI), own dialog, one link
+ * appended to the Settings drawer. It talks only to /api/notify/* of this server. Secrets are never typed, shown or stored here: they are
+ * environment variables of the server (docs/notify/SETUP_CHANNELS_VI.md). Every server text is written with textContent. */
+(function(){
+'use strict';
+if(/[?&]pane=2(&|$)/.test(location.search))return;            // chart 2 follows the host page
+const S={
+ en:{title:'Notifications',open:'Notifications (Telegram, Gmail, Zalo)…',close:'Close',refresh:'Refresh',
+  intro:'Alerts are sent by the MSAS server, also when no browser is open. Tokens and passwords are set as environment variables on the server computer, never here.',
+  offline:'This is the single-file offline version. It cannot send alerts. Use the MSAS server version (python run.py).',
+  desktop:'The desktop app does not send alerts. Use the MSAS server version (python run.py) on a computer that stays on.',
+  not_in_build:'This server build has no alert module. Use the MSAS server version (python run.py).',
+  off:'Alerts are switched off. Set notifications.enabled = true in msas.config.json, switch on at least one channel, then restart MSAS.',
+  realtime_off:'Live data is off, so there is nothing to alert about. Set realtime.enabled = true in msas.config.json and restart MSAS.',
+  not_started:'Alerts did not start. Look at the server window for the reason.',
+  noServer:'The server does not answer.',auth:'Sign-in needed: open MSAS with your access link again.',guide:'Step-by-step guide: docs/notify/SETUP_CHANNELS_VI.md',
+  running:'Alerts are running.',telegram:'Telegram',email:'Gmail / e-mail',zalo:'Zalo',
+  stReady:'Ready',stOff:'Off in msas.config.json',stSecret:'Secret missing on the server',stHeld:'On hold',
+  hold_auth:'The token or App Password was refused. Create a new one, set the environment variable and restart MSAS.',
+  hold_quota:'The sending limit of the account is used up. Waiting alerts go out later or expire.',
+  hold_unreachable:'The service cannot be reached. MSAS tries again by itself.',
+  retryAt:'Next try: {t}',lastOk:'Last success: {t}',never:'never',lastErr:'Last error: {e}',pollErr:'Reading the bot failed: {e}',
+  counts:'Waiting {p} · Unclear {u} · Not delivered {d}',
+  linkBot:'Create linking code',linkMail:'Send code',confirm:'Confirm',address:'E-mail address',code:'Code from the mail',
+  codeShown:'Send this message to your bot within 10 minutes:',mailSent:'A code was sent to {a}. Enter it below within 10 minutes.',linked:'Linked.',
+  dests:'Linked destinations',noDest:'Nothing is linked yet. Link a channel above.',paused:'Paused',active:'Active',
+  test:'Send test',pause:'Pause',resume:'Resume',unlink:'Unlink',unlinkAsk:'Unlink {a}? It will get no more alerts.',testOk:'Test sent. Look at your phone or inbox.',
+  kinds:'Alerts',lang:'Language',quiet:'Quiet hours',from:'From',to:'To',quietNote:'In this computer\'s time (UTC{o}). Low-priority alerts are dropped, the others are sent when quiet hours end.',
+  watch:'Watchlist',watchNote:'One series per line: provider symbol timeframe, for example: binance BTCUSDT M15. Empty = the series MSAS starts automatically.',
+  save:'Save',saved:'Saved.',badLine:'Line {n}: write provider, symbol and timeframe.',needKind:'Choose at least one alert.',
+  unclear:'Unclear deliveries',unclearNote:'No answer came back, so MSAS does not know whether these arrived. Look at the chat first.',arrived:'It arrived',again:'Send again',drop:'Discard',
+  series:'Watched without a browser: {s}',none:'none',problems:'Needs attention',
+  k_mss_reversal:'S+ (Main reversal)',k_main_trend_flip:'Main trend flip without S+',k_cisd_wick:'C (wick attempt)',k_cisd_delivery:'B (CISD)',k_major_levels:'Major High / Low moved',k_feed_status:'Data feed status',
+  e_SLOW_DOWN:'Too many tries. Wait a moment.',e_BAD_CODE:'The code is wrong or expired.',e_BAD_ADDRESS:'This is not a valid e-mail address.',e_NOT_ALLOWED:'This address is not in address_allowlist of msas.config.json.',
+  e_POLL_OFF:'poll_commands is false in msas.config.json, so MSAS cannot read the code.',e_blocked:'The user blocked the bot or never wrote to it.',e_uncertain:'No answer came back. Look at the chat before you try again.',
+  p_MAX_SUBSCRIPTIONS:'{s}: too many live series. Raise realtime.max_subscriptions or shorten the list.',p_NOT_AVAILABLE:'{s}: cannot be watched ({e}).',
+  p_WILDCARD_WITHOUT_SERIES:'{s}: matches no series that runs by itself. Name provider, symbol and timeframe.',p_NO_SERIES:'No series runs without a browser. Fill realtime.autostart or a watchlist.',
+  p_ENGINE_OFF:'The structure engine is not running on the server (is Node.js installed?). No alerts are produced.'},
+ vi:{title:'Thông báo',open:'Thông báo (Telegram, Gmail, Zalo)…',close:'Đóng',refresh:'Làm mới',
+  intro:'Máy chủ MSAS gửi cảnh báo, kể cả khi không mở trình duyệt. Token và mật khẩu được đặt bằng biến môi trường trên máy chạy MSAS, không nhập ở đây.',
+  offline:'Đây là bản ngoại tuyến một tệp, không gửi được cảnh báo. Hãy dùng bản máy chủ MSAS (python run.py).',
+  desktop:'Ứng dụng desktop không gửi cảnh báo. Hãy dùng bản máy chủ MSAS (python run.py) trên một máy luôn bật.',
+  not_in_build:'Bản máy chủ này không có phần gửi cảnh báo. Hãy dùng bản máy chủ MSAS (python run.py).',
+  off:'Cảnh báo đang tắt. Đặt notifications.enabled = true trong msas.config.json, bật ít nhất một kênh rồi khởi động lại MSAS.',
+  realtime_off:'Dữ liệu trực tiếp đang tắt nên không có gì để báo. Đặt realtime.enabled = true trong msas.config.json rồi khởi động lại MSAS.',
+  not_started:'Phần cảnh báo chưa chạy được. Xem lý do ở cửa sổ máy chủ.',
+  noServer:'Máy chủ không trả lời.',auth:'Cần đăng nhập: hãy mở lại MSAS bằng liên kết truy cập của bạn.',guide:'Hướng dẫn từng bước: docs/notify/SETUP_CHANNELS_VI.md',
+  running:'Cảnh báo đang chạy.',telegram:'Telegram',email:'Gmail / email',zalo:'Zalo',
+  stReady:'Sẵn sàng',stOff:'Đang tắt trong msas.config.json',stSecret:'Máy chủ chưa có token / mật khẩu',stHeld:'Tạm giữ',
+  hold_auth:'Token hoặc Mật khẩu ứng dụng bị từ chối. Hãy tạo mới, đặt lại biến môi trường và khởi động lại MSAS.',
+  hold_quota:'Tài khoản đã hết hạn mức gửi. Tin đang chờ sẽ được gửi sau hoặc hết hạn.',
+  hold_unreachable:'Không kết nối được dịch vụ. MSAS sẽ tự thử lại.',
+  retryAt:'Thử lại lúc: {t}',lastOk:'Gửi thành công gần nhất: {t}',never:'chưa có',lastErr:'Lỗi gần nhất: {e}',pollErr:'Không đọc được tin gửi cho bot: {e}',
+  counts:'Đang chờ {p} · Chưa rõ {u} · Không gửi được {d}',
+  linkBot:'Tạo mã liên kết',linkMail:'Gửi mã',confirm:'Xác nhận',address:'Địa chỉ email',code:'Mã trong thư',
+  codeShown:'Gửi tin nhắn này cho bot của bạn trong vòng 10 phút:',mailSent:'Đã gửi mã tới {a}. Nhập mã bên dưới trong vòng 10 phút.',linked:'Đã liên kết.',
+  dests:'Nơi nhận đã liên kết',noDest:'Chưa liên kết nơi nhận nào. Hãy liên kết một kênh ở trên.',paused:'Tạm dừng',active:'Đang bật',
+  test:'Gửi thử',pause:'Tạm dừng',resume:'Bật lại',unlink:'Hủy liên kết',unlinkAsk:'Hủy liên kết {a}? Nơi này sẽ không nhận cảnh báo nữa.',testOk:'Đã gửi tin thử. Hãy xem điện thoại hoặc hộp thư.',
+  kinds:'Loại cảnh báo',lang:'Ngôn ngữ',quiet:'Giờ yên lặng',from:'Từ',to:'Đến',quietNote:'Theo giờ máy này (UTC{o}). Tin ưu tiên thấp bị bỏ, các tin khác được gửi khi hết giờ yên lặng.',
+  watch:'Danh sách theo dõi',watchNote:'Mỗi dòng một chuỗi: sàn, mã, khung thời gian, ví dụ: binance BTCUSDT M15. Để trống = các chuỗi MSAS tự khởi động.',
+  save:'Lưu',saved:'Đã lưu.',badLine:'Dòng {n}: cần ghi đủ sàn, mã và khung thời gian.',needKind:'Hãy chọn ít nhất một loại cảnh báo.',
+  unclear:'Tin chưa rõ đã tới hay chưa',unclearNote:'Dịch vụ không trả lời nên MSAS không biết tin đã tới chưa. Hãy xem khung chat trước.',arrived:'Đã nhận được',again:'Gửi lại',drop:'Bỏ',
+  series:'Theo dõi khi không mở trình duyệt: {s}',none:'không có',problems:'Cần xử lý',
+  k_mss_reversal:'S+ (đảo chiều Main)',k_main_trend_flip:'Main đổi chiều không có S+',k_cisd_wick:'C (râu nến vượt mức)',k_cisd_delivery:'B (CISD)',k_major_levels:'Major High / Low thay đổi',k_feed_status:'Trạng thái nguồn dữ liệu',
+  e_SLOW_DOWN:'Thử quá nhiều lần. Hãy chờ một chút.',e_BAD_CODE:'Mã sai hoặc đã hết hạn.',e_BAD_ADDRESS:'Địa chỉ email không hợp lệ.',e_NOT_ALLOWED:'Địa chỉ này không có trong address_allowlist của msas.config.json.',
+  e_POLL_OFF:'poll_commands đang là false trong msas.config.json nên MSAS không đọc được mã.',e_blocked:'Người dùng đã chặn bot hoặc chưa từng nhắn cho bot.',e_uncertain:'Dịch vụ không trả lời. Hãy xem khung chat trước khi thử lại.',
+  p_MAX_SUBSCRIPTIONS:'{s}: quá nhiều chuỗi trực tiếp. Tăng realtime.max_subscriptions hoặc rút ngắn danh sách.',p_NOT_AVAILABLE:'{s}: không theo dõi được ({e}).',
+  p_WILDCARD_WITHOUT_SERIES:'{s}: không khớp chuỗi nào đang tự chạy. Hãy ghi rõ sàn, mã và khung thời gian.',p_NO_SERIES:'Không có chuỗi nào chạy khi không mở trình duyệt. Hãy điền realtime.autostart hoặc danh sách theo dõi.',
+  p_ENGINE_OFF:'Bộ phân tích cấu trúc không chạy trên máy chủ (đã cài Node.js chưa?). Sẽ không có cảnh báo nào.'}
+};
+const lang=()=>document.documentElement.lang==='vi'?'vi':'en';
+const t=(k,p={})=>(S[lang()][k]??k).replace(/\{(\w+)\}/g,(m,n)=>p[n]??'');
+const has=k=>k in S.en;
+function el(tag,props={},...kids){const e=document.createElement(tag);for(const [k,v] of Object.entries(props))k==='data'?Object.assign(e.dataset,v):k in e?e[k]=v:e.setAttribute(k,v);e.append(...kids.filter(x=>x!=null&&x!==''));return e;}
+const note=(text,cls='')=>el('p',{className:'set-note '+cls,textContent:text});
+const button=(label,fn,id)=>{const b=el('button',{type:'button',className:'upload-btn',textContent:label});if(id)b.id=id;b.addEventListener('click',()=>run(b,fn));return b;};
+const when=ms=>ms?new Date(ms).toLocaleString(lang()==='vi'?'vi-VN':'en-GB'):t('never');
+const errText=r=>has('e_'+(r.code||r.kind))?t('e_'+(r.code||r.kind)):r.reason&&has('hold_'+r.reason)?t('hold_'+r.reason):r.error||r.detail||r.code||r.kind||'?';
+
+let dialog,body,msg,state=null,linking=null,timer=0,drawn='';    // linking: {channel, code | address}
+const dirty=()=>!!body.querySelector('[data-dirty="1"]')||(body.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea'));
+async function call(action,payload){
+ try{
+  const r=await fetch('/api/notify/'+action,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401)return {ok:false,error:t('auth')};
+  return r.ok?{ok:true,...j}:{...j,ok:false};
+ }catch(_){return {ok:false,error:t('noServer')};}
+}
+function say(text,bad=false){msg.textContent=text;msg.dataset.bad=bad?'1':'0';}
+async function run(b,fn){b.disabled=true;try{await fn();}finally{b.disabled=false;}}
+async function act(action,payload,okText){
+ const r=await call(action,payload);say(r.ok?okText||'':errText(r),!r.ok);
+ if(r.ok)await load(true);
+ return r;
+}
+async function load(force=false){
+ if(window.MSASOfflineAPI){state={available:false,reason:'offline'};return draw(force);}
+ const r=await call('status'),before=new Set((state?.destinations||[]).map(d=>d.id));
+ state=r.ok?r:{available:false,error:r.error};
+ if(linking&&r.ok&&r.destinations.some(d=>!before.has(d.id)&&d.channel===linking.channel)){linking=null;say(t('linked'));force=true;}
+ draw(force);
+}
+function draw(force=false){
+ const sig=lang()+JSON.stringify([state,linking]);
+ if(!force&&(sig===drawn||dirty()))return;                      // never throw away what the user is typing
+ drawn=sig;body.replaceChildren();
+ dialog.querySelector('h2').textContent=t('title');
+ dialog.querySelector('#notifyClose').setAttribute('aria-label',t('close'));dialog.querySelector('#notifyDone').textContent=t('close');dialog.querySelector('#notifyRefresh').textContent=t('refresh');
+ if(!state)return;
+ if(state.available===false){body.append(note(state.error||t(state.reason||'noServer')));return;}
+ body.append(note(t('intro')),note(state.running?t('running'):t(state.reason||'not_started'),state.running?'':'nt-bad'));
+ const probs=state.problems||[];
+ if(probs.length)body.append(group('problems',true,...probs.map(p=>note(has('p_'+p.code)?t('p_'+p.code,{s:p.series,e:p.error}):p.series+': '+p.error,'nt-bad'))));
+ for(const name of ['telegram','email','zalo'])body.append(channel(name,state.channels[name]));
+ if(state.running){
+  body.append(group('dests',true,...(state.destinations.length?state.destinations.map(destination):[note(t('noDest'))])));
+  if(state.uncertain.length)body.append(group('unclear',true,note(t('unclearNote')),...state.uncertain.map(unclear)));
+  body.append(note(t('series',{s:state.series.join(', ')||t('none')})));
+ }
+ body.append(note(t('guide')));
+}
+function group(key,open,...kids){return el('details',{className:'set-group',open,data:{part:key}},el('summary',{textContent:t(key)}),...kids);}
+function channel(name,c){
+ const st=!c.enabled?'stOff':!c.configured?'stSecret':c.held?'stHeld':'stReady',g=group(name,c.enabled||linking?.channel===name);
+ g.dataset.channel=name;g.dataset.state=st;g.querySelector('summary').textContent=t(name)+' · '+t(st);
+ if(c.enabled&&c.problem)g.append(note(c.problem,'nt-bad'));
+ if(c.held)g.append(note(t('hold_'+c.hold_reason)+' '+t('retryAt',{t:when(c.hold_until_ms)}),'nt-bad'));
+ if(!state.running)return g;
+ g.append(note(t('counts',{p:c.pending,u:c.uncertain,d:c.dead})),note(t('lastOk',{t:when(c.last_success_ms)})));
+ if(c.last_error)g.append(note(t('lastErr',{e:c.last_error})));
+ if(c.poll_error)g.append(note(t('pollErr',{e:c.poll_error}),'nt-bad'));
+ if(!c.running)return g;
+ g.addEventListener('input',()=>{g.dataset.dirty='1';});
+ if(name!=='email'){
+  g.append(button(t('linkBot'),async()=>{const r=await call('pair',{channel:name});if(r.ok){linking={channel:name,code:r.code};say('');draw(true);}else say(errText(r),true);},'link_'+name));
+  if(linking?.channel===name)g.append(note(t('codeShown')),el('p',{className:'mono nt-code',id:'notifyCode',textContent:'/start '+linking.code}));
+  return g;
+ }
+ const addr=el('input',{type:'email',id:'notifyAddress',autocomplete:'email',maxLength:254});
+ g.append(el('label',{className:'set-row nt-field'},t('address'),addr),button(t('linkMail'),async()=>{
+  const r=await call('pair',{channel:'email',address:addr.value});
+  if(r.ok){linking={channel:'email',address:addr.value,shown:r.address};say('');draw(true);body.querySelector('#notifyMailCode')?.focus();}else say(errText(r),true);
+ },'link_email'));
+ if(linking?.channel==='email'){
+  addr.value=linking.address;
+  const code=el('input',{type:'text',id:'notifyMailCode',autocomplete:'one-time-code',maxLength:12});
+  g.append(note(t('mailSent',{a:linking.shown})),el('label',{className:'set-row nt-field'},t('code'),code),button(t('confirm'),async()=>{
+   const r=await call('pair/confirm',{address:linking.address,code:code.value});
+   if(r.ok){linking=null;await load(true);say(t('linked'));}else say(errText(r),true);
+  },'confirm_email'));
+ }
+ return g;
+}
+const offset=()=>-new Date().getTimezoneOffset();
+const offsetText=m=>(m<0?'-':'+')+String(Math.floor(Math.abs(m)/60)).padStart(2,'0')+':'+String(Math.abs(m)%60).padStart(2,'0');
+function parseWatch(text){
+ const out=[];
+ text.split('\n').forEach((line,i)=>{
+  const p=line.trim().split(/[\s,;/|]+/).filter(Boolean);if(!p.length)return;
+  if(p.length!==3)throw Error(t('badLine',{n:i+1}));
+  out.push({provider:p[0].toLowerCase(),symbol:p[1].toUpperCase(),timeframe:p[2].toUpperCase()});
+ });
+ return out;
+}
+function destination(d){
+ const r=d.rules,box=el('fieldset',{className:'set-struct nt-dest',data:{id:d.id}});
+ const send=(action,extra,okText)=>act('destination',{id:d.id,action,...extra},okText);
+ box.append(el('legend',{textContent:`${t(d.channel)} · ${d.address} · ${t(d.paused?'paused':'active')}`}),
+  el('div',{className:'nt-actions'},
+   button(t('test'),async()=>{const x=await call('test',{id:d.id});say(x.ok?t('testOk'):errText(x),!x.ok);load();}),
+   button(t(d.paused?'resume':'pause'),()=>send(d.paused?'resume':'pause')),
+   button(t('unlink'),()=>window.confirm(t('unlinkAsk',{a:d.address}))?send('unlink'):null)));
+ const kinds=state.kinds.map(k=>el('input',{type:'checkbox',value:k,checked:r.kinds.includes(k)}));
+ const language=el('select',{},el('option',{value:'en',textContent:'EN'}),el('option',{value:'vi',textContent:'VI'}));language.value=r.language;
+ const quiet=el('input',{type:'checkbox',checked:!!r.quiet_hours}),from=el('input',{type:'time',value:r.quiet_hours?.start||'22:00'}),to=el('input',{type:'time',value:r.quiet_hours?.end||'07:00'});
+ const zone=r.quiet_hours?r.quiet_hours.utc_offset_minutes??0:offset();
+ const watch=el('textarea',{rows:3,spellcheck:false,value:r.watchlist.map(w=>[w.provider||'*',w.symbol||'*',w.timeframe||'*'].join(' ')).join('\n')});
+ const row=(label,input)=>el('label',{className:'set-row nt-field'},label,input);
+ box.append(note(t('kinds')),...kinds.map(i=>row(t('k_'+i.value),i)),row(t('lang'),language),
+  row(t('quiet'),quiet),row(t('from'),from),row(t('to'),to),note(t('quietNote',{o:offsetText(zone)})),
+  el('label',{className:'nt-watch'},t('watch'),watch),note(t('watchNote')),
+  button(t('save'),async()=>{
+   const chosen=kinds.filter(i=>i.checked).map(i=>i.value);if(!chosen.length)return say(t('needKind'),true);
+   let list;try{list=parseWatch(watch.value);}catch(e){return say(e.message,true);}
+   box.dataset.dirty='0';
+   const x=await send('rules',{rules:{kinds:chosen,language:language.value,watchlist:list,
+    quiet_hours:quiet.checked?{...(r.quiet_hours||{}),utc_offset_minutes:zone,start:from.value,end:to.value}:null}},t('saved'));
+   if(!x.ok)box.dataset.dirty='1';
+  }));
+ box.addEventListener('input',()=>{box.dataset.dirty='1';});
+ return box;
+}
+function unclear(u){
+ const go=action=>()=>act('uncertain',{id:u.id,action});
+ return el('div',{className:'nt-unclear'},note(`${t(u.channel)} ${u.address}: ${u.text}`),el('div',{className:'nt-actions'},button(t('arrived'),go('sent')),button(t('again'),go('resend')),button(t('drop'),go('dead'))));
+}
+function build(){
+ document.head.append(el('style',{textContent:
+  '#notifyDialog .set-note{margin-top:0;margin-bottom:0}.nt-bad{color:#ffb4a8!important}.nt-actions{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.nt-field input:not([type=checkbox]),.nt-watch textarea{background:#132530;border:1px solid #324b59;border-radius:7px;color:#ddebf0;padding:4px 8px;font:inherit;min-width:0}'
+  +'.nt-watch{display:grid;gap:4px;font-size:12px}.nt-code{font-size:18px;user-select:all;color:#9df5dd}#notifyMsg{min-height:18px;padding:0 18px;margin:0;font-size:12px;color:#9df5dd}#notifyMsg[data-bad="1"]{color:#ffb4a8}#notifyDialog .upload-btn{min-height:28px}#notifyDialog .upload-btn:disabled{opacity:.5}'}));
+ body=el('div',{className:'set-body'});msg=el('p',{id:'notifyMsg',role:'status','aria-live':'polite'});
+ const button2=(id,cls,fn)=>{const b=el('button',{type:'button',id,className:cls});b.addEventListener('click',fn);return b;};
+ const x=button2('notifyClose','delete-btn',()=>dialog.close());x.textContent='×';
+ dialog=el('dialog',{id:'notifyDialog',className:'settings-drawer','aria-labelledby':'notifyTitle'},
+  el('div',{className:'set-head'},el('h2',{id:'notifyTitle'}),x),msg,body,
+  el('div',{className:'set-foot'},button2('notifyRefresh','upload-btn',()=>load(true)),button2('notifyDone','modal-primary',()=>dialog.close())));
+ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
+ dialog.addEventListener('close',()=>{clearInterval(timer);linking=null;document.getElementById('openSettings')?.focus();});
+ document.body.append(dialog);
+}
+function open(){
+ if(!dialog)build();
+ if(dialog.open)return;
+ window.MSASSettings?.close();say('');state=null;draw(true);dialog.showModal();load(true);
+ clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)load();},4000);
+}
+// The one link in Settings. Its text follows the page language.
+const host=document.querySelector('#settingsDialog .set-body');
+if(host){
+ const link=el('button',{type:'button',id:'openNotify',className:'upload-btn'});link.style.margin='8px 0';link.style.minHeight='32px';
+ const label=()=>{link.textContent=t('open');if(dialog?.open)draw();};
+ link.addEventListener('click',open);host.append(link);label();
+ new MutationObserver(label).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+}
+window.MSASNotifyPanel={open,strings:S,parseWatch};
 })();
 
 </script><script data-module="help_catalog.js">
@@ -5600,13 +6203,14 @@ function offsetMinutes(z){
 /* Candle time string -> epoch ms. An offset written in the string wins; otherwise the dataset zone; unknown -> null. */
 function toEpochMs(time,zone){
  const m=STAMP.exec(String(time??'').trim());if(!m)return null;
- const off=offsetMinutes(m[8]||zone);if(off===null)return null;
  const ms=Date.UTC(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0))+(m[7]?Math.round(Number('0.'+m[7])*1000):0);
+ if(!m[8]&&zone==='NY')return MT().instant(ms);          // named by the user in Settings (static/market_time.js)
+ const off=offsetMinutes(m[8]||zone);if(off===null)return null;
  return Number.isFinite(ms)?ms-off*60000:null;
 }
 /* Candle interval in ms: live candles carry it (months differ), datasets state it. */
 function duration_ms(c,meta){const d=c.close_ms-c.open_ms;return d>0?d:(meta?.interval_seconds||0)*1000;}
-const RS=()=>root.MSASResample||require('./resample.js');
+const RS=()=>root.MSASResample||require('./resample.js'),MT=()=>root.MSASMarketTime||require('./market_time.js');
 /* A candle built from smaller ones over a clock change is an hour shorter or longer than its interval and says so (`end_ms`). */
 function span_ms(c,meta){const p=c.end_ms?RS().parseTime(c.time):null;return p?c.end_ms-p.ms:duration_ms(c,meta);}
 /* Slots from the newest candle's slot to the one an instant falls in, on the timeframe grid and without the weekend break (C5 / C5b); null when unknown. */
@@ -5712,9 +6316,7 @@ try{on=localStorage.getItem(STORE)!=='off';}catch(_){}
 
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const setText=(n,v)=>{if(n.textContent!==v)n.textContent=v;};
-const utc=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
-// The reader's own clock next to UTC; nothing when the computer runs on UTC.
-const local=ms=>new Date(ms).getTimezoneOffset()?[{weekday:'short',day:'2-digit',month:'2-digit'},{hour:'2-digit',minute:'2-digit',timeZoneName:'short'}].map(o=>new Intl.DateTimeFormat(lang()==='vi'?'vi-VN':'en-GB',o).format(ms)).join(' '):'';
+const ny=ms=>MT().format(ms)+' '+MT().abbr(ms);           // New York time, like the chart (Feedback 5 F4a)
 function duration(ms,short=''){
  const s=Math.max(0,Math.floor(ms/1000)),d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;
  return d?t('newsD'+short,{d,h}):h?t('newsH'+short,{h,m}):t('newsM'+short,{m,s:s%60});
@@ -5778,7 +6380,7 @@ function paint(){
   b.style.left=g.x.toFixed(2)+'px';b.style.top=(geo.bottom+1)+'px';
   b.classList.toggle('upcoming',!!g.upcoming);b.classList.toggle('unknown',!!g.unknown);
   setText(b.lastChild,g.unknown?'?':n>1?String(n):'');
-  const label=g.unknown?t('newsNoZoneMark'):t(n>1?'newsMany':'newsOne',{n,title:g.events[0].title,time:utc(g.events[0].at)});
+  const label=g.unknown?t('newsNoZoneMark'):t(n>1?'newsMany':'newsOne',{n,title:g.events[0].title,time:ny(g.events[0].at)});
   if(b.getAttribute('aria-label')!==label){b.setAttribute('aria-label',label);b.title=label;}
  }
  for(const [ids,b] of nodes)if(!keep.has(ids)){b.remove();nodes.delete(ids);}
@@ -5811,13 +6413,13 @@ function updateChip(){
  const d=duration(e.at-Date.now());
  setText(chip.firstChild,name);setText(chip.lastChild,duration(e.at-Date.now(),'s'));
  chip.classList.toggle('soon',e.at-Date.now()<900000);
- chip.setAttribute('aria-label',t('newsNext',{title:name,d}));chip.title=name+' · '+utc(e.at);
+ chip.setAttribute('aria-label',t('newsNext',{title:name,d}));chip.title=name+' · '+ny(e.at);
  keepTime();
 }
 
 /* ---- popover ---------------------------------------------------------- */
 let countdowns=[];                                       // [node, instant] of the open popover
-const when=at=>{const now=Date.now();return utc(at)+(at>now?' · '+t('newsIn',{d:duration(at-now)}):'');};
+const when=at=>{const now=Date.now();return ny(at)+(at>now?' · '+t('newsIn',{d:duration(at-now)}):'');};
 function fill(){
  const inside=pop.contains(document.activeElement)&&document.activeElement!==pop,scroll=pop.scrollTop;countdowns=[];
  const ids=(open.chip?chip.dataset.eventIds:open.ids).split(',').filter(Boolean),list=events.filter(e=>ids.includes(e.id));
@@ -5828,7 +6430,6 @@ function fill(){
   const art=el('article'),stamp=el('div','news-time mono',when(e.at));
   if(e.at>Date.now())countdowns.push([stamp,e.at]);
   art.append(el('span','news-tag',t('newsChip')),el('h3','',e.title),stamp);
-  if(local(e.at))art.append(el('div','news-time news-local mono',local(e.at)));
   const dl=el('dl');
   for(const [k,v] of [['newsForecast',e.forecast],['newsPrevious',e.previous]]){const d=el('div');d.append(el('dt','',t(k)),el('dd','mono',v||'—'));dl.append(d);}
   art.append(dl,el('p','news-why',root.MSASNewsCatalog.explain(e.title,lang()).text));
@@ -5927,8 +6528,9 @@ const I=window.MSASI18N;
 const THEME=window.MSASChartTheme;
 const PROJ=window.MsasReversalProjection;   // ONE active Major reversal (feedback LOG-01): static/reversal_projection.js
 const FVGP=window.MsasFvgProjection;        // FVG display eligibility (Feedback 2 slide 5): static/fvg_projection.js
+const MT=window.MSASMarketTime;               // New York clock (Feedback 5 F4a): static/market_time.js. Display only: candles keep their source time
 const LBL=window.MsasChartLabels;           // gutter badge stacking (feedback UI-05 / T29): static/chart_labels.js
-if(!I||!THEME||!PROJ||!FVGP||!LBL)throw Error('Missing MSAS UI localization, chart theme, reversal/FVG projection or label module.');
+if(!I||!THEME||!PROJ||!FVGP||!LBL||!MT)throw Error('Missing MSAS UI localization, chart theme, reversal/FVG projection, label or market time module.');
 const $=id=>document.getElementById(id);
 // Data is imported using the local MSAS API; offline standalone installs a same-origin browser adapter.
 let datasetId='btcusd-sample', datasetDetails=null, fileWaiting=null;
@@ -5938,8 +6540,17 @@ const number=fixedFormat(2,2),pivotPrice=fixedFormat(2,6),compactFormat=fixedFor
 const compact=n=>compactFormat(Math.round(n));
 // Write a text only when it changed: an unchanged element costs no style, layout or screen-reader work.
 const putText=(id,text)=>{const el=$(id);if(el.textContent!==text)el.textContent=text;};
-// Daily and longer candles all open at 00:00: show the date instead of the clock.
-const time=t=>/^(D|W|MN)/.test(datasetDetails?.meta?.timeframe||'')?String(t).slice(5,10):String(t).slice(11,16);
+// Every time on the page goes through the clock of the dataset: New York time, or the date of a daily candle, or the written clock when the zone is unknown.
+let clockKept=null;
+function clock(){
+ const chosen=MT.zoneOf(baseId());
+ if(clockKept?.of!==datasetDetails||clockKept.chosen!==chosen){
+  const c=MT.clock(datasetDetails?.meta,datasetDetails?.candles?.[0]?.time,chosen),meta=datasetDetails?.meta;
+  clockKept={of:datasetDetails,chosen,c,meta:meta&&c.known&&c.zone!=='file'?{...meta,timezone:c.zone}:meta};
+ }
+ return clockKept.c;
+}
+const time=t=>clock().time(t),stamp=t=>clock().stamp(t);   // short label (HH:MM, or MM-DD for a daily candle) / full
 const escaped=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PALETTE={up:THEME.candles.up.body,down:THEME.candles.down.body,line:'#285ba6',mother:'#9e7134',raw:'#475d70'};
 let lang='en';
@@ -5947,9 +6558,9 @@ const PANE2=document.documentElement.dataset.pane==='2';   // chart 2 of the two
 try{if(localStorage.getItem('msas-ui-language')==='vi')lang='vi';}catch(_){}
 const t=(key,params={})=>I.text(key,lang,params);
 // Kept per event object: the engine never changes an event, and a correction or a new policy makes new objects.
-const eventTexts=new WeakMap();
+let eventTexts=new WeakMap();
 const eventText=(ev,opts)=>{let m=eventTexts.get(ev);if(!m)eventTexts.set(ev,m={});
- return m[lang+(opts?.primary?':primary':'')]||=I.eventText(ev,lang,{timeOf:i=>candles[i]?candles[i].time.slice(0,16).replace('T',' '):'#'+i,...opts});};   // opts.primary: no raw-FVG sentence (only projected-eligible FVG may appear on primary surfaces)
+ return m[lang+(opts?.primary?':primary':'')]||=I.eventText(ev,lang,{timeOf:stampOf,...opts});};   // opts.primary: no raw-FVG sentence (only projected-eligible FVG may appear on primary surfaces)
 const eventLabel=kind=>I.eventLabel(kind,lang);
 function refreshStaticLocale(){
  document.documentElement.lang=lang;
@@ -5995,15 +6606,15 @@ const P=window.MSASSettings||(()=>{const l={mhml:true,internal:true,fvg:true,fvg
 // Feedback 3: the MSS pullback filter (delta) is the one setting that changes the CALCULATION. undefined = the engine default (20 / 40 %).
 const structPolicy=()=>P.structure?P.structure.policy():undefined;
 const layers=P.layers;
-// Fixed-candle replay viewport. Mouse wheel zooms, drag pans, double-click follows live.
-let zoomF=40,visibleBars=40,viewRight=null,ahead=0,gesture=null,dragMoved=false;   // ahead: empty future slots right of the newest candle (Feedback 4, C5)
+// Fixed-candle replay viewport. Mouse wheel zooms, drag pans; a click moves nothing.
+let zoomF=40,visibleBars=40,viewRight=null,ahead=0,gesture=null;   // ahead: empty future slots right of the newest candle (Feedback 4, C5)
 // Price viewport (UI-03): null = automatic scale (rangeFor); {min,max} = manual price range, kept inside one data context.
 let yManual=null,yContext='';
 const pointers=new Map();
 let feedSignature='',sourceMetaLine='';
 // Live mode: `candles` holds CLOSED candles only (engine input). The forming
 // candle lives in `livePartial` and is drawn as a ghost; it is never analysed.
-let liveMode=false,livePartial=null;
+let liveMode=false,livePartial=null,revisions=0;   // revisions: corrected candles so far (a candle was replaced in place)
 const ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3);
 const lerp=(a,b,t)=>a+(b-a)*t;
 function severity(ev){
@@ -6135,7 +6746,7 @@ function setPlaying(value){
  playShown=lang+playing;$('play').classList.toggle('running',playing);$('playText').textContent=t(playing?'pause':'play');$('playIcon').innerHTML=playing?PAUSE_ICON:PLAY_ICON;$('play').setAttribute('aria-label',t(playing?'pause':'play'));$('livePulse').classList.toggle('running',playing);
 }
 function stop(){setPlaying(false);}
-function stepTo(index,{animate=true,flash=false,next=false}={}){   // next: one step on, by the user or by playback
+function stepTo(index,{animate=true,flash=false,next=false,keepPointer=false}={}){   // next: one step on, by the user or by playback; keepPointer: not the user's own step
  if(!candles.length)return;
  if(early!==null){if(index<current)return;if(next)index=current;early=null;}   // out of `early`: nothing lies before it, and one step on shows the first closed candle
  index=Math.max(0,Math.min(candles.length-1,Math.round(index)));held=false;if(index<candles.length-1)ahead=0;
@@ -6145,7 +6756,7 @@ function stepTo(index,{animate=true,flash=false,next=false}={}){   // next: one 
  const oldConfirmed=animate?new Set(analysis?.confirmed.map(p=>p.id)||[]):null;
  const previous=current;
  current=index;analysis=getAnalysis(current);
- leaveChart();
+ if(!keepPointer)leaveChart();
  const per=1200/speed;
  const d=animate&&!reduced?Math.min(480,Math.max(68,per*.52)):0;
  transition=changed&&d>0?{
@@ -6169,9 +6780,9 @@ function pivotValue(p){return p?pivotPrice(p.price):t('notConfirmed');}
 function pivotWithTime(p){
  if(!p)return t('notConfirmed');
  const raw=candles[p.index]?.time;
- return pivotPrice(p.price)+(raw?' · '+raw.slice(0,16).replace('T',' ')+(datasetDetails?.meta?.timezone?' '+datasetDetails.meta.timezone:''):'');
+ return pivotPrice(p.price)+(raw?' · '+(stamp(raw)+' '+clock().abbr(raw)).trim():'');
 }
-const stampOf=i=>candles[i]?candles[i].time.slice(0,16).replace('T',' '):'#'+i;
+const stampOf=i=>candles[i]?stamp(candles[i].time):'#'+i;
 // Feedback 3: the delta of the CURRENT Major pair (external.pullback) and the pending MSS (mss.pending), both from the analysis at the cursor.
 // Pending is a status only: it never reaches the reversal slot, the banner, the primary notification or the chart's MSS line.
 let pullbackShown=null;
@@ -6214,7 +6825,7 @@ function updateStructureSnapshot(){
 }
 // The O/H/L/C readout: the candle under the pointer, else the cursor candle. With the crosshair it is all a pointer move updates.
 function updateInspected(){
- const inspected=hover!==null&&hover<=current?candles[hover]:candles[current];
+ const inspected=candleOf(pointer?hover:synced)||candles[current];
  for(const [id,k] of [['openVal','open'],['highVal','high'],['lowVal','low'],['closeVal','close']])putText(id,number(inspected[k]));
 }
 function updateTop(){
@@ -6225,12 +6836,12 @@ function updateTop(){
  const c=candles[current],delta=c.close-c.open,pct=c.open?delta/c.open*100:0;
  putText('lastClose',number(c.close));putText('lastDelta',(pct>=0?'+':'')+pct.toFixed(2)+'%');$('lastDelta').classList.toggle('negative',pct<0);
  updateInspected();
- const sourceLine=t('metaCandles',{count:candles.length.toLocaleString('en-US')})+' · '+inferFrame()+(datasetDetails?.meta?.timezone?' · '+datasetDetails.meta.timezone:'')+(datasetDetails?.meta?.gaps?' · '+t('metaGap',{count:datasetDetails.meta.gaps}):'');
+ const sourceLine=t('metaCandles',{count:candles.length.toLocaleString('en-US')})+' · '+inferFrame()+' · '+(clock().known?'New York · '+MT.abbr(clock().instant(c.time)):t('zoneUnknown'))+(datasetDetails?.meta?.gaps?' · '+t('metaGap',{count:datasetDetails.meta.gaps}):'');
  putText('dataDetails',sourceLine);
  updateStructureSnapshot();
  putText('progressCount',(current+1)+' / '+candles.length);
  syncShell();
- putText('timeLabel',time(c.time));putText('feedTime',c.time.slice(0,16));
+ putText('timeLabel',time(c.time));putText('feedTime',stamp(c.time));
 }
 // ---- the ONE active Major reversal (MSS S+ / CISD B), derived by MsasReversalProjection from the visible closed events -------------------
 // Never a second source of truth: the projection only SELECTS from the append-only event list the engines already emit. The chart line, the
@@ -6430,7 +7041,8 @@ function candleGrid(step,dpr){
  return {bodyDev:body,wickDev:wick};
 }
 // Wicks are drawn only OUTSIDE the body (upper and lower segment, opaque), so the body's own opacity can never show a
-// wick through it; then the body, then a one-device-pixel border. Every edge is on a whole device pixel.
+// wick through it; then the body, then a border one CSS pixel wide (Feedback 5, F3), thinner only where it would leave no body
+// colour inside. Every edge is on a whole device pixel and no pixel is painted twice.
 function drawCandle(ctx,dpr,cg,x,yHigh,yTop,yBottom,yLow,style){
  const left=Math.round(x*dpr-cg.bodyDev/2),wl=left+(cg.bodyDev-cg.wickDev)/2;
  const yt=Math.round(yTop*dpr),bh=Math.max(1,Math.round(yBottom*dpr)-yt),yh=Math.round(yHigh*dpr),yl=Math.round(yLow*dpr);
@@ -6438,10 +7050,12 @@ function drawCandle(ctx,dpr,cg,x,yHigh,yTop,yBottom,yLow,style){
  const paint=(color,alpha,fn)=>{ctx.save();ctx.globalAlpha*=alpha;ctx.fillStyle=color;fn();ctx.restore();};
  paint(style.wick,style.wickOpacity,()=>{if(yh<yt)R(wl,yh,cg.wickDev,yt-yh);if(yl>yt+bh)R(wl,yt+bh,cg.wickDev,yl-yt-bh);});
  paint(style.body,style.bodyOpacity,()=>R(left,yt,cg.bodyDev,bh));
+ const want=Math.max(1,Math.round(dpr)),fit=size=>Math.max(1,Math.min(want,Math.floor((size-1)/2))),bx=fit(cg.bodyDev),by=fit(bh);
  paint(style.border,style.borderOpacity,()=>{
-  R(left,yt,cg.bodyDev,1);
-  if(bh>1)R(left,yt+bh-1,cg.bodyDev,1);
-  if(bh>2){R(left,yt+1,1,bh-2);if(cg.bodyDev>1)R(left+cg.bodyDev-1,yt+1,1,bh-2);}
+  const bottom=Math.min(by,bh-by),right=Math.min(bx,cg.bodyDev-bx),side=bh-2*by;
+  R(left,yt,cg.bodyDev,Math.min(by,bh));
+  if(bottom>0)R(left,yt+bh-bottom,cg.bodyDev,bottom);
+  if(side>0){R(left,yt+by,Math.min(bx,cg.bodyDev),side);if(right>0)R(left+cg.bodyDev-right,yt+by,right,side);}
  });
 }
 // Clip to the plot rectangle on whole device pixels: a manual price range can put wicks and zones outside it.
@@ -6490,11 +7104,12 @@ const crossLine=overlay('crossLine','height:1px;z-index:1;opacity:.8;background:
 const crossPrice=overlay('crossPrice',TAG+'padding:0 4px'),crossTime=overlay('crossTime',TAG+'padding:0 5px');
 const setStyle=(e,k,v)=>{if(e.style[k]!==v)e.style[k]=v;},moveTo=(e,x,y)=>setStyle(e,'transform','translate('+x+'px,'+y+'px)'),show=(e,on)=>{if(e.hidden===on)e.hidden=!on;};
 let pointer=null,axisDecimals=2;   // pointer = where the mouse rests on the canvas ({x,y}), null = no crosshair
-// The time a slot stands for, in the clock of the candle labels; for an empty future slot the timeframe's own next opens ('' = unknown).
+// The time a slot stands for, as a source time text for `time` / `stamp`; for an empty future slot the timeframe's own next opens ('' = unknown).
 function slotTime(i){
  if(i<=current)return candles[i]?.time||'';
- const c=candles[current],step=(c.close_ms-c.open_ms)||(datasetDetails?.meta?.interval_seconds||0)*1000,at=Date.parse(String(c.time).slice(0,19).replace(' ','T')+'Z')+RS.future(candles,step,current).open(i-current);
- return Number.isFinite(at)?new Date(at).toISOString():'';
+ const c=candles[current],step=(c.close_ms-c.open_ms)||(datasetDetails?.meta?.interval_seconds||0)*1000,from=clock().daily?null:clock().instant(c.time);   // a date moves by days on its own calendar
+ const at=(from??Date.parse(String(c.time).slice(0,19).replace(' ','T')+'Z'))+RS.future(candles,step,current).open(i-current);
+ return Number.isFinite(at)?new Date(at).toISOString().slice(0,from===null?19:24):'';
 }
 function paintCrosshair(){
  let at='';
@@ -6507,7 +7122,7 @@ function paintCrosshair(){
   const price=priceLabel(g.max-(p.y-g.top)/g.innerH*(g.max-g.min),axisDecimals);if(crossPrice.textContent!==price)crossPrice.textContent=price;
   at=g.first+slot<=current?hover===null?'':candles[hover].time:slotTime(g.first+slot);
   if(at){
-   at=at.slice(0,16).replace('T',' ');if(crossTime.textContent!==at)crossTime.textContent=at;
+   at=stamp(at);if(crossTime.textContent!==at)crossTime.textContent=at;
    moveTo(crossTime,Math.max(2,Math.min(g.w-112,x-54.5)),g.bottom+12);setStyle(crossTime,'width','110px');setStyle(crossTime,'textAlign','center');
   }
  }
@@ -6527,7 +7142,7 @@ function draw(now=performance.now()){
  const xAt=i=>left+(i-first+.5)*step;
  const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,gutter:gut,step,first,count,xAt,yAt,min,max};
+ geo={left,right,top,bottom,w,h,innerW,innerH,gutter:gut,step,first,count,xAt,yAt,min,max,tip:tipAt};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
  ctx.font='10px ui-monospace, monospace';
@@ -6536,8 +7151,12 @@ function draw(now=performance.now()){
   // Empty future slots carry the timeframe's own clock, in the clock of the candle labels.
   const label=slotTime(i);
   if(!label)break;
-  ctx.fillStyle=i<=current?'#385064':'#6d8191';ctx.textAlign='center';ctx.fillText(time(label),xAt(i),h-27);
+  ctx.fillStyle=i<=current?'#385064':'#6d8191';ctx.textAlign='center';
+  const day=clock().daily||i===first||ticks*RS.stepOf(datasetDetails)<432e5?'':stamp(label).slice(5,10),was=day&&slotTime(i-ticks);   // labels half a day apart or more repeat their hours: a new day is named
+  ctx.fillText((was&&stamp(was).slice(5,10)!==day?day+' ':'')+time(label),xAt(i),h-27);
  }
+ // The corner under the price axis names the clock of the axis at every window size.
+ if(!clock().daily){ctx.textAlign='left';ctx.fillStyle='#385064';ctx.fillText(clock().known?'NY · '+clock().abbr(candles[current].time):t('zoneShort'),left+innerW+gut+9,h-27,right-gut-12);}
  for(let i=0;i<=5;i++){
   const y=top+(bottom-top)*i/5,value=max-(max-min)*i/5;
   if(layers.priceLabels){ctx.textAlign='left';ctx.fillStyle='#425669';ctx.fillText(compact(value),left+innerW+gut+9,y+3);}
@@ -6633,6 +7252,9 @@ function draw(now=performance.now()){
   }
  }
  ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
+ // After the structure lines: a session high or low is often MH/ML too, and both stay visible.
+ window.MSASSessions?.render(ctx,geo,{on:layers.sessions,hidden:early!==null,candles,current,step:RS.stepOf(datasetDetails),clock:clock(),base:basePayload,
+  live:liveMode,head:liveMode&&!held&&current===candles.length-1,id:datasetId,meta:datasetDetails.meta,rev:revisions});
  for(let i=first;i<=Math.min(current,first+count-1);i++){
   const c=candles[i],x=xAt(i),up=c.close>=c.open,style=up?THEME.candles.up:THEME.candles.down;
   const newest=tr&&i===tr.newest&&tr.previous!==tr.newest;
@@ -6720,7 +7342,7 @@ function draw(now=performance.now()){
  // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
  window.MSASDraw?.render(ctx,geo,{candles,current,key:datasetId});   // the series on screen, not the one the list already names while it loads
  syncFollow();
- window.MSASNews?.render(geo,{candles,current,live:liveMode,meta:datasetDetails?.meta});
+ window.MSASNews?.render(geo,{candles,current,live:liveMode,meta:(clock(),clockKept.meta)});
  window.MSASLayout?.drawn();
 }
 // Time passes continuously between CLOSED bars. The scan line is time-only: no OHLC from the next candle is revealed until that candle closes.
@@ -6743,7 +7365,7 @@ function tick(now){
  if(playing){
   acc+=dt;const period=1200/speed;
   let safety=0;
-  while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true,next:true});}
+  while(acc>=period&&current<candles.length-1&&safety++<30){acc-=period;stepTo(current+1,{animate:true,flash:true,next:true,keepPointer:true});}
   if(current>=candles.length-1){setPlaying(false);}
  }
  const t0=diagnostics?performance.now():0,full=dirty||!!transition;
@@ -6755,6 +7377,7 @@ function tick(now){
  transition=null;
  if(playing){asleep=Math.max(0,1200/speed-acc);wake=setTimeout(frame,Math.max(0,asleep-8));}   // wakes one frame early at most
 }
+function showEnds(){putText('firstTime',time(candles[0].time));putText('lastTime',time(candles.at(-1).time));}
 // initialIndex null = the start of a dataset, the newest candle of a live series. moment: see `early`; hold: see `held`.
 function loadDataset(payload, initialIndex=null, moment=null, hold=false){
  payload=framed(payload);early=null;
@@ -6769,7 +7392,7 @@ function loadDataset(payload, initialIndex=null, moment=null, hold=false){
  if(!liveMode)window.MSASLive?.close();
  initialIndex??=liveMode?data.length-1:0;
  cache=new Map();current=0;analysis=getAnalysis(0);transition=null;lastFrame=0;feedSignature='';hover=pointer=null;
- $('scrubber').max=String(candles.length-1);$('firstTime').textContent=time(candles[0].time);$('lastTime').textContent=time(candles.at(-1).time);
+ $('scrubber').max=String(candles.length-1);showEnds();
  $('canvasTimeframe').textContent=inferFrame()+' / '+t('closed');
  sourceMetaLine='';
  $('dataDetails').title=(payload.warnings||[]).join('\n');
@@ -6866,8 +7489,11 @@ async function importFile(file, mapping=null, dateOrder='auto'){
   }
  }finally{$('uploadData').disabled=false;}
 }
-let tipShown=null;
-const candleUnder=({x,y})=>{const i=Math.floor((x-geo.left)/geo.step)+geo.first;return y<geo.top||y>geo.bottom||i<geo.first||i>current||i>=geo.first+geo.count?null:i;};
+let tipShown=null,synced=null;   // synced: the candle another chart's crosshair points at (layout.js), shown while no pointer is on this one
+const candleUnder=({x,y})=>{const i=Math.floor((x-geo.left)/geo.step)+geo.first;return y<geo.top||y>geo.bottom||i<geo.first||i>=geo.first+geo.count||!candleOf(i)?null:i;};
+// The candle in a slot: a closed one up to the cursor, or the forming one the live chart draws after the newest (the values on screen, never analysed).
+const ghostShown=()=>candles.length>0&&viewSpan(current).ghost;
+const candleOf=i=>i===null?null:i<=current?candles[i]||null:i===current+1&&ghostShown()?livePartial:null;
 function leaveChart(){hover=pointer=null;$('tooltip').classList.add('hidden');}
 // Every frame: the chart may have moved, or a candle may have been corrected, under a pointer that rests.
 function refreshHover(){
@@ -6876,14 +7502,38 @@ function refreshHover(){
  if(i!==hover){hover=i;updateInspected();}
  updateTooltip();
 }
-function fillTooltip(){
- const c=candles[hover],tip=$('tooltip');
- if(tipShown?.c!==c||tipShown.lang!==lang){tipShown={c,lang};tip.innerHTML='<header class="mono">'+escaped(c.time.slice(0,16))+'</header><div class="tip-rows"><span>'+escaped(t('tooltipOpen'))+'</span><b class="mono">'+number(c.open)+'</b><span>'+escaped(t('tooltipHigh'))+'</span><b class="mono">'+number(c.high)+'</b><span>'+escaped(t('tooltipLow'))+'</span><b class="mono">'+number(c.low)+'</b><span>'+escaped(t('tooltipClose'))+'</span><b class="mono">'+number(c.close)+'</b>'+(c.volume===null||c.volume===undefined?'':'<span>'+escaped(t('tooltipVolume'))+'</span><b class="mono">'+number(c.volume)+'</b>')+'</div>';}
+function fillTooltip(i){
+ const c=candleOf(i),tip=$('tooltip');
+ if(tipShown?.c!==c||tipShown.lang!==lang||tipShown.k!==clock()){tipShown={c,lang,k:clock()};tip.innerHTML='<header class="mono">'+escaped(stamp(c.time))+(c===livePartial?' · '+escaped(t('forming')):'')+'</header><div class="tip-rows"><span>'+escaped(t('tooltipOpen'))+'</span><b class="mono">'+number(c.open)+'</b><span>'+escaped(t('tooltipHigh'))+'</span><b class="mono">'+number(c.high)+'</b><span>'+escaped(t('tooltipLow'))+'</span><b class="mono">'+number(c.low)+'</b><span>'+escaped(t('tooltipClose'))+'</span><b class="mono">'+number(c.close)+'</b>'+(c.volume===null||c.volume===undefined?'':'<span>'+escaped(t('tooltipVolume'))+'</span><b class="mono">'+number(c.volume)+'</b>')+'</div>';}
 }
 function updateTooltip(){
- if(hover===null||hover>current||!pointer){$('tooltip').classList.add('hidden');return;}
- const tip=$('tooltip');fillTooltip();                             // the canvas fills the chart box: nothing has to be measured
- tip.classList.remove('hidden');setStyle(tip,'left',Math.max(8,Math.min(geo.w-194,pointer.x+15))+'px');setStyle(tip,'top',Math.max(8,Math.min(geo.h-205,pointer.y-53))+'px');
+ const i=pointer?hover:synced;
+ if(!geo||!candleOf(i)){$('tooltip').classList.add('hidden');return;}
+ const tip=$('tooltip');fillTooltip(i);                            // measured once per candle, not on every move
+ tip.classList.toggle('synced',!pointer);
+ if(!pointer)return placeSynced(tip,i);
+ tip.classList.remove('hidden');if(!tipShown.w){setStyle(tip,'left','0px');tipShown.w=tip.offsetWidth;}
+ const at=geo.tip(pointer,tipShown.w||180);setStyle(tip,'left',at.x+'px');setStyle(tip,'top',at.y+'px');
+}
+// Where the box of the pointer goes (drawings.js asks too): left of the pointer where it would reach the badges or the price tag; in a chart too
+// narrow for either side, up to the tag.
+function tipAt(p,w){
+ const end=geo.left+geo.innerW,to=p.x+15,back=p.x-15-w;
+ return {x:Math.max(8,to+w<=end?to:back>=8?back:Math.min(to,end+geo.gutter-w)),y:Math.max(8,Math.min(geo.h-205,p.y-53))};
+}
+// The synced box stands beside its candle; in a chart too narrow for that, above or below it. Never outside the chart.
+function placeSynced(tip,i){
+ setStyle(tip,'left','0px');tip.classList.remove('hidden');     // measured away from the right edge
+ const c=candleOf(i),w=tip.offsetWidth,h=tip.offsetHeight,x=geo.xAt(i),gap=geo.step/2+8,clamp=(v,max)=>Math.max(8,Math.min(max-8,v));
+ let left=x+gap,top=clamp(geo.yAt(c.high)-20,geo.bottom+8-h);   // above the time tag of the sync line
+ if(left+w>geo.left+geo.innerW&&x-gap-w>=8||left+w>geo.w-8)left=x-gap-w;   // level badges and axis prices stay readable
+ if(left<8){
+  const above=geo.yAt(c.high)-8-h,below=geo.yAt(c.low)+8;
+  if(above>=8){left=clamp(x-w/2,geo.w-w);top=above;}
+  else if(below+h<=geo.h-8){left=clamp(x-w/2,geo.w-w);top=below;}
+  else left=x>geo.w/2?8:geo.w-w-8;
+ }
+ setStyle(tip,'left',left+'px');setStyle(tip,'top',top+'px');
 }
 $('play').addEventListener('click',()=>{if(playing){stop();return;}if(current>=candles.length-1)stepTo(0,{animate:false});setPlaying(true);});
 $('restart').addEventListener('click',()=>{stop();stepTo(0);});
@@ -7008,20 +7658,12 @@ function setYRange(lo,hi,auto){
  yManual={min:mid-span/2,max:mid+span/2};syncYUi();schedule();
 }
 function resetY(){yManual=null;transition=null;syncYUi();schedule();}
-const yBadge=document.createElement('button');
-yBadge.type='button';yBadge.id='yManual';yBadge.className='follow-live y-manual mono';yBadge.hidden=true;
-yBadge.dataset.i18n='yManual';yBadge.dataset.i18nTitle='yManualTitle';yBadge.dataset.i18nAria='yManualTitle';
-$('chartBox').appendChild(yBadge);yBadge.addEventListener('click',resetY);
-function syncYUi(){
- const on=!!yManual;
- if(yBadge.hidden===on)yBadge.hidden=!on;
- $('autoScale').setAttribute('aria-pressed',String(!on));
-}
+function syncYUi(){$('autoScale').setAttribute('aria-pressed',String(!yManual));}
 const panGesture=(x,y)=>({mode:'pan',x,y,right:rightEdge(),min:geo.min,max:geo.max,auto:autoSpan(),shift:0,yOn:false});
 function panFrom(g,clientX,clientY){
  if(!geo)return;
- if(Math.abs(clientX-g.x)>4||Math.abs(clientY-g.y)>4)dragMoved=true;
- if(!dragMoved)return;
+ if(Math.abs(clientX-g.x)>4||Math.abs(clientY-g.y)>4)g.moved=true;   // a click that jitters a few pixels moves nothing
+ if(!g.moved)return;
  const shift=Math.round((g.x-clientX)/geo.step);
  if(shift!==g.shift){g.shift=shift;panTo(g.right+shift);}          // time only; a pure vertical drag never reaches panTo / stepTo
  if(Math.abs(clientY-g.y)>4)g.yOn=true;                              // latched: the price follows the pointer from the start point
@@ -7040,13 +7682,13 @@ $('chart').addEventListener('pointerdown',evt=>{
  noteInput(evt);
  if(!geo||(evt.pointerType==='mouse'&&evt.button!==0))return;
  if(evt.pointerType!=='mouse'){leaveChart();paintCrosshair();}   // a finger covers what it points at
- dragMoved=false;pointers.set(evt.pointerId,{x:evt.clientX,y:evt.clientY});
+ pointers.set(evt.pointerId,{x:evt.clientX,y:evt.clientY});
  try{$('chart').setPointerCapture(evt.pointerId);}catch(_){}
  if(pointers.size===1){
-  if(inAxis(evt)){dragMoved=true;gesture={mode:'yscale',y:evt.clientY,min:geo.min,max:geo.max,auto:autoSpan(),engaged:false};}   // never a click-to-seek
+  if(inAxis(evt))gesture={mode:'yscale',y:evt.clientY,min:geo.min,max:geo.max,auto:autoSpan(),engaged:false};
   else gesture=panGesture(evt.clientX,evt.clientY);
  }
- else if(pointers.size===2){gesture={mode:'pinch',dist:pinchPair().d,zoom:zoomF};dragMoved=true;}
+ else if(pointers.size===2){gesture={mode:'pinch',dist:pinchPair().d,zoom:zoomF};}
  setCursor(evt);
 });
 $('chart').addEventListener('pointermove',evt=>{
@@ -7059,7 +7701,7 @@ $('chart').addEventListener('pointermove',evt=>{
 });
 function endPointer(evt){
  if(!pointers.delete(evt.pointerId))return;
- if(pointers.size===1){const [p]=[...pointers.values()];gesture=panGesture(p.x,p.y);}   // pinch -> pan without a jump
+ if(pointers.size===1){const [p]=[...pointers.values()];gesture={...panGesture(p.x,p.y),moved:true};}   // pinch -> pan without a jump
  else if(!pointers.size){gesture=null;$('chart').style.cursor='';}
 }
 $('chart').addEventListener('pointerup',endPointer);
@@ -7071,7 +7713,7 @@ function returnLive(){
  if(liveMode){stop();stepTo(candles.length-1,{animate:false});}
  else schedule();
 }
-$('chart').addEventListener('dblclick',evt=>{if(inAxis(evt))resetY();else returnLive();});   // axis: Auto Scale; plot: Go to Live
+$('chart').addEventListener('dblclick',evt=>{if(inAxis(evt))resetY();});   // axis: Auto Scale. A left click in the plot does nothing (Feedback 5, F2)
 $('followLive').addEventListener('click',returnLive);
 $('autoScale').addEventListener('click',resetY);
 $('goLive').addEventListener('click',returnLive);
@@ -7091,7 +7733,6 @@ $('chart').addEventListener('mousemove',evt=>{
  updateInspected();paintCrosshair();
 });
 $('chart').addEventListener('mouseleave',()=>{if(!gesture)$('chart').style.cursor='';leaveChart();if(candles.length){updateInspected();paintCrosshair();}});
-$('chart').addEventListener('click',evt=>{if(dragMoved){dragMoved=false;return;}if(!geo)return;const r=$('chart').getBoundingClientRect();if(!inCandles(evt.clientX-r.left))return;stop();stepTo(Math.floor((evt.clientX-r.left-geo.left)/geo.step)+geo.first);});
 window.addEventListener('resize',schedule);
 // The chart box changes size without a window resize (panel collapse, layout breakpoints).
 if(window.ResizeObserver)new ResizeObserver(schedule).observe($('chartBox'));
@@ -7181,14 +7822,23 @@ function framed(payload){
  const p=RS.resample(payload,frameWanted);if(!p)frameWanted=null;
  return p||payload;
 }
+// The user named the zone of a dataset that has none (Settings): the same candles, other labels.
+MT.onChange(()=>{
+ if(!candles.length)return;
+ eventTexts=new WeakMap();pullbackShown=null;resetLists();showEnds();updateTop();updateFeed(false);schedule();
+});
 const paneTimes=()=>RS.times(candles,RS.stepOf(datasetDetails));
 const pane={
+ /** The forming candle this live chart draws after its newest closed one: {open, close} instants, or null. */
+ forming(){const p=ghostShown()&&RS.parseTime(livePartial.time);return p?{open:p.ms,close:p.ms+RS.stepOf(datasetDetails)}:null;},
+ at:candleOf,
+ mark(i){if(i===null&&synced===null)return;synced=i;updateInspected();updateTooltip();},
  info(){
   const m=datasetDetails.meta||{},tm=paneTimes();
   return {id:liveMode?datasetId.split(':').slice(0,3).join(':'):baseId(),tf:m.interval_seconds===604800?'W1':m.timeframe||'OHLC',
    base:liveMode?'live':baseId(),known:liveMode||tm.offset!==null,zone:m.timezone||null,step:RS.stepOf(datasetDetails),live:liveMode};
  },
- geo:()=>geo,candles:()=>candles,cursor:()=>current,early:()=>early,times:paneTimes,base:()=>basePayload,derived:()=>datasetDetails.meta?.derived||null,refreshList:()=>syncDatasetList(),
+ geo:()=>geo,candles:()=>candles,cursor:()=>current,early:()=>early,times:paneTimes,base:()=>basePayload,stamp,derived:()=>datasetDetails.meta?.derived||null,refreshList:()=>syncDatasetList(),
  view(){   // the edges of the window and the replay cursor, as instants; `to` is past the cursor when slots right of it are empty
   if(!candles.length)return null;
   const sp=viewSpan(current),tm=paneTimes(),end=sp.first+sp.count-1,i=pane.info();
@@ -7262,7 +7912,8 @@ window.MSASStudio={
  isLive(){return liveMode;},
  sourceInfo(){
   const m=datasetDetails?.meta||{},k=(window.MSASLive?.status().key||'').split(':'),sel=$('datasetSelect');
-  return {live:liveMode,datasetId,name:sel.selectedOptions[0]?.textContent||source||'',provider:m.provider||k[0]||'',symbol:m.symbol||k[1]||'',timeframe:m.timeframe||k[2]||'',rows:candles.length};
+  return {live:liveMode,datasetId,name:sel.selectedOptions[0]?.textContent||source||'',provider:m.provider||k[0]||'',symbol:m.symbol||k[1]||'',timeframe:m.timeframe||k[2]||'',rows:candles.length,
+   base:baseId(),zone:m.timezone||'',zoneOpen:!!candles.length&&!MT.clock(m,candles[0].time).known};
  },
  datasetId(){return datasetId;},
  t, lang:()=>lang, setError, popupNotice, serverError:err=>I.serverError(err,lang),
@@ -7278,7 +7929,7 @@ window.MSASStudio={
   if(livePartial&&livePartial.time<=c.time)livePartial=null;
   datasetDetails.meta.rows=candles.length;datasetDetails.meta.last_time=c.time;
   $('scrubber').max=String(candles.length-1);$('lastTime').textContent=time(c.time);
-  if(follow)stepTo(candles.length-1,{animate:false,flash:true});
+  if(follow)stepTo(candles.length-1,{animate:false,flash:true,keepPointer:true});
   else{
    // A held cursor that stood on the newest candle was reading the stream's own lists, which have just grown: give it the view of its candle.
    if(current===candles.length-2){analysis=getAnalysis(current);updateFeed(false);}
@@ -7290,7 +7941,7 @@ window.MSASStudio={
   if(!liveMode||!Number.isInteger(c?.index)||!candles[c.index]||candles[c.index].time!==c.time||
      !['open','high','low','close'].every(k=>Number.isFinite(c[k])))return 'resync';
   if(c.revision!=null&&c.revision<=candles[c.index].revision)return 'resync';
-  candles[c.index]=c;
+  candles[c.index]=c;revisions++;
   for(const k of [...cache.keys()])if(k>=c.index)cache.delete(k);
   rebuildHead();resetLists();transition=null;analysis=getAnalysis(current);updateTop();updateFeed(false);schedule();
   return 'ok';
@@ -7432,25 +8083,27 @@ const UI_ARTICLES=[
  en:{title:'Chart controls',subtitle:'Pan, zoom, price axis, Auto Scale, Go to Live and keys',sections:[
   {h:'Pan',ul:['Drag in the plot: a horizontal drag moves the time window, a vertical drag moves the price range, a diagonal drag does both. In an offline dataset a drag never moves the replay cursor; on a live series dragging back replays closed candles and Go to Live returns to the head.','A horizontal mouse-wheel or trackpad scroll also pans time.']},
   {h:'Zoom',ul:['The mouse wheel over the plot zooms the time axis (8 to 200 candles in view); keys + and - do the same, and a pinch zooms on touch screens. Ctrl + wheel (trackpad pinch) is finer.']},
-  {h:'Price axis, manual Y and Auto Scale',ul:['Drag the price axis on the right (or turn the wheel over it) to scale the price range. Dragging the plot vertically also makes the Y scale manual; a "Y: Manual · Reset Auto" button then appears.','Auto Scale, key R, or a double-click on the price axis restore the automatic price scale only; the time window is not changed.']},
-  {h:'Go to Live',ul:['Go to Live, key End, the LIVE ▸ / Latest ▸ button or a double-click in the plot return the time window to the newest candle. The price scale is not changed.']},
-  {h:'Crosshair and cursor',ul:['The pointer is a crosshair. Hovering a candle shows its O, H, L, C in the top row and in a tooltip. A click on a candle moves the replay cursor to it.']},
+  {h:'Price axis, manual Y and Auto Scale',ul:['Drag the price axis on the right (or turn the wheel over it) to scale the price range. Dragging the plot vertically also makes the Y scale manual.','Auto Scale, key R, or a double-click on the price axis restore the automatic price scale only; the time window is not changed.']},
+  {h:'Go to Live',ul:['Go to Live, key End, or the LIVE ▸ / Latest ▸ button return the time window to the newest candle. The price scale is not changed.']},
+  {h:'Crosshair and cursor',ul:['The pointer is a crosshair. Hovering a candle shows its O, H, L, C in the top row and in a tooltip. A click or double-click in the plot does nothing: the cursor, the view and the price range stay.']},
   {h:'Time after the newest candle',ul:['With the cursor on the newest candle you can drag further left into empty future time, for example to see upcoming news. No candle or price is ever drawn there. The LIVE ▸ / Latest ▸ button goes back.']},
   {h:'Drawing tools',ul:['The toolbar on the left has line, ray, horizontal, vertical, rectangle, Fibonacci, measure and text. The magnet pulls every point, the first one included, to the O, H, L or C under the pointer. Hold Shift to keep a line exactly horizontal or vertical.','Select a drawing for its colour, line, text and presets; the gear opens all settings (for Fibonacci: levels, colours, background, labels). A preset keeps a look under a name and can be the default of its tool.','Drawings are yours only: they are saved in this browser and never change the analysis.']},
-  {h:'Two charts',ul:['Chart layout (top bar) puts two charts left and right or top and bottom. Drag the bar between them to resize. Each chart has its own symbol and timeframe.','Four switches link them: Symbol, Interval, Crosshair and Visible range. With Visible range on, neither chart shows a candle that closes after the cursor of the other one.']},
+  {h:'Two charts',ul:['Chart layout (top bar) puts two charts left and right or top and bottom. Drag the bar between them to resize. Each chart has its own symbol and timeframe.','Four switches link them: Symbol, Interval, Crosshair and Visible range. With Visible range on, neither chart shows a candle that closes after the cursor of the other one.','With Crosshair on, the other chart also shows its own tooltip and O, H, L, C for the candle that contains the pointed time.']},
   {h:'USD news',ul:['Flags on the time axis are high-impact USD releases of the Forex Factory calendar at their exact time. Click one for the forecast, the previous value and a short explanation; the chip at the right end counts down to the next release.','The source publishes the current week only, without the actual value. Older weeks appear once this MSAS has been running in them. Data without a time zone gets no flags. The USD news button switches all of it off. The single-file offline build has no news.']},
+  {h:'New York time and sessions',ul:['All chart times are New York time; the header shows EST (winter) or EDT (summer). Daily candles keep their own date. A file without a time zone keeps its written times; name its zone in Settings, Data source & instrument.','Dashed lines mark the high and the low of the sessions Asia 20:00-00:00, London 02:00-05:00, New York AM 09:30-11:00 and New York PM 13:30-16:00. A line starts at the candle that made the level and ends at the first closed candle that touches it after the session; until then it runs past the newest candle. Settings, Sessions has the switches, colours, days and names. The indicator works up to H4.']},
   {h:'Keyboard shortcuts',kv:[['← / →','Previous / next candle'],['Space','Play / pause'],['+ / -','Zoom in / out'],['End','Go to Live'],['R','Auto Scale'],['U','Import a file'],['?','Open Help'],['Esc','Close Help'],['Alt+T R H V F M B','Drawing tools (when the drawing toolbar is enabled in Settings): trend, ray, horizontal, vertical, Fibonacci, measure, rectangle'],['Delete / Ctrl+Z / Ctrl+Y','Remove the selected drawing / undo / redo'],['Shift, Ctrl (while drawing)','Shift: keep a line exactly horizontal or vertical. Ctrl: switch the magnet on or off while held'],['Double-click a drawing','Open its settings (style, text, levels); Ctrl+D duplicates it']],
    note:'Chart keys act when the focus is not in a form control.'}]},
  vi:{title:'Điều khiển biểu đồ',subtitle:'Kéo, thu phóng, trục giá, Auto Scale, Go to Live và phím tắt',sections:[
   {h:'Kéo (pan)',ul:['Kéo trong vùng vẽ: kéo ngang di chuyển cửa sổ thời gian, kéo dọc di chuyển khoảng giá, kéo chéo làm cả hai. Với dữ liệu ngoại tuyến, thao tác kéo không bao giờ di chuyển con trỏ phát lại; với chuỗi trực tiếp, kéo lùi sẽ phát lại các nến đã đóng và Go to Live đưa về nến mới nhất.','Cuộn ngang bằng con lăn chuột hoặc bàn di chuột cũng kéo trục thời gian.']},
   {h:'Thu phóng',ul:['Con lăn chuột trên vùng vẽ thu phóng trục thời gian (hiển thị 8 đến 200 nến); phím + và - cũng vậy, và chụm hai ngón để thu phóng trên màn hình cảm ứng. Ctrl + con lăn (chụm trên bàn di chuột) mịn hơn.']},
-  {h:'Trục giá, Y thủ công và Auto Scale',ul:['Kéo trục giá bên phải (hoặc lăn chuột trên trục) để co giãn khoảng giá. Kéo dọc trong vùng vẽ cũng đặt thang Y ở chế độ thủ công; khi đó xuất hiện nút "Y: Manual · Reset Auto".','Auto Scale, phím R, hoặc nhấp đúp trên trục giá chỉ khôi phục thang giá tự động; cửa sổ thời gian không đổi.']},
-  {h:'Go to Live',ul:['Go to Live, phím End, nút LIVE ▸ / Latest ▸ hoặc nhấp đúp trong vùng vẽ đưa cửa sổ thời gian về nến mới nhất. Thang giá không đổi.']},
-  {h:'Đường chữ thập và con trỏ',ul:['Con trỏ là đường chữ thập. Rê lên một nến hiện O, H, L, C ở hàng trên cùng và trong chú giải. Nhấp vào một nến sẽ đưa con trỏ phát lại tới nến đó.']},
+  {h:'Trục giá, Y thủ công và Auto Scale',ul:['Kéo trục giá bên phải (hoặc lăn chuột trên trục) để co giãn khoảng giá. Kéo dọc trong vùng vẽ cũng đặt thang Y ở chế độ thủ công.','Auto Scale, phím R, hoặc nhấp đúp trên trục giá chỉ khôi phục thang giá tự động; cửa sổ thời gian không đổi.']},
+  {h:'Go to Live',ul:['Go to Live, phím End, hoặc nút LIVE ▸ / Latest ▸ đưa cửa sổ thời gian về nến mới nhất. Thang giá không đổi.']},
+  {h:'Đường chữ thập và con trỏ',ul:['Con trỏ là đường chữ thập. Rê lên một nến hiện O, H, L, C ở hàng trên cùng và trong chú giải. Nhấp hoặc nhấp đúp trong vùng vẽ không làm gì: con trỏ phát lại, khung nhìn và khoảng giá giữ nguyên.']},
   {h:'Thời gian sau nến mới nhất',ul:['Khi con trỏ ở nến mới nhất, có thể kéo tiếp sang trái để thấy khoảng thời gian tương lai còn trống, ví dụ để xem tin sắp ra. Không có nến hay giá nào được vẽ ở đó. Nút TRỰC TIẾP ▸ / Mới nhất ▸ đưa về lại.']},
   {h:'Công cụ vẽ',ul:['Thanh công cụ bên trái có đường xu hướng, tia, ngang, dọc, hình chữ nhật, Fibonacci, đo và chữ. Nam châm hút mọi điểm, kể cả điểm đầu tiên, vào O, H, L hoặc C dưới con trỏ. Giữ Shift để đường ngang hoặc dọc tuyệt đối.','Chọn một hình vẽ để đổi màu, nét, chữ và mẫu; nút cài đặt mở toàn bộ tùy chọn (với Fibonacci: mức, màu, nền, nhãn). Mẫu lưu lại một kiểu theo tên và có thể đặt làm mặc định cho công cụ đó.','Hình vẽ là của riêng bạn: được lưu trong trình duyệt này và không bao giờ làm thay đổi kết quả phân tích.']},
-  {h:'Hai biểu đồ',ul:['Bố cục biểu đồ (thanh trên) đặt hai biểu đồ trái và phải hoặc trên và dưới. Kéo thanh ở giữa để đổi kích thước. Mỗi biểu đồ có mã và khung thời gian riêng.','Bốn công tắc liên kết hai biểu đồ: mã, khung thời gian, đường chữ thập và vùng hiển thị. Khi bật đồng bộ vùng hiển thị, không biểu đồ nào hiện nến đóng sau con trỏ của biểu đồ kia.']},
+  {h:'Hai biểu đồ',ul:['Bố cục biểu đồ (thanh trên) đặt hai biểu đồ trái và phải hoặc trên và dưới. Kéo thanh ở giữa để đổi kích thước. Mỗi biểu đồ có mã và khung thời gian riêng.','Bốn công tắc liên kết hai biểu đồ: mã, khung thời gian, đường chữ thập và vùng hiển thị. Khi bật đồng bộ vùng hiển thị, không biểu đồ nào hiện nến đóng sau con trỏ của biểu đồ kia.','Khi bật đường chữ thập, biểu đồ kia cũng hiện chú giải và O, H, L, C của chính nó cho nến chứa thời điểm đang trỏ.']},
   {h:'Tin USD',ul:['Cờ trên trục thời gian là tin USD ảnh hưởng cao theo lịch Forex Factory, đặt đúng thời điểm ra tin. Nhấp vào cờ để xem dự báo, kỳ trước và giải thích ngắn; ô ở cuối trục đếm ngược tới tin kế tiếp.','Nguồn chỉ công bố tuần hiện tại và không có số liệu thực tế. Các tuần cũ chỉ có nếu MSAS này đã chạy trong tuần đó. Dữ liệu không có múi giờ sẽ không có cờ. Nút Tin USD tắt toàn bộ. Bản ngoại tuyến một tệp không có tin.']},
+  {h:'Giờ New York và phiên giao dịch',ul:['Mọi giờ trên biểu đồ là giờ New York; dòng đầu ghi EST (mùa đông) hoặc EDT (mùa hè). Nến ngày giữ nguyên ngày của nó. File không có múi giờ giữ đúng giờ ghi trong file; hãy chọn múi giờ trong Cài đặt, mục Nguồn dữ liệu & mã.','Đường nét đứt đánh dấu đỉnh và đáy của các phiên Á 20:00-00:00, London 02:00-05:00, New York sáng 09:30-11:00 và New York chiều 13:30-16:00. Đường bắt đầu tại nến tạo mức và kết thúc tại nến đã đóng đầu tiên chạm vào mức sau khi phiên kết thúc; trước đó đường chạy qua nến mới nhất. Cài đặt, mục Phiên giao dịch có công tắc, màu, số ngày và tên. Chỉ báo hoạt động tới khung H4.']},
   {h:'Phím tắt',kv:[['← / →','Nến trước / nến sau'],['Space','Phát / tạm dừng'],['+ / -','Phóng to / thu nhỏ'],['End','Go to Live'],['R','Auto Scale'],['U','Nhập tệp'],['?','Mở Trợ giúp'],['Esc','Đóng Trợ giúp'],['Alt+T R H V F M B','Công cụ vẽ (khi thanh công cụ vẽ được bật trong Cài đặt): đường xu hướng, tia, ngang, dọc, Fibonacci, đo, hình chữ nhật'],['Delete / Ctrl+Z / Ctrl+Y','Xóa hình vẽ đang chọn / hoàn tác / làm lại'],['Shift, Ctrl (khi đang vẽ)','Shift: giữ đường ngang hoặc dọc tuyệt đối. Ctrl: tạm bật / tắt nam châm khi giữ'],['Nhấp đúp vào hình vẽ','Mở cài đặt (kiểu, chữ, mức); Ctrl+D để nhân bản']],
    note:'Phím biểu đồ chỉ hoạt động khi tiêu điểm không nằm trong ô nhập liệu.'}]}}}
 ];

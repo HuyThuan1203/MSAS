@@ -24,7 +24,7 @@ Merge path, if accepted: fast-forward `main` to the tip (history is linear). No 
 
 ## 2. What was wrong and what changed
 
-Full evidence and before/after output: `docs/v7/CI_ROOT_CAUSE.md`.
+Full evidence and before/after output: `docs/history/CI_ROOT_CAUSE.md`.
 
 | # | Failure | Root cause | Fix | Files |
 |---|---|---|---|---|

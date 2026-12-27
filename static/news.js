@@ -18,13 +18,14 @@ function offsetMinutes(z){
 /* Candle time string -> epoch ms. An offset written in the string wins; otherwise the dataset zone; unknown -> null. */
 function toEpochMs(time,zone){
  const m=STAMP.exec(String(time??'').trim());if(!m)return null;
- const off=offsetMinutes(m[8]||zone);if(off===null)return null;
  const ms=Date.UTC(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0))+(m[7]?Math.round(Number('0.'+m[7])*1000):0);
+ if(!m[8]&&zone==='NY')return MT().instant(ms);          // named by the user in Settings (static/market_time.js)
+ const off=offsetMinutes(m[8]||zone);if(off===null)return null;
  return Number.isFinite(ms)?ms-off*60000:null;
 }
 /* Candle interval in ms: live candles carry it (months differ), datasets state it. */
 function duration_ms(c,meta){const d=c.close_ms-c.open_ms;return d>0?d:(meta?.interval_seconds||0)*1000;}
-const RS=()=>root.MSASResample||require('./resample.js');
+const RS=()=>root.MSASResample||require('./resample.js'),MT=()=>root.MSASMarketTime||require('./market_time.js');
 /* A candle built from smaller ones over a clock change is an hour shorter or longer than its interval and says so (`end_ms`). */
 function span_ms(c,meta){const p=c.end_ms?RS().parseTime(c.time):null;return p?c.end_ms-p.ms:duration_ms(c,meta);}
 /* Slots from the newest candle's slot to the one an instant falls in, on the timeframe grid and without the weekend break (C5 / C5b); null when unknown. */
@@ -130,9 +131,7 @@ try{on=localStorage.getItem(STORE)!=='off';}catch(_){}
 
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const setText=(n,v)=>{if(n.textContent!==v)n.textContent=v;};
-const utc=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
-// The reader's own clock next to UTC; nothing when the computer runs on UTC.
-const local=ms=>new Date(ms).getTimezoneOffset()?[{weekday:'short',day:'2-digit',month:'2-digit'},{hour:'2-digit',minute:'2-digit',timeZoneName:'short'}].map(o=>new Intl.DateTimeFormat(lang()==='vi'?'vi-VN':'en-GB',o).format(ms)).join(' '):'';
+const ny=ms=>MT().format(ms)+' '+MT().abbr(ms);           // New York time, like the chart (Feedback 5 F4a)
 function duration(ms,short=''){
  const s=Math.max(0,Math.floor(ms/1000)),d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;
  return d?t('newsD'+short,{d,h}):h?t('newsH'+short,{h,m}):t('newsM'+short,{m,s:s%60});
@@ -196,7 +195,7 @@ function paint(){
   b.style.left=g.x.toFixed(2)+'px';b.style.top=(geo.bottom+1)+'px';
   b.classList.toggle('upcoming',!!g.upcoming);b.classList.toggle('unknown',!!g.unknown);
   setText(b.lastChild,g.unknown?'?':n>1?String(n):'');
-  const label=g.unknown?t('newsNoZoneMark'):t(n>1?'newsMany':'newsOne',{n,title:g.events[0].title,time:utc(g.events[0].at)});
+  const label=g.unknown?t('newsNoZoneMark'):t(n>1?'newsMany':'newsOne',{n,title:g.events[0].title,time:ny(g.events[0].at)});
   if(b.getAttribute('aria-label')!==label){b.setAttribute('aria-label',label);b.title=label;}
  }
  for(const [ids,b] of nodes)if(!keep.has(ids)){b.remove();nodes.delete(ids);}
@@ -229,13 +228,13 @@ function updateChip(){
  const d=duration(e.at-Date.now());
  setText(chip.firstChild,name);setText(chip.lastChild,duration(e.at-Date.now(),'s'));
  chip.classList.toggle('soon',e.at-Date.now()<900000);
- chip.setAttribute('aria-label',t('newsNext',{title:name,d}));chip.title=name+' · '+utc(e.at);
+ chip.setAttribute('aria-label',t('newsNext',{title:name,d}));chip.title=name+' · '+ny(e.at);
  keepTime();
 }
 
 /* ---- popover ---------------------------------------------------------- */
 let countdowns=[];                                       // [node, instant] of the open popover
-const when=at=>{const now=Date.now();return utc(at)+(at>now?' · '+t('newsIn',{d:duration(at-now)}):'');};
+const when=at=>{const now=Date.now();return ny(at)+(at>now?' · '+t('newsIn',{d:duration(at-now)}):'');};
 function fill(){
  const inside=pop.contains(document.activeElement)&&document.activeElement!==pop,scroll=pop.scrollTop;countdowns=[];
  const ids=(open.chip?chip.dataset.eventIds:open.ids).split(',').filter(Boolean),list=events.filter(e=>ids.includes(e.id));
@@ -246,7 +245,6 @@ function fill(){
   const art=el('article'),stamp=el('div','news-time mono',when(e.at));
   if(e.at>Date.now())countdowns.push([stamp,e.at]);
   art.append(el('span','news-tag',t('newsChip')),el('h3','',e.title),stamp);
-  if(local(e.at))art.append(el('div','news-time news-local mono',local(e.at)));
   const dl=el('dl');
   for(const [k,v] of [['newsForecast',e.forecast],['newsPrevious',e.previous]]){const d=el('div');d.append(el('dt','',t(k)),el('dd','mono',v||'—'));dl.append(d);}
   art.append(dl,el('p','news-why',root.MSASNewsCatalog.explain(e.title,lang()).text));

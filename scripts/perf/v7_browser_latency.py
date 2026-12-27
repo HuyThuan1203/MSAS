@@ -7,7 +7,7 @@ page records the browser receive time and the next animation frame after
 ``MSASStudio.setPartial/appendClosed`` ran, and joins it with the event's
 ``trace.receive_ms`` (gateway receive) and ``source_event_ms`` (venue time).
 
-  python scripts/v7_browser_latency.py --transport ws --minutes 5 --out qa-artifacts/v7
+  python scripts/perf/v7_browser_latency.py --transport ws --minutes 5 --out qa-artifacts/v7
 
 Limitations: localhost (no LAN hop), headless frame callback ~= paint start,
 venue time corrected by one Binance /time offset (uncertainty = min RTT / 2).
@@ -24,8 +24,8 @@ import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / 'app'), str(ROOT / 'scripts')]
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / 'app'), str(ROOT / 'scripts' / 'perf')]
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import server  # noqa: E402

@@ -50,8 +50,8 @@ DEFAULTS = {
         'simulator': False,   # offline synthetic test feed; never used as fallback
         'autostart': [{'provider': 'binance', 'symbol': 'BTCUSDT', 'timeframes': ['M1', 'M15']}],
     },
-    # V7 alerts (notifications/__init__.py); OFF by default, real Telegram sends also need
-    # env MSAS_TELEGRAM_BOT_TOKEN and notifications.telegram.enabled=true.
+    # V7 alerts (notifications/__init__.py); OFF by default. Channels telegram | email | zalo; a real send also needs
+    # <channel>.enabled=true and the secrets in the environment (docs/notify/SETUP_CHANNELS_VI.md).
     'notifications': {'enabled': False},
     # Feedback 4: Forex Factory high-impact USD events on the time axis (app/news_calendar.py). Fetched only when
     # realtime.enabled is also true (never with the simulator); false switches the feature off entirely.
@@ -99,7 +99,7 @@ def load(path: str | os.PathLike | None = None, overrides: dict | None = None, e
     cfg = copy.deepcopy(DEFAULTS)
     file = Path(path or env.get('MSAS_CONFIG') or CONFIG_FILE)
     if file.is_file():
-        _merge(cfg, json.loads(file.read_text(encoding='utf-8')))
+        _merge(cfg, json.loads(file.read_text(encoding='utf-8-sig')))
     if env.get('MSAS_REALTIME'):
         cfg['realtime']['enabled'] = parse_bool(env['MSAS_REALTIME'])
     if env.get('MSAS_DATA_DIR'):
@@ -123,6 +123,66 @@ def structure_policy(rt: dict) -> dict:
     return {'deltaMin': a / 100, 'deltaMax': b / 100}
 
 
+_CHANNEL_KEYS = {'enabled': bool, 'rate_per_chat_per_sec': (int, float)}
+NOTIFY_KEYS = {'telegram': {**_CHANNEL_KEYS, 'chat_allowlist': list, 'poll_commands': bool},
+               'zalo': {**_CHANNEL_KEYS, 'chat_allowlist': list, 'poll_commands': bool},
+               'email': {**_CHANNEL_KEYS, 'address_allowlist': list, 'host': str, 'port': int, 'security': str}}
+
+
+def validate_notifications(n) -> None:
+    """Unknown keys and wrong types are errors: a typo must not switch alerts off silently. Values are never quoted back,
+    because the likeliest unknown key is a secret in the wrong place."""
+    def bad(text):
+        raise ValueError('notifications' + text)
+
+    def check(where, d, known):
+        if not isinstance(d, dict):
+            bad(f'{where} must be an object')
+        for key in d:
+            if key not in known:
+                secret = any(w in str(key).lower() for w in ('token', 'pass', 'secret', 'key'))
+                bad(f'{where}: unknown key {str(key)[:40]!r}' + (' (secrets go only into environment variables, see docs/notify/SETUP_CHANNELS_VI.md)'
+                                                                if secret else f' (known: {", ".join(known)})'))
+    check('', n, ('enabled', 'max_age_timeframes', 'rules', *NOTIFY_KEYS))
+    n['enabled'] = parse_bool(n.get('enabled', False))
+    age = n.get('max_age_timeframes', 2)
+    if type(age) not in (int, float) or not age > 0:
+        bad('.max_age_timeframes must be a number above 0')
+    for name, known in NOTIFY_KEYS.items():
+        c = n.get(name, {})
+        check('.' + name, c, known)
+        for key, value in c.items():
+            if key == 'port' and value is None:
+                continue
+            if not isinstance(value, known[key]) or (isinstance(value, bool) and known[key] is not bool):
+                bad(f'.{name}.{key} has the wrong type')
+        if c.get('rate_per_chat_per_sec', 1) < 0:
+            bad(f'.{name}.rate_per_chat_per_sec must be 0 or more')
+        for key in ('chat_allowlist', 'address_allowlist'):
+            if any(isinstance(v, bool) or not isinstance(v, (str, int)) for v in c.get(key, [])):
+                bad(f'.{name}.{key} must be a list of ids')
+    mail = n.get('email', {})
+    if mail.get('security', 'ssl') not in ('ssl', 'starttls'):
+        bad('.email.security must be "ssl" (port 465) or "starttls" (port 587)')
+    if not 1 <= (mail.get('port') or 465) <= 65535:
+        bad('.email.port must be between 1 and 65535')
+    if not str(mail.get('host', 'smtp.gmail.com')).strip():
+        bad('.email.host must not be empty')
+    rules = n.get('rules', [])
+    if not isinstance(rules, list):
+        bad('.rules must be a list')
+    if rules:
+        try:
+            from notifications.rules import Rules
+        except ImportError:      # a build without the notifications package never reads them
+            return
+        for i, r in enumerate(rules):
+            try:
+                Rules.checked(r)
+            except (ValueError, TypeError) as exc:
+                bad(f'.rules[{i}]: {exc}')
+
+
 def validate(cfg: dict) -> None:
     rt, st = cfg['realtime'], cfg['storage']
     from .adapters import EXTRA_PROVIDERS
@@ -133,6 +193,7 @@ def validate(cfg: dict) -> None:
     for flag in ('hold_uncertain_signals', 'strict_native_final'):
         rt[flag] = parse_bool(rt[flag])      # a typo fails loudly instead of silently flipping a safety default
     structure_policy(rt)      # raises ValueError on a bad delta pair
+    validate_notifications(cfg.setdefault('notifications', {'enabled': False}))
     news = cfg.setdefault('news', {'enabled': True})
     if not isinstance(news, dict):
         raise ValueError('news must be an object: {"enabled": true|false}')

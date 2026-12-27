@@ -30,7 +30,7 @@ After an update, close the old server window, start again and press Ctrl+F5 in t
 pip install -r requirements-qa.txt
 python -m playwright install chromium
 python scripts/qa_gate.py --browser --stress --require-node
-python scripts/v7_browser_latency.py --transport ws --minutes 15 --out qa-artifacts/v7
+python scripts/perf/v7_browser_latency.py --transport ws --minutes 15 --out qa-artifacts/v7
 ```
 
 ## Where to look when reviewing

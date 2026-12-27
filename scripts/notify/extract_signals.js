@@ -110,19 +110,40 @@ function runEngine(candles, policy) {
   return {found, timeline, fvgs: last ? last.advanced.fvgs : [], engineVersion: A.ENGINE_VERSION};
 }
 
+// ---------- New York time ----------
+// US rule since 2007: DST from the 2nd Sunday of March 02:00 EST (07:00 UTC) to the 1st Sunday of November 02:00 EDT (06:00 UTC).
+// No Intl / tz database: the text must be the same on every machine. Presentation only: every *_utc field stays UTC.
+function nySunday(year, month, nth) { return 1 + (7 - new Date(Date.UTC(year, month, 1)).getUTCDay()) % 7 + (nth - 1) * 7; }
+function nyTime(ms) {
+  const y = new Date(ms).getUTCFullYear();
+  const dst = ms >= Date.UTC(y, 2, nySunday(y, 2, 2), 7) && ms < Date.UTC(y, 10, nySunday(y, 10, 1), 6);
+  return `${stamp(ms - (dst ? 4 : 5) * 3600000)} ${dst ? 'EDT' : 'EST'}`;
+}
+const stamp = (ms) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+/** The candle's open in New York time and UTC. Daily and longer candles keep the source trading date and state when they closed. */
+function candleTime(tf, open, lang) {
+  const vi = lang === 'vi', ny = vi ? 'Giờ New York' : 'New York';
+  if (!(tf.minutes >= 1440 || tf.id === 'MN1')) return `${ny} ${nyTime(open)} · UTC ${stamp(open)}`;
+  const end = closeMs(tf, open);
+  return `${vi ? 'Ngày giao dịch' : 'Trading date'} ${stamp(open).slice(0, 10)} · ${vi ? 'đóng nến' : 'closed'}: ${ny} ${nyTime(end)} · UTC ${stamp(end)}`;
+}
+
 // ---------- records ----------
 const fmt = (v) => v == null ? '-' : I.fmt ? I.fmt(v) : String(v);
 const f6 = (v) => v == null ? null : Number(v.toLocaleString('en-US', {maximumFractionDigits: 6, useGrouping: false}));
 const px = (v) => v == null ? 'n/a' : Number(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 6});
 
-function describe(f, lang, cat) {
+function describe(f, lang, ctx) {
   const {ev} = f, d = ev.data || {};
   let title, detail;
   if (f.flip) {
     const dirw = d.direction === 'up' ? 'UP' : 'DOWN';
     title = lang === 'en' ? `Main trend flipped to ${dirw}` : (ev.title || `Cấu trúc chính đổi sang ${d.direction === 'up' ? 'TĂNG' : 'GIẢM'}`);
     detail = lang === 'en' ? 'Latest accepted pivots confirm the new Main structure (no S+ on this candle).' : (ev.detail || '');
-  } else { const t = I.eventText(ev, lang); title = t.title; detail = t.detail; }
+  } else {
+    // Candle references inside the engine text ('pending since') as New York times; a corrected history may have moved every index.
+    const timeOf = (k) => { const c = ctx.candles[k + f.i - ev.at]; return c ? nyTime(c.open_ms) : '-'; };
+    const t = I.eventText(ev, lang, {timeOf}); title = t.title; detail = t.detail; }
   return {title, detail};
 }
 
@@ -144,7 +165,7 @@ function buildRecord(f, ctx, status, extra = {}) {
   if (kind === 'major_levels') reasons.push('Major level roll follows a user rule of 2026-11-21, not a PPT slide.');
   const settle = ctx.settle, finalMs = c.open_ms ? Date.parse(closeIso) + settle : null;
   const rev = c.revision || 1;
-  const en = describe(f, 'en'), vi = describe(f, 'vi');
+  const en = describe(f, 'en', ctx), vi = describe(f, 'vi', ctx);
   const text = {en: compose(en, 'en', f, ctx, status, c, label), vi: compose(vi, 'vi', f, ctx, status, c, label)};
   const id = 'n_' + sha([dedupe, status, c.open, c.high, c.low, c.close, c.volume, rev, extra.supersedes || ''].join('|')).slice(0, 20);
   return {schema_version: 1, id, dedupe_key: dedupe, supersedes: extra.supersedes || null, kind, priority, status,
@@ -171,7 +192,7 @@ function compose(t, lang, f, ctx, status, c, label) {
   const L = (k) => I.text(k, lang);
   const lines = [short, '', t.detail,
     status === 'new' ? null : NOTE[lang][status],
-    '', `${new Date(c.open_ms).toISOString().slice(0, 16).replace('T', ' ')} UTC · O ${px(c.open)} H ${px(c.high)} L ${px(c.low)} C ${px(c.close)}`,
+    '', candleTime(ctx.tf, c.open_ms, lang), `O ${px(c.open)} H ${px(c.high)} L ${px(c.low)} C ${px(c.close)}`,
     `${L('metaMain')} ${(f.trend.main).toUpperCase()} · ${L('metaInternal')} ${(f.trend.internal).toUpperCase()} · ${tagKind}`,
     `${L('majorHighLabel')} ${lv.MH == null ? L('notConfirmed') : px(lv.MH)} · ${L('majorLowLabel')} ${lv.ML == null ? L('notConfirmed') : px(lv.ML)}`,
     `iSH ${lv.internal_high == null ? '-' : px(lv.internal_high)} · iSL ${lv.internal_low == null ? '-' : px(lv.internal_low)}`,
@@ -238,5 +259,5 @@ function main() {
 // A retract needs the original event for text; rebuild from stored record fields.
 function findF(base, rec) { return base.found.find((f) => f.ev.id === rec.source.event_id) ; }
 // V7: engine_worker/worker.js reuses these exact functions (one signal logic, not two).
-module.exports = {KINDS, lv, policyTag, prepare, buildRecord, analyse, loadCatalog, material, closeMs};
+module.exports = {KINDS, lv, policyTag, prepare, buildRecord, analyse, loadCatalog, material, closeMs, nyTime, candleTime};
 if (require.main === module) main();

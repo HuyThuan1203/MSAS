@@ -42,7 +42,11 @@ def main(argv=None) -> int:
     if a.data_dir: over['storage']['data_dir'] = a.data_dir
     if a.retention_days: over['storage']['retention_days'] = a.retention_days
     if a.no_browser: over['server']['open_browser'] = False
-    cfg = C.load(a.config, over)
+    try:
+        cfg = C.load(a.config, over)
+    except (OSError, ValueError) as exc:           # a typing mistake in the file: one line, not a traceback
+        print(f'The configuration cannot be used: {exc}\nCheck {a.config or "msas.config.json"}.', file=sys.stderr)
+        return 2
     if not cfg['_config_file']:
         print('No msas.config.json found: using defaults (real-time OFF). Run "python build.py" to create one.')
 

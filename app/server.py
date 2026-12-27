@@ -95,8 +95,8 @@ def data_dirs() -> list[Path]:
 BUILTIN = {
     'btcusd-sample': ('BTCUSD · M15 (mẫu)', SAMPLES/'BTCUSD_M15_sample.csv'),
     'xauusd-sample': ('XAUUSD · M15 (mẫu)', SAMPLES/'XAUUSD_M15_10Hours.csv'),
-    'btcusd-20250618': ('BTCUSD · M15 · 18/06/2025 UTC', SAMPLES/'raw/BTCUSD_M15_12h_2025-06-18_UTC.csv'),
-    'xauusd-20250618': ('XAUUSD · M15 · 18/06/2025 UTC', SAMPLES/'raw/XAUUSD_M15_12h_2025-06-18_UTC.csv'),
+    'btcusd-20250618': ('BTCUSD · M15 · 18/06/2025', SAMPLES/'raw/BTCUSD_M15_12h_2025-06-18_UTC.csv'),
+    'xauusd-20250618': ('XAUUSD · M15 · 18/06/2025', SAMPLES/'raw/XAUUSD_M15_12h_2025-06-18_UTC.csv'),
 }
 ID_PATTERN = re.compile(r'^[a-f0-9]{32}$')
 
@@ -376,6 +376,15 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/live/history':
             s=self.live_series(qs,live)
             return s and self.reply_json(200,s.snapshot(),compress=True)
+        if path=='/api/live/companion':
+            from market_gateway.manager import COMPANION_GRID,COMPANION_PAST
+            end=(qs.get('end') or [''])[0]
+            if end and not (end.isascii() and end.isdigit() and len(end)<15 and int(end)>0 and int(end)%COMPANION_GRID==0
+                            and -COMPANION_PAST<int(end)-time.time()*1000<COMPANION_GRID):
+                return self.reply_json(422,{'error':'end must lie on the block grid, in the last 400 days.','code':'BAD_REQUEST'})
+            s=self.live_series(qs,live);found=s and live.companion(s.id,int(end) if end else None)
+            if s and not found: return self.reply_json(404,{'error':'Unknown live subscription.','code':'NO_SUBSCRIPTION'})
+            return found and self.reply_json(200,found,compress=True)
         if path=='/api/live/status':
             s=self.live_series(qs,live)
             return s and self.reply_json(200,s.status_view())
@@ -444,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.live_get(path,parse_qs(parsed.query))
             if path=='/api/news':
                 return self.reply_json(*news_calendar.respond(NEWS,parse_qs(parsed.query)))
+            if path.startswith('/api/notify/'):
+                return self.reply_json(*notify_answer('GET',path,None))
             if path=='/api/health':
                 return self.reply_json(200,{'ok':True,'service':'market-structure','version':APP_VERSION,'schema_version':'1.0.0','datasets':len(datasets()),
                                             'realtime':bool(LIVE),'live_series':len(LIVE.series) if LIVE else 0,
@@ -476,10 +487,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply_json(413,{'ok':False,'code':'BAD_REQUEST','error':'Invalid analysis request'})
         try:
             body=json.loads(self.rfile.read(size))
-        except ValueError:
+        except (ValueError,RecursionError):
             return self.reply_json(422,{'ok':False,'code':'BAD_JSON'})
         status,payload=handle_request(DESKTOP_ENGINE,body)
         return self.reply(status,payload,'application/json; charset=utf-8')
+
+    def notify_post(self, path):
+        try: size=int(self.headers.get('Content-Length','0'))
+        except ValueError: size=-1
+        if not 0<size<=16384 or self.headers.get_content_type()!='application/json':
+            return self.reply_json(413 if size>16384 else 415,{'error':'A JSON body of at most 16 KB is required.','code':'BAD_REQUEST'})
+        try:
+            body=json.loads(self.rfile.read(size))
+            if not isinstance(body,dict): raise ValueError
+        except (ValueError,RecursionError):
+            return self.reply_json(422,{'error':'The body must be a JSON object.','code':'BAD_JSON'})
+        try:
+            return self.reply_json(*notify_answer('POST',path,body))
+        except Exception as exc:   # the type only: a message could quote an address
+            print('NOTIFY API ERROR:',type(exc).__name__,file=sys.stderr,flush=True)
+            return self.reply_json(500,{'error':'Internal error.','code':'INTERNAL'})
 
     def do_POST(self):
         parsed=urlparse(self.path)
@@ -488,6 +515,8 @@ class Handler(BaseHTTPRequestHandler):
             if DESKTOP_ENGINE is None:
                 return self.reply_json(404,{'error':'API không tồn tại.'})
             return self.desktop_analyze()
+        if parsed.path.startswith('/api/notify/'):
+            return self.notify_post(parsed.path)
         if parsed.path=='/api/live/subscriptions':
             if not LIVE:
                 return self.reply_json(503,{'error':'Real-time data is disabled.','code':'REALTIME_DISABLED'})
@@ -547,6 +576,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/api/live/subscriptions/'):
             key=unquote(path.removeprefix('/api/live/subscriptions/'))
             if not LIVE or not LIVE.get(key): return self.reply_json(404,{'error':'Unknown live subscription.'})
+            if key in LIVE.pinned: return self.reply_json(403,{'error':'This series is needed by a notification rule.','code':'NEEDED_BY_ALERTS'})
             if LIVE.get(key).autostart: return self.reply_json(403,{'error':'Autostart subscriptions are managed in msas.config.json.'})
             LIVE.release(key)
             return self.reply_json(200,{'released':key})
@@ -630,7 +660,10 @@ def start_services(cfg: dict, notifications: bool = True) -> None:
             from market_gateway.db import open_db
             db=LIVE.db or open_db(LIVE.root/str(cfg['storage'].get('db_file','msas.sqlite3')))
             NOTIFIER=attach(LIVE,cfg,db)
-            print('Notifications ON (transport: %s)'%('telegram' if NOTIFIER and NOTIFIER.bot else 'none - outbox only'),flush=True)
+            NOTIFIER.own_db=db if db is not LIVE.db else None
+            ready=[c for c,ch in NOTIFIER.channels.items() if ch.transport]
+            print('Notifications ON (channels: %s)'%(', '.join(ready) or 'none ready - alerts wait and expire; see Settings > Notifications'),flush=True)
+            for p in NOTIFIER.keeper.problems: print('Notifications: %s: %s'%(p['series'],p['error']),flush=True)
         plug=cfg.get('plugins') or {}
         if plug.get('enabled'):
             from plugins.runtime import PluginHost  # a bad id@version raises here: fail closed
@@ -642,6 +675,20 @@ def start_services(cfg: dict, notifications: bool = True) -> None:
         raise
     print(f'Real-time data ON  -> {LIVE.root} (retention {cfg["storage"]["retention_days"]} days)',flush=True)
     NEWS.start()
+
+
+def notify_answer(method: str, path: str, body):
+    """/api/notify/*: (status, JSON). `reason` says why alerts do not run here."""
+    reason='desktop' if DESKTOP_ENGINE is not None else None
+    if reason is None:
+        try: from notifications import api
+        except ImportError: reason='not_in_build'       # the replay-only Docker image
+    if reason:
+        off={'available':False,'running':False,'reason':reason}
+        return (200,off) if method=='GET' else (409,{**off,'error':'Alerts need the MSAS server version.','code':'NOT_AVAILABLE'})
+    if NOTIFIER is None:
+        reason='off' if not (CONFIG.get('notifications') or {}).get('enabled') else 'realtime_off' if not CONFIG['realtime']['enabled'] else 'not_started'
+    return api.respond(method,path.removeprefix('/api/notify/'),body,CONFIG,NOTIFIER,reason)
 
 
 def _news(cfg: dict):
@@ -661,6 +708,7 @@ def stop_services() -> None:
     live,LIVE=LIVE,None
     if notifier: notifier.stop()
     if live: live.stop()
+    if notifier and notifier.own_db: notifier.own_db.close()
 
 
 if __name__=='__main__':

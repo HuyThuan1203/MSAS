@@ -9,7 +9,7 @@
 | CI workflow `.github/workflows/ios.yml` | written, **pending push**; it does not run until the owner pushes the branch |
 | Real device, TestFlight, App Store | **BLOCKED**: need an Apple Developer account and signing |
 | APNs push | **BLOCKED**: registration plumbing only (`PushRegistrar`, `NoopPushRegistrar`); no Apple credentials, no server sender |
-| Device latency target <= 300 ms (event on server to pixels) | **not measured**; needs a device build and the server latency probe (`scripts/v7_latency_probe.py`) |
+| Device latency target <= 300 ms (event on server to pixels) | **not measured**; needs a device build and the server latency probe (`scripts/perf/v7_latency_probe.py`) |
 
 ## Layout
 
