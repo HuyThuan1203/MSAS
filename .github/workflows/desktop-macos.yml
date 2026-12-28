@@ -60,7 +60,15 @@ jobs:
       - name: Build DMG and smoke-test a clean copy
         env:
           MSAS_MACOS_ARCH: universal2
-        run: python scripts/build_desktop_macos.py
+        run: |
+          set +e
+          python -u scripts/build_desktop_macos.py 2>&1 | tee build-dmg.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" != 0 ]; then
+            msg=$( (grep -n -i -E 'resource busy|Error:|timed out|did not' build-dmg.log | tail -20; echo '--- tail ---'; tail -25 build-dmg.log) | cut -c1-600 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')
+            echo "::error title=macOS build failed::$msg"
+          fi
+          exit $rc
       - name: Upload installable macOS build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
