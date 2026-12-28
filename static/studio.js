@@ -129,6 +129,11 @@ function rebuildHead(){
  for(const candle of candles)stream.append(candle);
  headAnalysis=stream.current();
 }
+// A running candle is taken only when it is whole and newer than the newest closed one, and never older than the one on screen: a late packet moves nothing
+// back. The same open time again is an update. Instants are compared, not texts.
+const instant=c=>RS.parseTime(c.time)?.ms??NaN;
+const runs=(c,shown)=>instant(c)>instant(candles.at(-1))&&!(shown&&instant(c)<instant(shown))&&['open','high','low','close'].every(k=>Number.isFinite(c[k]));
+// From here to setError the desktop build puts its own bridge to the native engine (scripts/build_desktop_windows.py): nothing else may be defined here.
 function getAnalysis(i){
  if(headAnalysis&&i===candles.length-1)return headAnalysis;
  if(cache.has(i))return cache.get(i);
@@ -181,10 +186,6 @@ function warmReplay(own){
   if(own.size()<candles.length)warmReplay(own);
  });
 }
-// A running candle is taken only when it is whole and newer than the newest closed one, and never older than the one on screen: a late packet moves nothing
-// back. The same open time again is an update. Instants are compared, not texts.
-const instant=c=>RS.parseTime(c.time)?.ms??NaN;
-const runs=(c,shown)=>instant(c)>instant(candles.at(-1))&&!(shown&&instant(c)<instant(shown))&&['open','high','low','close'].every(k=>Number.isFinite(c[k]));
 function setError(message){$('errorbox').textContent=message||'';$('errorbox').classList.toggle('show',!!message);}
 function inferFrame(){return datasetDetails?.meta?.timeframe||'OHLC';}
 // The visible window: a constant number of slots (fixed candle width per zoom level), right edge = the newest

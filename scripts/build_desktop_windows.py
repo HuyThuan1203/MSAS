@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Windows x64 desktop build (version from the VERSION file). Build-only file, not distributed."""
 from __future__ import annotations
-import hashlib, json, os, shutil, subprocess, sys, urllib.request
+import hashlib, json, os, re, shutil, subprocess, sys, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -233,7 +233,11 @@ def stage_payload(destination):
         js=js.replace(marker,"")
     start=js.index("function getAnalysis(i){")
     end=js.index("function setError(",start)
+    cut=js[start:end]
     js=js[:start]+BRIDGE+js[end:]
+    # A helper defined inside the replaced part would be missing in the desktop page only (1.2.0: `runs`, the live chart stayed empty).
+    lost=[n for n in re.findall(r"^(?:async )?(?:function|const|let|class) (\w+)",cut,re.M) if n!="getAnalysis" and re.search(r"(?<![\w.$])"+n+r"\b",js)]
+    assert not lost,f"defined between getAnalysis and setError but used elsewhere: {lost}"
     # Live head: the browser has no JS engine here, so the head is the native
     # cold prefix (same result the incremental stream is tested to equal).
     # Live opens at the head. Avoid starting an extra native engine for bar zero.

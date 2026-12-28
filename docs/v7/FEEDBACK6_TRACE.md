@@ -13,6 +13,7 @@ Requirements: `FEEDBACK6_SPEC.md`. Case ids are those of the acceptance list; th
 | X template preview | `preview()` scaled only when the end was larger than the start; the price axis runs high to low, so every preview was a flat line | `static/drawings.js` (`preview`) | `test_fb6_drawings_browser` B01 (extent of the preview) |
 | X undo buttons | The plot now starts further left, so the undo and redo buttons covered the first time label | `static/drawings.css` (`.draw-history`) | `test_fb6_drawings_browser` X03 |
 | X drawing speed | The axis measured every text and scanned 50 candles for each price text, on every frame | `static/studio.js` (`textW`, `priceLabel`) | timed by hand against 1.1.0; no automated check |
+| X installed app | The first 1.2.0 desktop build showed an empty live chart: `runs` stood in the part of `studio.js` that the desktop build replaces | `static/studio.js`, `scripts/build_desktop_windows.py` (`stage_payload` now refuses such a loss) | `test_fb6_desktop_page_browser.py` (the staged page in Chromium) |
 
 ## Older expectations that Feedback 6 replaces
 
