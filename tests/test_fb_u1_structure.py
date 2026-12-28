@@ -84,7 +84,7 @@ class TestStructureRemoved(unittest.TestCase):
         labels = [o[1] for o in recorded if o[0] == 'text' and PIVOT_LABEL.match(o[1])]
         self.assertEqual(labels, [], 'pivot labels are still drawn')
         texts = [o[1] for o in recorded if o[0] == 'text']
-        self.assertTrue(any(t.startswith('MH ') for t in texts) and any(t.startswith('ML ') for t in texts), f'MH / ML lines vanished: {texts}')
+        self.assertTrue('MH' in texts and 'ML' in texts, f'MH / ML lines vanished: {texts}')
         self.assertEqual(page.errs, [])
 
     def test_t27_engine_swings_are_still_computed(self):
@@ -101,7 +101,7 @@ class TestStructureRemoved(unittest.TestCase):
         self.assertNotIn('swings', raw['layers'])
         self.assertTrue(raw['layers']['internal'], 'migrated explicit choices must be kept')
 
-    def test_g5_f1_each_major_level_has_exactly_one_label_when_the_gutter_is_shown(self):
+    def test_g5_f1_each_major_level_has_exactly_one_label(self):
         page = self.open()
         texts = [o[1] for o in ops(page) if o[0] == 'text' and o[1].startswith(('MH', 'ML'))]
         self.assertEqual(sorted(t[:2] for t in texts), ['MH', 'ML'], texts)
@@ -109,7 +109,7 @@ class TestStructureRemoved(unittest.TestCase):
 
     def test_t27_mhml_has_its_own_toggle_and_no_other_one_moves_it(self):
         page = self.open()
-        has = lambda: any(o[0] == 'text' and o[1].startswith(('MH ', 'ML ')) for o in ops(page))
+        has = lambda: any(o[0] == 'text' and o[1] in ('MH', 'ML') for o in ops(page))
         self.assertTrue(has())
         page.evaluate("MSASSettings.set('mhml',false)")
         page.wait_for_timeout(120)

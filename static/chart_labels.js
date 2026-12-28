@@ -1,8 +1,8 @@
-/* Gutter badge stacking for the chart (feedback UI-05, acceptance T29). Pure, dependency-free, presentation only.
+/* Badge stacking on the price axis (feedback UI-05, acceptance T29). Pure, dependency-free, presentation only.
  *
- * A level LINE is drawn at its exact price and is never moved. Its BADGE (the label in the right gutter) normally sits on the line;
+ * A level LINE is drawn at its exact price and is never moved. Its BADGE (the label on the price axis) normally sits on the line;
  * when badges would overlap each other (or an obstacle) the lower-priority badge steps up or down and is joined to its line by a
- * short oblique leader. If the gutter has no room left, the lowest-priority badges are dropped and REPORTED in `hidden` (the caller
+ * short oblique leader. If the axis has no room left, the lowest-priority badges are dropped and REPORTED in `hidden` (the caller
  * documents that policy); nothing is ever drawn overlapping or outside the plot.
  *
  * stackBadges(items, {top, bottom, h?, gap?, avoid?})
@@ -55,7 +55,7 @@ function stackBadges(items,opts){
     placed.push({id:it.id,cy:best.c,h:it.h,anchorY:items.find(x=>x.id===it.id).y,leader:Math.abs(best.c-it.want)>=.5,prio:it.prio});
     taken.push({y0:best.c-it.h/2,y1:best.c+it.h/2});
   }
-  if(hidden.length){   // the nearest-first pass can fragment a tight gutter: try an order-preserving pack before dropping anything
+  if(hidden.length){   // the nearest-first pass can fragment a tight axis: try an order-preserving pack before dropping anything
     let keep=order.slice();
     while(keep.length>placed.length){
       const rows=pack(keep,top,bottom,gap,avoid,clamp);

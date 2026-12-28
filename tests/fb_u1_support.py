@@ -106,7 +106,45 @@ def plot_center(page):
 def axis_x(page):
     """Client x inside the right price-axis margin."""
     b, v = box(page), vp(page)
-    return b['x'] + v['left'] + v['innerW'] + v.get('gutter', 0) + 45   # the price axis starts after the badge gutter (B1)
+    return b['x'] + v['left'] + v['innerW'] + (v['w'] - v['left'] - v['innerW']) / 2   # the axis is all that is right of the plot (Feedback 6, A)
+
+
+# ---- drawing templates (Feedback 6, B: one menu, "Save as", conflicts are asked about) ----
+def templates_open(page, opener='#drawPresetManage'):
+    if not page.is_visible('#drawPresetPanel'):
+        page.click(opener)
+    page.wait_for_selector('#drawPresetSaveAs, #drawPresetName')
+
+
+def template_save(page, name, replace=False, text=None, opener='#drawPresetManage'):
+    templates_open(page, opener)
+    if page.is_visible('#drawPresetSaveAs'):
+        page.click('#drawPresetSaveAs')
+    page.fill('#drawPresetName', name)
+    if text is not None:
+        page.set_checked('#drawPresetText', text)
+    page.click('#drawPresetSave')
+    if replace:
+        page.click('#drawPresetReplace')
+
+
+def template_act(page, name, act):
+    """act: apply | default | rename | delete"""
+    templates_open(page)
+    page.locator('#drawPresetList li').filter(has=page.locator('[data-act=apply]').get_by_text(name, exact=True)).locator(f'[data-act={act}]').click()
+
+
+def template_names(page):
+    templates_open(page)
+    names = page.locator('#drawPresetList [data-act=apply]').all_inner_texts()
+    page.keyboard.press('Escape')
+    return names
+
+
+def template_rename(page, name, new):
+    template_act(page, name, 'rename')
+    page.fill('#drawPresetRename', new)
+    page.keyboard.press('Enter')
 
 
 def park(page):

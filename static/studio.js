@@ -7,15 +7,14 @@ const THEME=window.MSASChartTheme;
 const PROJ=window.MsasReversalProjection;   // ONE active Major reversal (feedback LOG-01): static/reversal_projection.js
 const FVGP=window.MsasFvgProjection;        // FVG display eligibility (Feedback 2 slide 5): static/fvg_projection.js
 const MT=window.MSASMarketTime;               // New York clock (Feedback 5 F4a): static/market_time.js. Display only: candles keep their source time
-const LBL=window.MsasChartLabels;           // gutter badge stacking (feedback UI-05 / T29): static/chart_labels.js
+const LBL=window.MsasChartLabels;           // badge stacking on the price axis (feedback UI-05 / T29): static/chart_labels.js
 if(!I||!THEME||!PROJ||!FVGP||!LBL||!MT)throw Error('Missing MSAS UI localization, chart theme, reversal/FVG projection, label or market time module.');
 const $=id=>document.getElementById(id);
 // Data is imported using the local MSAS API; offline standalone installs a same-origin browser adapter.
 let datasetId='btcusd-sample', datasetDetails=null, fileWaiting=null;
 // toLocaleString looks the locale up on every call; one kept formatter gives the same text about 50 times faster.
 const fixedFormat=(min,max)=>{const f=new Intl.NumberFormat('en-US',{minimumFractionDigits:min,maximumFractionDigits:max});return n=>f.format(Number(n));};
-const number=fixedFormat(2,2),pivotPrice=fixedFormat(2,6),compactFormat=fixedFormat(0,3);
-const compact=n=>compactFormat(Math.round(n));
+const volumeText=fixedFormat(2,2),pivotPrice=fixedFormat(2,8);
 // Write a text only when it changed: an unchanged element costs no style, layout or screen-reader work.
 const putText=(id,text)=>{const el=$(id);if(el.textContent!==text)el.textContent=text;};
 // Every time on the page goes through the clock of the dataset: New York time, or the date of a daily candle, or the written clock when the zone is unknown.
@@ -75,7 +74,6 @@ const PAUSE_ICON='<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="1
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,lastFrame=0,request=null;
 let cache=new Map(),hover=null,geo=null,transition=null,fvgDrawn=[];
-const GUTTER=104;                 // px of badge gutter right of the candle area (UI-05); 0 below 760 px canvas width
 let ann=null,lastBadges=null;     // what the last frame drew for the active reversal / the badge stack (diagnostics + tests)
 // Display preferences live in static/settings.js (localStorage msas.prefs.v1). They only change drawing.
 // Fallback keeps the page working if settings.js is not shipped (e.g. an older staged payload).
@@ -91,7 +89,7 @@ let yManual=null,yContext='';
 const pointers=new Map();
 let feedSignature='',sourceMetaLine='';
 // Live mode: `candles` holds CLOSED candles only (engine input). The forming
-// candle lives in `livePartial` and is drawn as a ghost; it is never analysed.
+// candle lives in `livePartial` and is drawn like any other; it is never analysed.
 let liveMode=false,livePartial=null,revisions=0;   // revisions: corrected candles so far (a candle was replaced in place)
 const ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3);
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -183,6 +181,10 @@ function warmReplay(own){
   if(own.size()<candles.length)warmReplay(own);
  });
 }
+// A running candle is taken only when it is whole and newer than the newest closed one, and never older than the one on screen: a late packet moves nothing
+// back. The same open time again is an update. Instants are compared, not texts.
+const instant=c=>RS.parseTime(c.time)?.ms??NaN;
+const runs=(c,shown)=>instant(c)>instant(candles.at(-1))&&!(shown&&instant(c)<instant(shown))&&['open','high','low','close'].every(k=>Number.isFinite(c[k]));
 function setError(message){$('errorbox').textContent=message||'';$('errorbox').classList.toggle('show',!!message);}
 function inferFrame(){return datasetDetails?.meta?.timeframe||'OHLC';}
 // The visible window: a constant number of slots (fixed candle width per zoom level), right edge = the newest
@@ -211,7 +213,7 @@ function rangeFor(index){
  let lo=Infinity,hi=-Infinity;
  for(let i=from;i<=sp.rightIndex;i++){lo=Math.min(lo,candles[i].low);hi=Math.max(hi,candles[i].high);}
  if(sp.ghost){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}
- const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};
+ const s=hi>lo?hi-lo:Math.abs(hi)*.001||1;return {min:lo-s*.14,max:hi+s*.14};   // the span of the prices themselves: a pair quoted at 0.00001 fills the plot too
 }
 function scaleAt(now){if(yManual)return yManual;if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
 // `dirty`: something on the canvas changed. While a replay waits for its next candle only the scan line moves, and that is an element.
@@ -304,7 +306,7 @@ function updateStructureSnapshot(){
 // The O/H/L/C readout: the candle under the pointer, else the cursor candle. With the crosshair it is all a pointer move updates.
 function updateInspected(){
  const inspected=candleOf(pointer?hover:synced)||candles[current];
- for(const [id,k] of [['openVal','open'],['highVal','high'],['lowVal','low'],['closeVal','close']])putText(id,number(inspected[k]));
+ for(const [id,k] of [['openVal','open'],['highVal','high'],['lowVal','low'],['closeVal','close']])putText(id,dataPrice(inspected[k]));
 }
 function updateTop(){
  const replay=current<candles.length-1;
@@ -312,7 +314,7 @@ function updateTop(){
  putText('modeBadge',liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):(window.MSASSettings?.liveLabel?.()||t('live_'+(window.MSASLive?.status().status||'offline')))].join(' · '):'OFFLINE REPLAY');
  window.MSASLive?.view(liveMode&&replay);
  const c=candles[current],delta=c.close-c.open,pct=c.open?delta/c.open*100:0;
- putText('lastClose',number(c.close));putText('lastDelta',(pct>=0?'+':'')+pct.toFixed(2)+'%');$('lastDelta').classList.toggle('negative',pct<0);
+ putText('lastClose',dataPrice(c.close));putText('lastDelta',(pct>=0?'+':'')+pct.toFixed(2)+'%');$('lastDelta').classList.toggle('negative',pct<0);
  updateInspected();
  const sourceLine=t('metaCandles',{count:candles.length.toLocaleString('en-US')})+' · '+inferFrame()+' · '+(clock().known?'New York · '+MT.abbr(clock().instant(c.time)):t('zoneUnknown'))+(datasetDetails?.meta?.gaps?' · '+t('metaGap',{count:datasetDetails.meta.gaps}):'');
  putText('dataDetails',sourceLine);
@@ -495,7 +497,7 @@ function lastQuote(){
  const c=candles[current];
  let price=c.close,positive=c.close>=c.open,stale=null;
  if(liveMode&&current===candles.length-1){
-  if(livePartial&&livePartial.time>c.time&&Number.isFinite(livePartial.close)){price=livePartial.close;positive=livePartial.close>=livePartial.open;}
+  if(livePartial){price=livePartial.close;positive=livePartial.close>=livePartial.open;}
   const info=P.liveInfo?.();
   if(info){
    if(info.state==='error')return null;
@@ -504,11 +506,12 @@ function lastQuote(){
  }
  return {price,positive,stale};
 }
-const decimalsOf=v=>{const n=String(Number(Number(v).toPrecision(12)));if(/e/i.test(n))return 6;const i=n.indexOf('.');return i<0?0:Math.min(6,n.length-i-1);};
-// Label precision follows the data (at least 2 decimals, at most 6): 107.36 is never shown as 107.4.
+const decimalsOf=v=>{const [n,e=0]=String(Number(Number(v).toPrecision(12))).split('e'),i=n.indexOf('.');return Math.max(0,Math.min(8,(i<0?0:n.length-i-1)-e));};
+// Label precision follows the data (at least 2 decimals, at most 8): 107.36 is never shown as 107.4, nor 0.00001234 as 0.00.
 const priceFormats={};
 function closeDecimals(){let d=2;for(let i=Math.max(0,current-49);i<=current;i++)d=Math.max(d,decimalsOf(candles[i].close));return d;}
-function priceLabel(price,d=Math.max(decimalsOf(price),closeDecimals())){return (priceFormats[d]||=fixedFormat(d,d))(price);}
+function priceLabel(price,d=Math.max(decimalsOf(price),axisDecimals)){return (priceFormats[d]||=fixedFormat(d,d))(price);}
+const dataPrice=price=>priceLabel(price,Math.max(2,decimalsOf(price)));
 // Candle geometry in DEVICE pixels: integer body width (same parity as the wick), a gap of at least one device pixel
 // once a slot is wide enough, and a wick that is the same on every candle at one zoom level (stable width and spacing).
 function candleGrid(step,dpr){
@@ -541,45 +544,68 @@ function clipPlot(ctx,left,top,innerW,innerH,dpr){
  const a=Math.round(left*dpr)/dpr,b=Math.round(top*dpr)/dpr,c=Math.round((left+innerW)*dpr)/dpr,d=Math.round((top+innerH)*dpr)/dpr;
  ctx.beginPath();ctx.rect(a,b,c-a,d-b);ctx.clip();
 }
-// Gutter badges: priority-first stacking (static/chart_labels.js). The LINE of a level is never moved; only its badge steps aside, joined to the
-// line by an oblique leader (>= 5 px of gap). If the gutter cannot hold every badge the lowest priorities are dropped (reported in lastBadges.hidden).
-function drawBadges(ctx,badges,{left,top,bottom,innerW,gut}){
- lastBadges={placed:[],hidden:[]};
- if(!badges.length)return;
- ctx.save();ctx.font='bold 10px ui-monospace, monospace';ctx.textAlign='left';
- const maxW=gut?gut-8:Infinity,H1=18,H2=30,rect={};
- const items=badges.map(b=>{
-  const tw=ctx.measureText(b.text).width,sw=b.sub?ctx.measureText(b.sub).width:0;
-  return {...b,tw,w:Math.min(maxW,Math.ceil(Math.max(tw,sw)+12)),h:b.sub?H2:H1};
- });
- const res=LBL.stackBadges(items.map(b=>({id:b.id,y:b.y,h:b.h,prio:b.prio})),{top,bottom,gap:5});
- lastBadges.hidden=res.hidden;
- const lineEnd=left+innerW;
+/* ---- the price axis (Feedback 6, A) ----------------------------------------------------------------------------------------------------------------
+ * ONE rule for every width and for both charts: the plot ends where the axis begins, and the axis is exactly as wide as the longest text it shows (there
+ * is no badge strip and no width breakpoint). Texts are measured before the geometry of the frame is built, and there is always room for ten characters
+ * (100,000.00): two charts of one size have equal axes, and no pan, tick or feed state moves the plot unless a price really is longer. Columns: gap 6 (leaders) | pad 4 | text | pad 4 | end 4. */
+const MONO='ui-monospace, monospace',AXIS={gap:6,pad:4,end:4},LINE_H=12;
+const axisFont=(ctx,size=11,bold=true)=>{ctx.font=(bold?'bold ':'')+size+'px '+MONO;},AXIS_FONT='bold 11px '+MONO,TIME_FONT='10px '+MONO;
+const textWidths={};   // digits of a monospace font are equally wide: one measurement per font and shape (0000.00), not one per frame
+const textW=(ctx,s,font=AXIS_FONT)=>{const shape=s.replace(/\d/g,'0');return textWidths[font+shape]??=(ctx.font=font,ctx.measureText(shape).width);};
+function axisWidth(ctx,texts){
+ let w=0;
+ for(const s of texts)w=Math.max(w,textW(ctx,s));
+ return Math.ceil(w)+AXIS.gap+2*AXIS.pad+AXIS.end;
+}
+/** The state of a late quote in rows that fit the axis as it is: a feed that goes stale and recovers must not move the plot. */
+function wrapState(ctx,label,age,room){
+ const rows=[];
+ for(const word of label.split(' ')){const last=rows.at(-1),both=last&&last+' '+word;if(both&&textW(ctx,both)<=room)rows[rows.length-1]=both;else rows.push(word);}
+ if(age)rows.push(age);
+ return rows.map(r=>[r,'left',textW(ctx,r)<=room?11:9]);
+}
+/** One label on the axis: `lines` = [text, side?, size?] top down; prices stand right, words left. */
+function axisPill(ctx,cy,lines,color,radius=4){
+ const {x,w}=geo.axis,h=pillHeight(lines.length),y=cy-h/2;
+ ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(radius,h/2));ctx.fill();
+ ctx.fillStyle='#ffffff';
+ lines.forEach(([text,side='right',size=11],i)=>{axisFont(ctx,size);ctx.textAlign=side;ctx.fillText(text,side==='left'?x+AXIS.pad:x+w-AXIS.pad,y+13+i*LINE_H);});
+ return {x,y,w,h};
+}
+const pillHeight=n=>5+n*LINE_H;
+const badgeLines=b=>[[b.head,'left'],...(b.price?[[b.price]]:[]),...(b.sub?[[b.sub,'left']]:[])];
+// Badges: priority-first stacking (static/chart_labels.js) around the last-price label. The LINE of a level is never moved; only its badge steps aside,
+// joined to the line by an oblique leader. Where not every badge fits, levels show their name only; if that is not enough the lowest priorities are
+// dropped (reported in lastBadges.hidden; the panel below the chart names every level).
+function placeBadges(badges,avoid){
+ const {top,bottom}=geo,stack=()=>LBL.stackBadges(badges.map(b=>({id:b.id,y:b.y,h:pillHeight(badgeLines(b).length),prio:b.prio})),{top,bottom,gap:5,avoid});
+ let res=stack();
+ if(res.hidden.length){for(const b of badges)if(b.kind==='level')b.price='';res=stack();}
+ return res;
+}
+function drawBadges(ctx,badges,res){
+ lastBadges={placed:[],hidden:res.hidden};
+ const lineEnd=geo.left+geo.innerW;
+ ctx.save();
  for(const p of res.placed){
-  const b=items.find(x=>x.id===p.id),x=gut?lineEnd+6:lineEnd-b.w-4,y=p.cy-b.h/2;
-  rect[p.id]={x,y,w:b.w,h:b.h};
-  if(p.leader&&!b.pinned){   // oblique leader from the (unmoved) line end to the badge; the badge is >= 5 px right of the line end
-   ctx.save();ctx.strokeStyle=b.color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(lineEnd+(gut?1:0),p.anchorY);ctx.lineTo(gut?x:x+b.w,p.cy);ctx.stroke();ctx.restore();
-  }
-  ctx.fillStyle=b.color;ctx.beginPath();ctx.roundRect(x,y,b.w,b.h,Math.min(b.radius,b.h/2));ctx.fill();
-  ctx.fillStyle='#ffffff';ctx.fillText(b.text,x+6,y+(b.sub?12:12.5),b.w-8);
-  if(b.sub){ctx.font='bold 9px ui-monospace, monospace';ctx.fillText(b.sub,x+6,y+24,b.w-8);ctx.font='bold 10px ui-monospace, monospace';}
-  lastBadges.placed.push({id:p.id,kind:b.kind,text:b.text,sub:b.sub||'',x,y,w:b.w,h:b.h,cy:p.cy,anchorY:p.anchorY,leader:p.leader&&!b.pinned,pinned:!!b.pinned});
- }
- if(ann){
-  const r=lastBadges.placed.find(x=>x.id==='REV');
-  if(r){ann.badge={...r};ann.leader=r.leader?{x1:lineEnd+(gut?1:0),y1:r.anchorY,x2:gut?r.x:r.x+r.w,y2:r.cy}:null;}
-  else if(ann.state==='drawn'){ann.state='hidden';ann.reason='no_room_in_gutter';}
+  const b=badges.find(x=>x.id===p.id),leader=p.leader&&!b.pinned;
+  if(leader){ctx.strokeStyle=b.color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(lineEnd,p.anchorY);ctx.lineTo(geo.axis.x,p.cy);ctx.stroke();}
+  const r=axisPill(ctx,p.cy,badgeLines(b),b.color,b.radius);
+  lastBadges.placed.push({id:p.id,kind:b.kind,text:b.head+(b.price?' '+b.price:''),sub:b.sub||'',...r,cy:p.cy,anchorY:p.anchorY,leader,pinned:!!b.pinned});
  }
  ctx.restore();
+ if(!ann)return;
+ const r=lastBadges.placed.find(x=>x.id==='REV');
+ if(r){ann.badge={...r};ann.leader=r.leader?{x1:lineEnd,y1:r.anchorY,x2:r.x,y2:r.cy}:null;}
+ else if(ann.state==='drawn'){ann.state='hidden';ann.reason='no_room_on_axis';}
 }
 // The crosshair is a few elements above the canvas, so a pointer move never redraws a candle (Feedback 4, D2): a vertical line through the slot
 // and a horizontal line at the pointer's height, with the price on the price axis and the candle's time on the time axis.
 const overlay=(id,css)=>{const e=document.createElement('div');e.id=id;e.hidden=true;e.setAttribute('aria-hidden','true');e.style.cssText='position:absolute;left:0;top:0;pointer-events:none;'+css;$('chartBox').appendChild(e);return e;};
-const TAG='z-index:7;height:18px;box-sizing:border-box;border:1px solid #9fb6c6;border-radius:4px;background:#14222e;color:#fff;font:bold 10px/16px ui-monospace,monospace;white-space:nowrap;overflow:hidden;';
+const TAG='z-index:7;height:18px;box-sizing:border-box;border:1px solid #9fb6c6;border-radius:4px;background:#14222e;color:#fff;font:bold 11px/16px ui-monospace,monospace;white-space:nowrap;overflow:hidden;';
 const crosshair=overlay('crosshair','width:1px;z-index:1;opacity:.8;background:repeating-linear-gradient(#506b7f 0 3px,transparent 3px 8px)');
 const crossLine=overlay('crossLine','height:1px;z-index:1;opacity:.8;background:repeating-linear-gradient(90deg,#506b7f 0 3px,transparent 3px 8px)');
-const crossPrice=overlay('crossPrice',TAG+'padding:0 4px'),crossTime=overlay('crossTime',TAG+'padding:0 5px');
+const crossPrice=overlay('crossPrice',TAG+'padding:0 3px;text-align:right'),crossTime=overlay('crossTime',TAG+'padding:0 5px');
 const setStyle=(e,k,v)=>{if(e.style[k]!==v)e.style[k]=v;},moveTo=(e,x,y)=>setStyle(e,'transform','translate('+x+'px,'+y+'px)'),show=(e,on)=>{if(e.hidden===on)e.hidden=!on;};
 let pointer=null,axisDecimals=2;   // pointer = where the mouse rests on the canvas ({x,y}), null = no crosshair
 // The time a slot stands for, as a source time text for `time` / `stamp`; for an empty future slot the timeframe's own next opens ('' = unknown).
@@ -593,10 +619,10 @@ function paintCrosshair(){
  let at='';
  const g=geo,p=pointer,on=!!g&&!!p&&crosshairOn&&!document.documentElement.dataset.cover&&p.x>=g.left&&p.x<g.left+g.innerW&&p.y>=g.top&&p.y<=g.bottom;
  if(on){
-  const slot=Math.min(g.count-1,Math.floor((p.x-g.left)/g.step)),x=Math.round(g.left+(slot+.5)*g.step-.5),y=Math.round(p.y-.5),axis=g.left+g.innerW+g.gutter;
+  const slot=Math.min(g.count-1,Math.floor((p.x-g.left)/g.step)),x=Math.round(g.left+(slot+.5)*g.step-.5),y=Math.round(p.y-.5);
   setStyle(crosshair,'height',g.innerH+'px');moveTo(crosshair,x,g.top);
   setStyle(crossLine,'width',g.innerW+'px');moveTo(crossLine,g.left,y);
-  setStyle(crossPrice,'width',g.w-axis-8+'px');moveTo(crossPrice,axis+3,y-8);
+  setStyle(crossPrice,'width',g.axis.w+'px');moveTo(crossPrice,g.axis.x,y-8);
   const price=priceLabel(g.max-(p.y-g.top)/g.innerH*(g.max-g.min),axisDecimals);if(crossPrice.textContent!==price)crossPrice.textContent=price;
   at=g.first+slot<=current?hover===null?'':candles[hover].time:slotTime(g.first+slot);
   if(at){
@@ -608,22 +634,36 @@ function paintCrosshair(){
 }
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
- const {ctx,w,h,dpr}=measure();if(w<80||h<100)return;
- // `gut` = the badge gutter between the candle area and the price axis (UI-05): level and reversal badges live there, never over candles.
- // Below 760 px the gutter is dropped and the badges overlay the right end of the plot (documented in docs/v7/UX_SETTINGS.md).
- const gut=w>=760?GUTTER:0;
- const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=(w<480?74:92)+gut,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const {ctx,w,h,dpr}=measure();if(w<80)return;
+ if(h<60){ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);return;}   // no room for a chart: never the stretched picture of another size
+ const {min,max}=scaleAt(now),quote=lastQuote(),priceShown=layers.priceLabels&&quote,seen=v=>v>=min&&v<=max;
+ axisDecimals=closeDecimals();
+ // What the axis will say: every text that can stand on it decides its width.
+ const ex=analysis.advanced?.external,inn=analysis.advanced?.internal,priceText=v=>layers.priceLabels?pivotPrice(v):'';
+ const marked=!ex?[]:[
+  ...(layers.mhml?[{p:ex.majorHigh,label:'MH',color:'#1c529a',dash:[7,4],alpha:.95,major:true},
+   {p:ex.majorLow,label:'ML',color:'#00745a',dash:[7,4],alpha:.95,major:true}]:[]),
+  ...(layers.internal?[{p:inn.protectedHigh||inn.internalHigh,label:'iSH',color:'#926029',dash:[3,7],alpha:.69},
+   {p:inn.protectedLow||inn.internalLow,label:'iSL',color:'#926029',dash:[3,7],alpha:.69}]:[])
+ ].filter(m=>m.p&&seen(m.p.price));
+ const proj=layers.reversal?reversalProjection():null,rev=proj?.anchor,revHead=rev?reversalText(rev,{withPrice:false,fvg:false}):'',revFvg=!!rev&&layers.fvg&&!!currentFvg(rev);
+ const zoneText=clock().daily?'':clock().known?'NY · '+clock().abbr(candles[current].time):t('zoneShort');
+ const right=axisWidth(ctx,['0'.repeat(layers.priceLabels?10:8),...(layers.priceLabels?[priceLabel(min,axisDecimals),priceLabel(max,axisDecimals)]:[]),...(priceShown?[priceLabel(quote.price)]:[]),
+  ...marked.flatMap(m=>[m.label,priceText(m.p.price)]),...(rev?['▲ '+revHead,rev.level===null?'':priceText(rev.level),revFvg?'· FVG+':'']:[])]);
+ const left=12+(window.MSASDraw?.gutter()||0),top=Math.max(8,Math.min(37,h*.2)),bottom=h-Math.max(34,Math.min(52,h*.28)),   // a low chart keeps its plot
+  innerW=w-left-right,innerH=bottom-top;
  const badges=[];
  // The slot count only depends on the zoom level: the candle width never changes while history grows or is short.
  const {count,ghost,first}=viewSpan(current);
  const step=innerW/count,cg=candleGrid(step,dpr),barWidth=cg.bodyDev/dpr;
  const xAt=i=>left+(i-first+.5)*step;
- const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
+ const yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,gutter:gut,step,first,count,xAt,yAt,min,max,tip:tipAt};
+ geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt,min,max,tip:tipAt,axis:{x:w-right+AXIS.gap,w:right-AXIS.gap-AXIS.end},pill:axisPill,taken:[]};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
- ctx.font='10px ui-monospace, monospace';
+ ctx.font=TIME_FONT;
+ const zoneW=textW(ctx,zoneText,TIME_FONT);
  const lastShown=viewRight===null&&(ahead||current===candles.length-1)?first+count-1:current;
  for(let i=first;i<first+count&&i<=lastShown;i+=ticks){
   // Empty future slots carry the timeframe's own clock, in the clock of the candle labels.
@@ -631,14 +671,11 @@ function draw(now=performance.now()){
   if(!label)break;
   ctx.fillStyle=i<=current?'#385064':'#6d8191';ctx.textAlign='center';
   const day=clock().daily||i===first||ticks*RS.stepOf(datasetDetails)<432e5?'':stamp(label).slice(5,10),was=day&&slotTime(i-ticks);   // labels half a day apart or more repeat their hours: a new day is named
-  ctx.fillText((was&&stamp(was).slice(5,10)!==day?day+' ':'')+time(label),xAt(i),h-27);
+  const text=(was&&stamp(was).slice(5,10)!==day?day+' ':'')+time(label),half=textW(ctx,text,TIME_FONT)/2,x=Math.max(half+2,xAt(i));
+  if(x+half+6<w-AXIS.end-AXIS.pad-zoneW)ctx.fillText(text,x,h-27);          // never into the name of the clock
  }
  // The corner under the price axis names the clock of the axis at every window size.
- if(!clock().daily){ctx.textAlign='left';ctx.fillStyle='#385064';ctx.fillText(clock().known?'NY · '+clock().abbr(candles[current].time):t('zoneShort'),left+innerW+gut+9,h-27,right-gut-12);}
- for(let i=0;i<=5;i++){
-  const y=top+(bottom-top)*i/5,value=max-(max-min)*i/5;
-  if(layers.priceLabels){ctx.textAlign='left';ctx.fillStyle='#425669';ctx.fillText(compact(value),left+innerW+gut+9,y+3);}
- }
+ if(zoneText){ctx.textAlign='right';ctx.fillStyle='#385064';ctx.fillText(zoneText,w-AXIS.end-AXIS.pad,h-27);}
  if(current<candles.length-1){
   const nextX=Math.min(left+innerW,xAt(current)+step*.5),remain=Math.max(0,left+innerW-nextX);
   if(remain>0){
@@ -683,35 +720,11 @@ function draw(now=performance.now()){
   }
  }
  ctx.restore();
- // Structural levels become visible only when the current CLOSED prefix knows them.
- // A horizontal segment starts at its historical pivot, not the chart's left edge.
- if((layers.mhml||layers.internal)&&analysis.advanced){
-  const {external:ex,internal:inn}=analysis.advanced;
-  const marked=[
-   ...(layers.mhml?[{p:ex.majorHigh,label:'MH',color:'#1c529a',dash:[7,4],alpha:.95,major:true},
-   {p:ex.majorLow,label:'ML',color:'#00745a',dash:[7,4],alpha:.95,major:true}]:[]),
-   ...(layers.internal?[{p:inn.protectedHigh||inn.internalHigh,label:'iSH',color:'#926029',dash:[3,7],alpha:.69},
-   {p:inn.protectedLow||inn.internalLow,label:'iSL',color:'#926029',dash:[3,7],alpha:.69}]:[])
-  ];
-  const usedY=[];
-  for(const m of marked){
-   if(!m.p)continue;
-   const yy=yAt(m.p.price);
-   if(yy<top||yy>bottom)continue;
-   if(!m.major&&usedY.some(v=>Math.abs(v-yy)<13))continue;
-   usedY.push(yy);
-   ctx.save();ctx.globalAlpha=m.alpha;ctx.strokeStyle=m.color;ctx.lineWidth=m.major?1.65:1;
-   ctx.setLineDash(m.dash);ctx.beginPath();ctx.moveTo(Math.max(left,xAt(m.p.index)),yy);ctx.lineTo(left+innerW,yy);ctx.stroke();ctx.setLineDash([]);
-   ctx.restore();
-   badges.push({id:m.label,kind:'level',y:yy,text:layers.priceLabels?m.label+' '+pivotPrice(m.p.price):m.label,color:m.color,prio:m.major?2:1,radius:4});
-  }
- }
  // ---- the ONE active Major reversal (UI-05 / LOG-01): a thin line at EXACTLY the anchor level (data-to-pixel y, never offset), from its
- // start candle (clamped to the left edge) to the end of the candle area; its badge joins the gutter stack below. Nothing if none is active.
+ // start candle (clamped to the left edge) to the end of the candle area; its badge joins the stack on the axis below. Nothing if none is active.
  ann=null;
- const proj=layers.reversal?reversalProjection():null;
- if(proj?.anchor){
-  const a=proj.anchor,ls=Number.isInteger(a.lineStartIndex)?a.lineStartIndex:a.at,col=REV_COLOR[a.direction];
+ if(rev){
+  const a=rev,ls=Number.isInteger(a.lineStartIndex)?a.lineStartIndex:a.at,col=REV_COLOR[a.direction];
   ann={id:proj.active.id,kind:proj.active.kind,label:a.label,direction:a.direction,at:a.at,level:a.level,lineStartIndex:ls,color:col,state:'drawn',reason:'',
        y:null,x1:null,x2:left+innerW,clampedLeft:false,pinned:false,badge:null,leader:null};
   if(a.level===null){ann.state='hidden';ann.reason='no_level';}
@@ -725,21 +738,38 @@ function draw(now=performance.now()){
     if(!ann.clampedLeft){ctx.fillStyle='#ffffff';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(ann.x1,y,3.2,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.restore();
    }
-   const f=layers.fvg?currentFvg(a):null;
-   badges.push({id:'REV',kind:'reversal',y,pinned:!on,text:(on?'':y<top?'▲ ':'▼ ')+reversalText(a,{fvg:false}),sub:f?'· FVG+':'',color:col,prio:3,radius:a.label==='S+'?4:9});
+   badges.push({id:'REV',kind:'reversal',y,pinned:!on,head:(on?'':y<top?'▲ ':'▼ ')+revHead,price:priceText(a.level),sub:revFvg?'· FVG+':'',color:col,prio:3,radius:a.label==='S+'?4:9});
+  }
+ }
+ // Session lines (Feedback 6, C: solid, 1 px) go over the reversal line (2 px) and under the dashes of MH/ML: on one price each stays visible.
+ ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
+ window.MSASSessions?.render(ctx,geo,{on:layers.sessions,hidden:early!==null,candles,current,step:RS.stepOf(datasetDetails),clock:clock(),base:basePayload,
+  live:liveMode,head:liveMode&&!held&&current===candles.length-1,id:datasetId,meta:datasetDetails.meta,rev:revisions});
+ ctx.restore();
+ // Structural levels become visible only when the current CLOSED prefix knows them.
+ // A horizontal segment starts at its historical pivot, not the chart's left edge.
+ {
+  const usedY=[];
+  for(const m of marked){
+   const yy=yAt(m.p.price);
+   if(!m.major&&usedY.some(v=>Math.abs(v-yy)<13))continue;
+   usedY.push(yy);
+   ctx.save();ctx.globalAlpha=m.alpha;ctx.strokeStyle=m.color;ctx.lineWidth=m.major?1.65:1;
+   ctx.setLineDash(m.dash);ctx.beginPath();ctx.moveTo(Math.max(left,xAt(m.p.index)),yy);ctx.lineTo(left+innerW,yy);ctx.stroke();ctx.setLineDash([]);
+   ctx.restore();
+   badges.push({id:m.label,kind:'level',y:yy,head:m.label,price:priceText(m.p.price),color:m.color,prio:m.major?2:1,radius:4});
   }
  }
  ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
- // After the structure lines: a session high or low is often MH/ML too, and both stay visible.
- window.MSASSessions?.render(ctx,geo,{on:layers.sessions,hidden:early!==null,candles,current,step:RS.stepOf(datasetDetails),clock:clock(),base:basePayload,
-  live:liveMode,head:liveMode&&!held&&current===candles.length-1,id:datasetId,meta:datasetDetails.meta,rev:revisions});
+ const candle=(c,x)=>drawCandle(ctx,dpr,cg,x,yAt(c.high),yAt(Math.max(c.open,c.close)),yAt(Math.min(c.open,c.close)),yAt(c.low),c.close>=c.open?THEME.candles.up:THEME.candles.down);
  for(let i=first;i<=Math.min(current,first+count-1);i++){
-  const c=candles[i],x=xAt(i),up=c.close>=c.open,style=up?THEME.candles.up:THEME.candles.down;
   const newest=tr&&i===tr.newest&&tr.previous!==tr.newest;
   ctx.save();if(newest){ctx.globalAlpha=.18+.82*k;ctx.translate(0,(1-k)*4);}
-  drawCandle(ctx,dpr,cg,x,yAt(c.high),yAt(Math.max(c.open,c.close)),yAt(Math.min(c.open,c.close)),yAt(c.low),style);
+  candle(candles[i],xAt(i));
   ctx.restore();
  }
+ // The candle of the running interval looks like every other one (Feedback 6, D). It is display only: never in `candles`, never analysed or exported.
+ if(ghost)candle(livePartial,xAt(current+1));
  ctx.restore();
  if(layers.raw){
   for(const s of analysis.swings){if(s.index<first||s.index>=first+count)continue;
@@ -750,24 +780,43 @@ function draw(now=performance.now()){
  // Anchor labels exactly at the currently active Major pivot candles. A marker
  // can only appear after that pivot has become an accepted Major in this prefix.
  if(layers.mhml&&analysis.advanced){
-  const ex=analysis.advanced.external;
-  for(const item of [{p:ex.majorHigh,label:'MH',color:'#1c529a',above:true},
-                     {p:ex.majorLow,label:'ML',color:'#00745a',above:false}]){
+  for(const item of [{p:ex.majorHigh,color:'#1c529a'},{p:ex.majorLow,color:'#00745a'}]){
    if(!item.p||item.p.index<first||item.p.index>=first+count)continue;
    const xx=xAt(item.p.index),yy=yAt(item.p.price);
    if(yy<top||yy>bottom)continue;
    ctx.save();ctx.lineWidth=2.25;ctx.strokeStyle=item.color;ctx.fillStyle='#fff';
-   ctx.beginPath();ctx.arc(xx,yy,5.4,0,Math.PI*2);ctx.fill();ctx.stroke();
-   ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';
-   if(gut>0){ctx.restore();continue;}   // the gutter badge already names this level: ring only, no second label (G5 F1)
-   const label=layers.priceLabels?item.label+' · '+pivotPrice(item.p.price):item.label,width=ctx.measureText(label).width+15;
-   const bx=Math.max(left+width/2,Math.min(left+innerW-width/2,xx));
-   const by=Math.max(top+3,Math.min(bottom-25,yy+(item.above?-36:14)));
-   ctx.fillStyle=item.color;ctx.beginPath();ctx.roundRect(bx-width/2,by,width,22,5);ctx.fill();
-   ctx.fillStyle='#fff';ctx.fillText(label,bx,by+15);ctx.restore();
+   ctx.beginPath();ctx.arc(xx,yy,5.4,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();   // the badge on the axis names the level: ring only (G5 F1)
   }
  }
- drawBadges(ctx,badges,{left,top,bottom,innerW,gut});
+ // The axis: the last price keeps its place, the badges stand around it, the scale fills what is left. Quote and dotted line come from one value (UI-02).
+ const last=candles[current],bands=geo.taken,stale=priceShown&&quote.stale?wrapState(ctx,quote.stale.label,quote.stale.age,geo.axis.w-2*AXIS.pad):[],free=y=>bands.every(b=>y+7<=b.y0||y-7>=b.y1),keep=(cy,n)=>bands.push({y0:cy-pillHeight(n)/2,y1:cy+pillHeight(n)/2});
+ let pillY=0,tagY=0,pill=null;
+ if(priceShown){
+  const y=yAt(quote.price),on=y>=top&&y<=bottom;
+  pill=[...(on?[]:[[y<top?'▲':'▼']]),[priceLabel(quote.price)]];
+  const half=pillHeight(pill.length)/2;
+  pillY=Math.max(top+half,Math.min(bottom-half,y));keep(pillY,pill.length);
+  if(stale.length){const away=half+pillHeight(stale.length)/2+1;tagY=pillY+(pillY+away+pillHeight(stale.length)/2>bottom?-away:away);keep(tagY,stale.length);}
+  if(on){
+   const ys=(Math.round(y*dpr-.5)+.5)/dpr;
+   ctx.save();ctx.strokeStyle=quote.stale?'#9a6d2a':quote.positive?'#285c85':'#2c7b3f';ctx.lineWidth=1.5;ctx.lineCap='round';ctx.setLineDash([.01,4]);   // round dots, one path up to the label
+   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(geo.axis.x,ys);ctx.stroke();ctx.restore();
+  }
+ }
+ const stacked=placeBadges(badges,bands.slice());
+ for(const p of stacked.placed)bands.push({y0:p.cy-p.h/2,y1:p.cy+p.h/2});
+ if(layers.priceLabels){
+  const n=Math.max(1,Math.min(5,Math.floor(innerH/18))),size=(max-min)/n,d=Math.max(0,Math.min(8,1-Math.floor(Math.log10(size))));
+  ctx.save();axisFont(ctx,11,false);ctx.textAlign='right';ctx.fillStyle='#425669';
+  for(let i=0;i<=n;i++){const y=top+innerH*i/n;if(free(y))ctx.fillText(priceLabel(max-size*i,Math.min(d,axisDecimals)),w-AXIS.end-AXIS.pad,y+4);}
+  ctx.restore();
+ }
+ drawBadges(ctx,badges,stacked);
+ if(pill){
+  ctx.save();axisPill(ctx,pillY,pill,quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40');
+  if(stale.length)axisPill(ctx,tagY,stale,'#7b5a21');   // not colour alone: the state and the age of the quote are written next to the price
+  ctx.restore();
+ }
  // Connect the live event to its actual historical pivot; this is a visual pulse only.
  if(tr&&tr.flash&&p<1){
   const ev=currentEventList()[0];
@@ -778,45 +827,12 @@ function draw(now=performance.now()){
     ctx.beginPath();ctx.arc(xAt(focus.index),yAt(focus.price),9+k*22,0,Math.PI*2);ctx.stroke();ctx.restore();}
   }
  }
- // Forming live candle: outlined ghost, visibly separate from analysed candles.
- if(ghost){
-  const g=livePartial,gx=xAt(current+1),up=g.close>=g.open;
-  ctx.save();ctx.globalAlpha=.55;ctx.strokeStyle='#1f2d38';ctx.lineWidth=1;
-  ctx.beginPath();ctx.moveTo(gx,yAt(g.high));ctx.lineTo(gx,yAt(g.low));ctx.stroke();
-  const gt=yAt(Math.max(g.open,g.close)),gb=yAt(Math.min(g.open,g.close));
-  ctx.fillStyle=up?'rgba(255,255,255,.6)':'rgba(102,187,106,.45)';ctx.fillRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));
-  ctx.setLineDash([3,3]);ctx.strokeRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));ctx.setLineDash([]);
-  ctx.globalAlpha=.85;ctx.fillStyle='#24465e';ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';
-  ctx.fillText(t('forming'),Math.min(gx,left+innerW-22),Math.max(top+9,yAt(g.high)-6));ctx.restore();
- }
- const last=candles[current],quote=lastQuote();
- if(layers.priceLabels&&quote){
-  // ONE dashed line across the whole plot to the right axis + a price pill on the axis (UI-02). The price is display only.
-  const valueY=yAt(quote.price),on=valueY>=top&&valueY<=bottom,col=quote.stale?'#9a6d2a':quote.positive?'#285c85':'#2c7b3f';
-  if(on){
-   const ys=(Math.round(valueY*dpr-.5)+.5)/dpr;
-   ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1/dpr;ctx.setLineDash(quote.stale?[2,4]:[4,5]);
-   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(left+innerW,ys);ctx.stroke();
-   if(gut){ctx.beginPath();ctx.moveTo(left+innerW,ys);ctx.lineTo(left+innerW+gut,ys);ctx.stroke();}   // the same line continues behind the badge gutter to the axis
-   ctx.restore();
-  }
-  const pillY=Math.max(top+10,Math.min(bottom-11,valueY));
-  ctx.fillStyle=quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+gut+3,pillY-12,right-gut-8,24,5);ctx.fill();
-  ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='bold 10px ui-monospace,monospace';
-  ctx.fillText((on?'':valueY<top?'▲ ':'▼ ')+priceLabel(quote.price),left+innerW+gut+8,pillY+4,right-gut-14);
-  if(quote.stale){   // not colour alone: the state and the age of the quote are written next to the price
-   const tagY=pillY>bottom-44?pillY-17:pillY+25;
-   ctx.fillStyle='#7b5a21';ctx.beginPath();ctx.roundRect(left+innerW+gut+3,tagY-11,right-gut-8,15,4);ctx.fill();
-   ctx.fillStyle='#ffffff';ctx.font='bold 9px ui-monospace,monospace';
-   ctx.fillText(quote.stale.label+(quote.stale.age?' · '+quote.stale.age:''),left+innerW+gut+8,tagY,right-gut-14);
-  }
- }
  if(tr&&tr.flash&&tr.previous!==tr.newest){
   const xnow=xAt(current),glow=1-k;
   ctx.strokeStyle='rgba(26,111,87,'+(glow*.55)+')';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(xnow,yAt(last.close),7+(1-glow)*17,0,Math.PI*2);ctx.stroke();
  }
  paintScan();
- axisDecimals=closeDecimals();refreshHover();window.MSASLayout?.hovered(hover);paintCrosshair();
+ refreshHover();window.MSASLayout?.hovered(hover);paintCrosshair();
  // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
  window.MSASDraw?.render(ctx,geo,{candles,current,key:datasetId});   // the series on screen, not the one the list already names while it loads
  syncFollow();
@@ -863,9 +879,10 @@ function loadDataset(payload, initialIndex=null, moment=null, hold=false){
  if(!Array.isArray(data)||!data.length)throw Error(t('invalidCandles'));
  for(const c of data){for(const k of ['open','high','low','close']){if(!Number.isFinite(c[k]))throw Error(t('invalidOHLC'));}}
  stop();candles=data;datasetDetails=payload;datasetId=payload.dataset.id;source=payload.dataset.filename;
- liveMode=!!payload.dataset.live;document.body.classList.toggle('is-live',liveMode);livePartial=liveMode?(payload.live?.partial||null):null;
+ liveMode=!!payload.dataset.live;document.body.classList.toggle('is-live',liveMode);livePartial=null;
  // D09: a manual price range lives only inside one data context (dataset, timeframe, symbol, provider, live or replay).
  {const key=contextKey();if(key!==yContext){yContext=key;yManual=null;}}
+ {const c=payload.live?.partial;if(liveMode&&c&&runs(c,null))livePartial=c;}
  viewRight=null;ahead=0;rebuildHead();resetLists();
  if(!liveMode)window.MSASLive?.close();
  initialIndex??=liveMode?data.length-1:0;
@@ -977,12 +994,12 @@ function leaveChart(){hover=pointer=null;$('tooltip').classList.add('hidden');}
 function refreshHover(){
  if(!pointer||!geo)return;
  const i=candleUnder(pointer);
- if(i!==hover){hover=i;updateInspected();}
+ hover=i;updateInspected();                    // also for the same candle: the running one changes with every tick
  updateTooltip();
 }
 function fillTooltip(i){
  const c=candleOf(i),tip=$('tooltip');
- if(tipShown?.c!==c||tipShown.lang!==lang||tipShown.k!==clock()){tipShown={c,lang,k:clock()};tip.innerHTML='<header class="mono">'+escaped(stamp(c.time))+(c===livePartial?' · '+escaped(t('forming')):'')+'</header><div class="tip-rows"><span>'+escaped(t('tooltipOpen'))+'</span><b class="mono">'+number(c.open)+'</b><span>'+escaped(t('tooltipHigh'))+'</span><b class="mono">'+number(c.high)+'</b><span>'+escaped(t('tooltipLow'))+'</span><b class="mono">'+number(c.low)+'</b><span>'+escaped(t('tooltipClose'))+'</span><b class="mono">'+number(c.close)+'</b>'+(c.volume===null||c.volume===undefined?'':'<span>'+escaped(t('tooltipVolume'))+'</span><b class="mono">'+number(c.volume)+'</b>')+'</div>';}
+ if(tipShown?.c!==c||tipShown.lang!==lang||tipShown.k!==clock()){tipShown={c,lang,k:clock()};tip.innerHTML='<header class="mono">'+escaped(stamp(c.time))+'</header><div class="tip-rows"><span>'+escaped(t('tooltipOpen'))+'</span><b class="mono">'+dataPrice(c.open)+'</b><span>'+escaped(t('tooltipHigh'))+'</span><b class="mono">'+dataPrice(c.high)+'</b><span>'+escaped(t('tooltipLow'))+'</span><b class="mono">'+dataPrice(c.low)+'</b><span>'+escaped(t('tooltipClose'))+'</span><b class="mono">'+dataPrice(c.close)+'</b>'+(c.volume===null||c.volume===undefined?'':'<span>'+escaped(t('tooltipVolume'))+'</span><b class="mono">'+volumeText(c.volume)+'</b>')+'</div>';}
 }
 function updateTooltip(){
  const i=pointer?hover:synced;
@@ -993,11 +1010,11 @@ function updateTooltip(){
  tip.classList.remove('hidden');if(!tipShown.w){setStyle(tip,'left','0px');tipShown.w=tip.offsetWidth;}
  const at=geo.tip(pointer,tipShown.w||180);setStyle(tip,'left',at.x+'px');setStyle(tip,'top',at.y+'px');
 }
-// Where the box of the pointer goes (drawings.js asks too): left of the pointer where it would reach the badges or the price tag; in a chart too
-// narrow for either side, up to the tag.
+// Where the box of the pointer goes (drawings.js asks too): left of the pointer where it would reach the price axis; in a chart too
+// narrow for either side, up to the axis.
 function tipAt(p,w){
  const end=geo.left+geo.innerW,to=p.x+15,back=p.x-15-w;
- return {x:Math.max(8,to+w<=end?to:back>=8?back:Math.min(to,end+geo.gutter-w)),y:Math.max(8,Math.min(geo.h-205,p.y-53))};
+ return {x:Math.max(8,to+w<=end?to:back>=8?back:Math.min(to,end-w)),y:Math.max(8,Math.min(geo.h-205,p.y-53))};
 }
 // The synced box stands beside its candle; in a chart too narrow for that, above or below it. Never outside the chart.
 function placeSynced(tip,i){
@@ -1128,7 +1145,7 @@ $('chart').addEventListener('wheel',evt=>{
 // chart to a MANUAL price range that survives live ticks, closed bars, overlay re-renders and resizes. Auto Scale / R / double-click on
 // the axis restore the automatic scale ONLY; Go to Live / End restore the time window ONLY. No drag ever moves the replay cursor.
 const contextKey=()=>[datasetId,datasetDetails?.meta?.timeframe||'',datasetDetails?.meta?.symbol||'',datasetDetails?.meta?.provider||'',liveMode?'live':'replay'].join('|');
-const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW+geo.gutter&&x<=r.width;};   // the price axis; the badge gutter before it is plot
+const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW&&x<=r.width;};
 const inCandles=x=>!!geo&&x>=geo.left&&x<=geo.left+geo.innerW;
 const autoSpan=()=>{const a=rangeFor(current);return Math.max(1e-9,a.max-a.min);};
 function setYRange(lo,hi,auto){
@@ -1404,7 +1421,7 @@ window.MSASStudio={
   for(const k of ['open','high','low','close'])if(!Number.isFinite(c[k]))return 'resync';
   const follow=current===candles.length-1&&!held;
   candles.push(c);headAnalysis=stream.append(c);
-  if(livePartial&&livePartial.time<=c.time)livePartial=null;
+  if(livePartial&&!runs(livePartial,null))livePartial=null;
   datasetDetails.meta.rows=candles.length;datasetDetails.meta.last_time=c.time;
   $('scrubber').max=String(candles.length-1);$('lastTime').textContent=time(c.time);
   if(follow)stepTo(candles.length-1,{animate:false,flash:true,keepPointer:true});
@@ -1425,8 +1442,7 @@ window.MSASStudio={
   return 'ok';
  },
  setPartial(c){
-  if(!liveMode||c&&(!(c.time>candles.at(-1).time)||!['open','high','low','close'].every(k=>Number.isFinite(c[k]))))return;
-  if(held)return;
+  if(!liveMode||held||c&&!runs(c,livePartial))return;
   livePartial=c;schedule();
  }
 };
@@ -1437,7 +1453,7 @@ if(diagnostics){
  window.MSASStudio.badges=()=>lastBadges?structuredClone(lastBadges):null;
  window.MSASStudio.projection=()=>structuredClone(reversalProjection());
 window.MSASStudio.fvg=()=>structuredClone({projection:fvgProjection(),drawn:fvgDrawn,notices:fvgNoticeCount});   // the FVG zones as the LAST FRAME drew them
- window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,gutter:geo.gutter,w:geo.w,h:geo.h,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
+ window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,gutter:0,w:geo.w,h:geo.h,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
   visibleBars,viewRight,ahead,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1,yManual:!!yManual}:null;
  window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};
  window.MSASStudio.record=(ev,ingest)=>{

@@ -1019,6 +1019,7 @@ class Merged(Base):
         self.draw(self.p2, (.2, .6), (.5, .2))
         page.wait_for_function('MSASDraw.state().count===2', timeout=3000)
         page.click('#drawPresetManage')
+        page.click('#drawPresetSaveAs')
         page.fill('#drawPresetName', 'Shared')
         page.keyboard.press('Enter')
         if not page.evaluate('MSASDraw.state().presets.length'):

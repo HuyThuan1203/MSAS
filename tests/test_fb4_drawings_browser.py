@@ -451,7 +451,7 @@ class TestLooks(Base):
 
     def test_a10_fibonacci_levels(self):
         page = self.page
-        self.draw('fib', (.3, .2), (.6, .7))
+        self.draw('fib', (.3, .4), (.6, .6))                                  # level 2 lies inside the plot: what is outside gets no words
         self.assertTrue(any(s.startswith('0.618 (') for s in self.texts()))
         page.click('#drawOpenSettings')
         page.click('#drawSettings [data-tab=levels]')
@@ -548,12 +548,8 @@ class TestLooks(Base):
 
 
 class TestPresets(Base):
-    def save(self, name):
-        p = self.page
-        if not p.is_visible('#drawPresetPanel'):
-            p.click('#drawPresetManage')
-        p.fill('#drawPresetName', name)
-        p.click('#drawPresetSave')
+    def save(self, name, **kw):
+        S.template_save(self.page, name, **kw)
 
     def names(self):
         return sorted(x['name'] for x in self.state()['presets'])
@@ -569,28 +565,28 @@ class TestPresets(Base):
         self.assertEqual(self.names(), ['Blue', 'Red'])
         # choose BEFORE drawing
         self.tool('trend')
-        page.select_option('#drawPresetSelect', label='Red')
+        S.template_act(page, 'Red', 'apply')
         self.drag(self.at(.5, .2), self.at(.7, .3))
         self.assertEqual((self.item()['color'], self.item()['style']['width']), ('#ff0000', 5))
         # apply to a selected drawing
         self.click(self.at(.3, .25))
-        page.select_option('#drawPresetSelect', label='Blue')
+        S.template_act(page, 'Blue', 'apply')
         self.assertEqual(self.item()['color'], '#0000ff')
         self.assertEqual(self.state()['items'][1]['color'], '#ff0000')
         # presets belong to one tool
         self.tool('rect')
-        self.assertEqual(page.locator('#drawPresetSelect option').count(), 1)
+        self.assertEqual(S.template_names(page), [])
         page.keyboard.press('Escape')
         # overwrite and rename
         self.click(self.at(.3, .25))
         page.select_option('#drawDash', 'dashed')
-        self.save('Blue')
+        self.save('Blue', replace=True)                  # Feedback 6 B04: a taken name asks first
         self.assertEqual(self.names(), ['Blue', 'Red'])
         self.assertEqual(next(p for p in self.state()['presets'] if p['name'] == 'Blue')['style']['dash'], 'dashed')
-        page.fill('#drawPresetName', 'Sóng chính')
-        page.click('#drawPresetRename')
+        S.template_rename(page, 'Blue', 'Sóng chính')
         self.assertEqual(self.names(), ['Red', 'Sóng chính'])
-        page.check('#drawPresetDefault')
+        S.template_act(page, 'Sóng chính', 'default')
+        page.keyboard.press('Escape')
         # the default wins over the last used look, also after a reload
         self.set_input('#drawLineColor', '#111111')
         page.reload(wait_until='networkidle')
@@ -598,9 +594,9 @@ class TestPresets(Base):
         self.assertEqual(self.names(), ['Red', 'Sóng chính'])
         d = self.draw('trend', (.2, .6), (.4, .7))
         self.assertEqual((d['color'], d['style']['dash']), ('#0000ff', 'dashed'))
-        page.click('#drawPresetManage')
-        self.assertTrue(page.is_checked('#drawPresetDefault'))
-        page.click('#drawPresetDelete')
+        S.templates_open(page)
+        self.assertEqual(page.locator('#drawPresetList [data-act=default][aria-pressed=true]').count(), 1)
+        S.template_act(page, 'Sóng chính', 'delete')
         self.assertEqual(self.names(), ['Red'])
 
     def test_a8_preset_name_is_text_not_markup(self):
@@ -608,7 +604,8 @@ class TestPresets(Base):
         name = '<img src=x onerror=1>'
         self.save(name)
         self.assertEqual(self.names(), [name])
-        self.assertEqual(self.page.locator('#drawBar img').count(), 0)
+        self.assertEqual(self.page.locator('#drawBar img, #drawPresetPanel img').count(), 0)
+        self.assertEqual(S.template_names(self.page), [name])
 
 
 LEGACY = [
@@ -638,7 +635,7 @@ class TestStorage(Base):
         strokes = [(o[1], round(o[2], 3), len(o[4])) for o in ops if o[0] == 'stroke']
         self.assertIn(('#c0392b', 1.6, 0), strokes)
         self.assertIn(('#b9770e', 1.6, 0), strokes)
-        self.assertEqual([x for x in strokes if x[0] == '#1f4e8c' and x[2] == 0 and x[1] in (1, 1.6)], [('#1f4e8c', w, 0) for w in (1, 1, 1, 1.6, 1.6, 1, 1)])
+        self.assertEqual([x for x in strokes if x[0] == '#1f4e8c' and x[2] == 0 and x[1] in (1, 1.6)], [('#1f4e8c', w, 0) for w in (1,) * 7], 'Feedback 6 E01: 0.5 and 0.618 are no thicker')
         fills = [o[1] for o in ops if o[0] == 'rect']
         self.assertIn('rgba(30, 132, 73, 0.14)', fills)
         self.assertEqual(sum(f == 'rgba(31, 78, 140, 0.07)' for f in fills), 3)
@@ -680,10 +677,7 @@ class TestStorage(Base):
         self.draw('hline', (.7, .1))
         self.assertTrue(self.state()['magnet'], 'an unsaved setting is not lost by the next one')
         for name in ('One', 'Two'):
-            if not page.is_visible('#drawPresetPanel'):
-                page.click('#drawPresetManage')
-            page.fill('#drawPresetName', name)
-            page.click('#drawPresetSave')
+            S.template_save(page, name)
         self.assertEqual([p['name'] for p in self.state()['presets']], ['One', 'Two'])
 
     def test_a12_open_settings_are_saved_to_their_own_dataset(self):
@@ -825,27 +819,22 @@ class TestStorage(Base):
         names = lambda: page.evaluate("JSON.parse(localStorage.getItem('msas.drawings.presets.v1')).presets.map(p=>p.name)")
         gone = "n=>{const k='msas.drawings.presets.v1',s=JSON.parse(localStorage.getItem(k));s.presets=s.presets.filter(p=>p.name!==n);localStorage.setItem(k,JSON.stringify(s));}"
         self.draw('trend', (.2, .2), (.4, .3))
-        page.click('#drawPresetManage')
         for n in ('B', 'A'):                             # the same look under two names, A chosen last
-            page.fill('#drawPresetName', n)
-            page.click('#drawPresetSave')
+            S.template_save(page, n)
         self.assertEqual(names(), ['B', 'A'])
-        self.assertTrue(page.is_enabled('#drawPresetDelete'))
+        S.template_act(page, 'A', 'rename')              # an unfinished rename of A while the other window deletes A
+        page.fill('#drawPresetRename', 'A2')
         other.evaluate(gone, 'A')
         page.wait_for_function('MSASDraw.state().presets.length===1')
-        self.assertEqual(page.input_value('#drawPresetName'), 'A')
-        enabled = [page.is_enabled(s) for s in ('#drawPresetDelete', '#drawPresetRename', '#drawPresetDefault')]
-        page.evaluate("()=>{for(const s of ['#drawPresetDelete','#drawPresetRename'])document.querySelector(s).click()}")
-        self.assertEqual((enabled, names()), ([False] * 3, ['B']), 'acted on another preset')
-        page.click('#drawPresetSave')                    # saving under the shown name is still possible and binds the panel again
+        self.assertEqual(page.input_value('#drawPresetRename'), 'A2', 'what is being typed stays')
+        page.keyboard.press('Enter')
+        self.assertIn('deleted in another window', page.inner_text('#drawPresetState'))
+        self.assertEqual(names(), ['B'], 'acted on another preset')
+        S.template_save(page, 'A')
         self.assertEqual(names(), ['B', 'A'])
-        page.click('#drawPresetDelete')
+        S.template_act(page, 'A', 'delete')
         self.assertEqual(names(), ['B'])
-        page.click('#drawPresetManage')
-        page.click('#drawPresetManage')                  # opened again: now it is B
-        self.assertEqual(page.input_value('#drawPresetName'), 'B')
-        page.fill('#drawPresetName', 'C')
-        page.click('#drawPresetRename')
+        S.template_rename(page, 'B', 'C')
         self.assertEqual(names(), ['C'])
 
     def test_a11_settings_opened_before_drawing_apply_to_the_drawing(self):
@@ -898,9 +887,7 @@ class TestStorage(Base):
         other.wait_for_function('MSASDraw.state().count===2')
         self.assertIn(d['id'], [x['id'] for x in items(other)])
         self.click(self.at(.3, .25))
-        page.click('#drawPresetManage')
-        page.fill('#drawPresetName', 'Shared')
-        page.click('#drawPresetSave')
+        S.template_save(page, 'Shared')
         other.wait_for_function("MSASDraw.state().presets.some(p=>p.name==='Shared')")
         page.click('#drawMagnet')
         other.wait_for_function('MSASDraw.state().magnet')

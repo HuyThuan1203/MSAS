@@ -1,4 +1,5 @@
-/* Sessions indicator (Feedback 5, F4b): highest High and lowest Low of the Asia, London, New York AM and New York PM sessions as dashed lines.
+/* Sessions indicator (Feedback 5, F4b; Feedback 6, C): highest High and lowest Low of the Asia, London, New York AM and New York PM sessions as plain solid
+ * lines, on candles of 30 minutes or less only.
  *
  * Presentation only: never an engine input, never part of an export. `compute` is pure: its answer depends only on the candles that closed at or before
  * `until` (the cursor), never on the order in which cursors were visited. studio.js calls render() once per drawn frame, below the candles and inside the
@@ -19,6 +20,8 @@ const MIN=60000,HOUR=60*MIN,DAY=24*HOUR,M15=15*MIN,KEY='msas.sessions.v1',MAX_DA
 const SESSIONS=Object.freeze([{id:'asia',from:1200,to:1440,color:'#df6b92'},{id:'london',from:120,to:300,color:'#55b9d1'},
  {id:'nyam',from:570,to:660,color:'#762326'},{id:'nypm',from:810,to:960,color:'#3861f6'}]);
 const atLeast=(list,x)=>R.lastAtOrBefore(list,x-1)+1;                       // first index with list[i] >= x (whole ms)
+/** Feedback 6: the one rule for the timeframes that show the indicator: a known interval of 30 minutes or less. */
+const shows=(step,daily)=>Number.isFinite(step)&&step>0&&step<=30*MIN&&!daily;
 /** Can candles of this interval be told apart at the session boundaries? */
 const exact=(step,t)=>step>0&&30*MIN%step===0&&t.open.length>0&&t.open[0]%step===0;
 /**
@@ -64,23 +67,23 @@ function join(a,b,until){
 }
 /** Which 8-day block of M15 candles holds the sessions before a cursor in the past: its end, on a 3-day grid (server: COMPANION_GRID). */
 const blockEnd=until=>Math.ceil(until/(3*DAY))*3*DAY;
-const defaults=()=>({days:2,labels:false,stop:false,...Object.fromEntries(SESSIONS.map(s=>[s.id,{on:true,color:s.color}]))});
+const defaults=()=>({days:2,stop:false,...Object.fromEntries(SESSIONS.map(s=>[s.id,{on:true,color:s.color}]))});
 /** Stored or received settings -> valid ones, field by field. */
 function normalize(x){
  const d=defaults();if(!x||typeof x!=='object')return d;
  if(Number.isInteger(x.days)&&x.days>=1&&x.days<=MAX_DAYS)d.days=x.days;
- for(const k of ['labels','stop'])if(typeof x[k]==='boolean')d[k]=x[k];
+ if(typeof x.stop==='boolean')d.stop=x.stop;                                   // (a stored `labels` of 1.1.0 is ignored: lines carry no names)
  for(const s of SESSIONS){const v=x[s.id];if(!v||typeof v!=='object')continue;if(typeof v.on==='boolean')d[s.id].on=v.on;if(/^#[0-9a-f]{6}$/i.test(v.color))d[s.id].color=v.color.toLowerCase();}
  return d;
 }
 const parse=raw=>{try{return normalize(JSON.parse(raw));}catch(_){return defaults();}};
-return {KEY,SESSIONS,MAX_DAYS,SPACE,M15,DAY,HOUR,exact,compute,join,blockEnd,defaults,normalize,parse};
+return {KEY,SESSIONS,MAX_DAYS,SPACE,M15,DAY,shows,exact,compute,join,blockEnd,defaults,normalize,parse};
 });
 
 (function(){
 'use strict';
 if(typeof document==='undefined')return;     // Node: only MSASSessionsCore is wanted
-const C=window.MSASSessionsCore,R=window.MSASResample,I=window.MSASI18N,{SESSIONS,M15,DAY,HOUR}=C;
+const C=window.MSASSessionsCore,R=window.MSASResample,I=window.MSASI18N,{SESSIONS,M15,DAY}=C;
 const t=(k,p)=>I.text(k,document.documentElement.lang==='vi'?'vi':'en',p);
 let cfg=C.defaults(),memo=null,reason='',drawn=[];const listeners=[],syncs=[];
 try{cfg=C.parse(localStorage.getItem(C.KEY));}catch(_){}
@@ -141,8 +144,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&parked){p
 function source(q){
  reason='';
  const own=q.clock.times(q.candles,q.step);
- if(q.step>4*HOUR||q.clock.daily)reason='tf';else if(!own)reason='zone';
- if(reason){rest();return null;}
+ if(!own){reason='zone';rest();return null;}
  const until=own.close[q.current];
  if(!q.live){
   rest();const step=R.stepOf(q.base),c=q.base.candles,b=q.clock.times(c,step);
@@ -183,22 +185,20 @@ function levels(q){
  }
  memo={key,list};status();return list;
 }
-const DASH=[6,7],PERIOD=13;   // another period than MH/ML (7+4): on one level each shows through the other's gaps
-/** studio.js draw(): below the candles, already clipped to the plot. q: see the call. */
+/** studio.js draw(): below the structure lines and the candles, already clipped to the plot. q: see the call. */
 function render(ctx,g,q){
  drawn=[];
- if(!q.on||q.hidden){rest();memo=null;reason=q.on?reason:'off';status();return;}
+ const fits=C.shows(q.step,q.clock.daily);
+ if(!q.on||q.hidden||!fits){rest();memo=null;reason=!q.on?'off':fits?reason:q.step>0?'tf':'step';status();return;}   // nothing is computed or asked for
  const dpr=ctx.getTransform().a||1,right=g.left+g.innerW;
- ctx.save();ctx.lineWidth=1;ctx.setLineDash(DASH);ctx.font='9px ui-monospace,monospace';ctx.textAlign='left';
+ ctx.save();ctx.lineWidth=1;ctx.setLineDash([]);
  for(const l of levels(q)){
   const y=(Math.round((g.yAt(l.level)-.5)*dpr))/dpr+.5,from=l.a<0?g.left:g.xAt(l.a);
   const x2=Math.min(right,l.b===null?g.xAt(q.current+C.SPACE):Math.max(g.xAt(l.b),from+g.step/2));
-  const x1=from<g.left?from+Math.ceil((g.left-from)/PERIOD)*PERIOD-PERIOD:from;            // off-screen starts keep the phase of their dashes
-  if(y<g.top||y>g.bottom||x2<=g.left||x1>=x2)continue;
-  const color=cfg[l.session].color,text=cfg.labels?t('sess_'+l.session)+' '+(l.side==='high'?'H':'L'):'';
+  const x1=Math.max(g.left,from),color=cfg[l.session].color;
+  if(y<g.top||y>g.bottom||x1>=x2)continue;
   ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
-  if(text){ctx.fillStyle=color;ctx.fillText(text,Math.max(g.left,x1)+3,l.side==='high'?y-4:y+10);}
-  drawn.push({session:l.session,side:l.side,level:l.level,state:l.state,made:l.made,ended:l.ended,a:l.a,b:l.b,x1:Math.max(g.left,x1),x2,y,color,text});
+  drawn.push({session:l.session,side:l.side,level:l.level,state:l.state,made:l.made,ended:l.ended,a:l.a,b:l.b,x1,x2,y,color});
  }
  ctx.restore();
 }
@@ -224,12 +224,12 @@ function settings(sec){
  });
  const days=el('select',{id:'sessDays'},...Array.from({length:C.MAX_DAYS},(_,i)=>new Option(String(i+1),String(i+1))));
  days.addEventListener('change',()=>set({days:Number(days.value)}));
- const labels=toggle('sessLabels',v=>set({labels:v})),stop=toggle('sessStop',v=>set({stop:v}));
+ const stop=toggle('sessStop',v=>set({stop:v}));
  const reset=el('button',{type:'button',id:'sessReset',className:'upload-btn',textContent:t('sessReset')});reset.dataset.i18n='sessReset';
  reset.addEventListener('click',()=>set(C.defaults()));
- syncs.push(()=>{days.value=String(cfg.days);labels.checked=cfg.labels;stop.checked=cfg.stop;});
+ syncs.push(()=>{days.value=String(cfg.days);stop.checked=cfg.stop;});
  const row=(k,i)=>el('label',{className:'set-row'},word(k),i),note=word('sessNote');note.className='set-note';
- sec.append(line,...rows,row('sessDays',days),row('sessLabels',labels),row('sessStop',stop),note,reset);
+ sec.append(line,...rows,row('sessDays',days),row('sessStop',stop),note,reset);
  for(const f of syncs)f();
  shown=null;status();
 }

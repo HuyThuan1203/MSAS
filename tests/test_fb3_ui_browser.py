@@ -324,7 +324,8 @@ class TestPendingAndGate(Base):
         if proj['active'] is None:
             self.assertFalse([t for t in texts if t.startswith('MSS')], texts)
         else:                                                             # an EARLIER confirmed S+ may still be active; nothing is drawn for the pending one
-            self.assertEqual([t for t in texts if t.startswith('MSS')], [f"MSS ↑ {proj['anchor']['level']:,.2f}"])
+            self.assertEqual([t for t in texts if t.startswith('MSS')], ['MSS ↑'])
+            self.assertIn(f"{proj['anchor']['level']:,.2f}", texts)       # its price stands in the row below (Feedback 6, A)
         self.assertTrue(ann is None or abs(ann['level'] - edge) > 1e-9)
         # the audit has the localized pending event
         page.click('#auditSection summary')

@@ -16,6 +16,7 @@ Run: python -m unittest tests.test_fb_b1_annotation   (skips when Playwright/Chr
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import unittest
@@ -58,7 +59,7 @@ def load(page, name, rows, idx=None):
 
 
 def reversal_texts(page):
-    return [o[1] for o in page.evaluate('window.__ops') if o[0] == 'text' and o[1].startswith(('MSS ', 'CISD '))]
+    return [o[1] for o in page.evaluate('window.__ops') if o[0] == 'text' and re.match(r'([▲▼] )?(MSS|CISD) ', o[1])]
 
 
 def reversal_lines(page, color=None):
@@ -211,10 +212,9 @@ class LineChecks:
         start = x_of(v, ann['lineStartIndex'])
         self.assertAlmostEqual(ln['x1'], max(v['left'], start), places=6, msg=label + ': starts at its start candle, clamped to the left edge')
         badge = ann['badge']
-        if v['gutter']:
-            self.assertGreaterEqual(badge['x'], v['left'] + v['innerW'] + 5, label + ': the badge is in the gutter, not over candles')
-        else:   # narrow canvas (< 760 px): no gutter, the badge overlays the right end of the plot
-            self.assertLessEqual(badge['x'] + badge['w'], v['left'] + v['innerW'], label)
+        # Feedback 6, A: at every width the badge stands on the price axis, never over candles
+        self.assertGreaterEqual(badge['x'], v['left'] + v['innerW'] + 5, label + ': the badge is on the axis, not over candles')
+        self.assertLessEqual(badge['x'] + badge['w'], v['w'], label)
         self.assertTrue(badge['y'] >= v['top'] - 1e-6 and badge['y'] + badge['h'] <= v['bottom'] + 1e-6, label + ': badge inside the plot')
         return ann, v
 
@@ -276,18 +276,18 @@ class TestLine(Base, LineChecks):
             page.wait_for_timeout(300)
             self.check_line(f'resize {w}x{h}')
 
-    def test_t28_below_760px_the_gutter_is_dropped_but_the_line_is_exact(self):
+    def test_t28_a_narrow_chart_has_the_same_axis_and_an_exact_line(self):
         page = self.page
         page.set_viewport_size({'width': 620, 'height': 800})
         open_xau(page)
         page.wait_for_timeout(300)
         v = U.vp(page)
-        self.assertEqual(v['gutter'], 0)
+        self.check_line('narrow')
         ann = page.evaluate('MSASStudio.annotation()')
         lines = reversal_lines(page)
         self.assertEqual(len(lines), 1)
         self.assertAlmostEqual(lines[0]['y'], y_of(v, ann['level']), places=6)
-        self.assertEqual(len(reversal_texts(page)), 1, 'the badge still shows (overlaying the right end of the plot)')
+        self.assertEqual(len(reversal_texts(page)), 1, 'the badge still shows')
 
 
 class TestLineDpr2(Base, LineChecks):
@@ -341,7 +341,14 @@ class TestCollisions(Base, LineChecks):
         self.assertIn('REV', ids)
         self.assert_clear(b, 'dense')
         rev = next(p for p in b['placed'] if p['id'] == 'REV')
-        self.assertAlmostEqual(rev['cy'], rev['anchorY'], places=6, msg='the highest priority badge keeps its line')
+        # Feedback 6, A: badges and the last price share the axis. The highest priority badge keeps its line, but for the last-price label it steps just as far as it must.
+        last = page.evaluate('MSASStudio.snapshot().candles[MSASStudio.viewport().current].close')
+        quote = v['top'] + (v['max'] - last) / (v['max'] - v['min']) * v['innerH']
+        need = (17 + rev['h']) / 2 + 5
+        if abs(rev['anchorY'] - quote) >= need:
+            self.assertAlmostEqual(rev['cy'], rev['anchorY'], places=6, msg='the highest priority badge keeps its line')
+        else:
+            self.assertAlmostEqual(abs(rev['cy'] - quote), need, delta=1.5, msg='right beside the last-price label')
         # LINES: every drawn level line is still at its exact price
         ln = reversal_lines(page)
         if ln:
@@ -392,7 +399,7 @@ class TestCollisions(Base, LineChecks):
         U.goto_index(page, 17)
         self.assertEqual(len(reversal_texts(page)), 1)
 
-    def test_t29_clicks_in_the_gutter_do_not_seek_and_the_axis_still_scales(self):
+    def test_t29_clicks_on_the_axis_do_not_seek_and_it_scales(self):
         page = self.page
         open_xau(page, 30)
         v = U.vp(page)
@@ -402,8 +409,8 @@ class TestCollisions(Base, LineChecks):
         before = page.evaluate('MSASStudio.snapshot().current')
         page.mouse.click(gx, gy)
         page.wait_for_timeout(200)
-        self.assertEqual(page.evaluate('MSASStudio.snapshot().current'), before, 'a click in the badge gutter must not seek')
-        # a vertical drag that STARTS on the axis still scales the price range (axis = right of the gutter)
+        self.assertEqual(page.evaluate('MSASStudio.snapshot().current'), before, 'a click on a badge or the axis must not seek')
+        # a vertical drag that STARTS on the axis still scales the price range (everything right of the plot)
         ax = U.axis_x(page)
         U.drag(page, ax, gy, 0, 60)
         self.assertTrue(U.vp(page)['yManual'])

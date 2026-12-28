@@ -1,6 +1,7 @@
 # Feedback 5 (owner deck "Feedback App Ver 26 Dec 2026"): specification
 
 Status: owner requirements, 2026-12-26. Items marked **[choice]** are ours, not in the deck; they were reported to the owner (three confirmed on 2026-12-28, see `FEEDBACK5_TRACE.md`).
+**Replaced in part by `FEEDBACK6_SPEC.md`:** the badge gutter (F1, F4b), the look and the upper timeframe of session lines (F4b: solid, no names, up to M30) and the word "forming" (F5).
 Everything here is presentation or delivery. `static/engine.js` and `static/advanced_engine.js` are NOT changed; engine output stays byte-identical.
 
 ## F1. No "Y: Manual - Reset Auto" chip (slide 2)

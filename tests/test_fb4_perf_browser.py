@@ -286,7 +286,7 @@ class Speed(unittest.TestCase):
     CROSS = """()=>{const r=id=>{const e=document.getElementById(id);if(!e||e.hidden||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height,text:e.textContent};};
       const v=MSASStudio.viewport(),b=document.getElementById('chart').getBoundingClientRect();
       return {v:r('crosshair'),h:r('crossLine'),price:r('crossPrice'),time:r('crossTime'),tip:!document.getElementById('tooltip').classList.contains('hidden'),
-       left:b.left+v.left,right:b.left+v.left+v.innerW,axis:b.left+v.left+v.innerW+v.gutter,edge:b.right,top:b.top+v.top,bottom:b.top+v.bottom,min:v.min,max:v.max,step:v.step,first:v.first,current:v.current,count:v.count};}"""
+       left:b.left+v.left,right:b.left+v.left+v.innerW,axis:b.left+v.left+v.innerW,edge:b.right,top:b.top+v.top,bottom:b.top+v.bottom,min:v.min,max:v.max,step:v.step,first:v.first,current:v.current,count:v.count};}"""
 
     def cross(self, x, y):
         self.page.mouse.move(x, y)
@@ -332,9 +332,8 @@ class Speed(unittest.TestCase):
         page.evaluate(SETTLE)
         after = page.evaluate(self.CROSS)
         self.assertNotEqual(after['price']['text'], before)
-        # outside the plot: above, below, badge gutter, price axis
-        self.assertGreater(c['axis'] - c['right'], 20)
-        for px, py in ((x, c['top'] - 6), (x, c['bottom'] + 6), ((c['right'] + c['axis']) / 2, c['top'] + 90), (c['axis'] + 30, c['top'] + 90)):
+        # outside the plot: above, below, the first pixels of the axis, the axis (Feedback 6: it begins where the plot ends)
+        for px, py in ((x, c['top'] - 6), (x, c['bottom'] + 6), (c['axis'] + 2, c['top'] + 90), (c['axis'] + 30, c['top'] + 90)):
             got = self.cross(px, py)
             self.assertEqual((got['v'], got['h'], got['price'], got['time'], got['tip']), (None, None, None, None, False), (px, py))
         # at the height of the last price the pointer's price is on top and readable; the taller last-price badge still shows around it

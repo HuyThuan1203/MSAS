@@ -106,8 +106,8 @@ assert.deepEqual(S.compute({open:[],close:[],candles:[]},0),[]);
  const past=S.join(a,b,at('2026-12-16T11:07Z'));assert.equal(iso(past.open.find((o,i)=>past.close[i]-o===MIN)),'2026-12-16T11:00','companion candles after the cursor are not used');}
 for(const u of ['2026-12-16T11:07Z','2026-12-17T00:00Z']){const e=S.blockEnd(at(u));assert.ok(e>=at(u)&&e-at(u)<3*DAY&&e%(3*DAY)===0);}
 
-/* settings */
-assert.deepEqual(S.defaults(),{days:2,labels:false,stop:false,asia:{on:true,color:'#df6b92'},london:{on:true,color:'#55b9d1'},nyam:{on:true,color:'#762326'},nypm:{on:true,color:'#3861f6'}});
+/* settings (Feedback 6 took the names off the lines: a stored `labels` is ignored, tests/test_fb6_core.js C04) */
+assert.deepEqual(S.defaults(),{days:2,stop:false,asia:{on:true,color:'#df6b92'},london:{on:true,color:'#55b9d1'},nyam:{on:true,color:'#762326'},nypm:{on:true,color:'#3861f6'}});
 for(const bad of ['',null,'{','7','[]','{"days":6,"labels":1,"stop":"x","asia":{"on":1,"color":"red"},"london":5}'])assert.deepEqual(S.parse(bad),S.defaults());
 assert.deepEqual(S.parse('{"days":5,"stop":true,"asia":{"on":false,"color":"#ABCDEF"}}'),{...S.defaults(),days:5,stop:true,asia:{on:false,color:'#abcdef'}});
 

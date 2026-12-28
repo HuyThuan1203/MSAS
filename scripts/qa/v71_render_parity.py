@@ -16,7 +16,7 @@ constants, exactly what must be drawn:
   * the ONE active Major reversal (owner decision, feedback UI-05 / LOG-01): the oracle picks the newest S+ / B event with at<=i itself
     (independently of static/reversal_projection.js) and requires exactly ONE annotation: a thin line at y == yAt(level) (data-to-pixel,
     never offset) from the start candle (clamped to the left edge) to the end of the candle area, in the direction colour, plus ONE
-    badge text 'MSS ↓ 45,205.00' / 'CISD ↑ ...' in the right gutter; no C label, no previous reversal, nothing when none is active;
+    badge 'MSS ↓' with '45,205.00' in the row below, on the price axis; no C label, no previous reversal, nothing when none is active;
   * the studio's visible analysis object == cold analysis (no stale cache).
 
 Negative controls prove the comparison rejects a stale MH and a dropped label.
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -63,11 +64,13 @@ ORACLE = r"""i=>{
  b.events=[...b.events,...b.advanced.events].sort((x,y)=>x.at-y.at);
  const canon=v=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
  const r=document.getElementById('chart').getBoundingClientRect(),w=r.width,h=r.height,L=S.layers;
- const gut=w>=760?104:0,left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=(w<480?74:92)+gut,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ // Feedback 6, A: one rule at every width. The axis has room for ten characters (every price of the bundled data is shorter): gap 6 + pad 4 + text + pad 4 + end 4.
+ const pen=document.createElement('canvas').getContext('2d');pen.font='bold 11px ui-monospace, monospace';
+ const left=12+(window.MSASDraw?.gutter()||0),right=Math.ceil(pen.measureText('0'.repeat(10)).width)+18,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
  const count=40,first=Math.max(0,i-count+1),step=innerW/count;   // the slot count is the zoom level (40 by default), never the history length
  const xAt=k=>left+(k-first+.5)*step;
  let lo=Infinity,hi=-Infinity;for(let k=Math.max(0,i-79);k<=i;k++){lo=Math.min(lo,rows[k].low);hi=Math.max(hi,rows[k].high);}
- const s=Math.max(1,hi-lo),min=lo-s*.14,max=hi+s*.14,yAt=v=>top+(max-v)/(max-min)*innerH;
+ const s=hi-lo,min=lo-s*.14,max=hi+s*.14,yAt=v=>top+(max-v)/(max-min)*innerH;
  const ex=b.advanced.external,inn=b.advanced.internal,lines=[],used=[];
  const want=[L.mhml&&['MH',ex.majorHigh,'#1c529a',true],L.mhml&&['ML',ex.majorLow,'#00745a',true],
   L.internal&&['iSH',inn.protectedHigh||inn.internalHigh,'#926029',false],L.internal&&['iSL',inn.protectedLow||inn.internalLow,'#926029',false]];
@@ -94,11 +97,10 @@ ORACLE = r"""i=>{
   const FV=window.MsasFvgProjection.projectVisibleFvgs({fvgs:b.advanced.fvgs,candles:rows,external:b.advanced.external,cursor:i,roleChanges:b.advanced.roleChanges});
   const y=yAt(level),on=y>=top&&y<=bottom,up=d.direction==='up',f=d.fvg,fz=f&&FV.visible.find(z=>z.at===f.at&&z.direction===f.direction);
   rev={id:e.id,kind:e.kind,at:e.at,level,y,on,up,color:up?'#047760':'#b73c52',lw:e.kind==='major_reversal'?2:1.5,x1:Math.max(left,xAt(ls)),x2:left+innerW,
-    clamped:xAt(ls)<left,hiddenRight:ls>first+count-1,gutterX:left+innerW+6,
-    base:r[1]+' '+(up?'↑':'↓')+(L.priceLabels?' '+fmt(level):''),fvg:fz&&L.fvg?'· FVG+':''};
-  rev.text=(on?'':y<top?'▲ ':'▼ ')+rev.base;
+    clamped:xAt(ls)<left,hiddenRight:ls>first+count-1,
+    head:(on?'':y<top?'▲ ':'▼ ')+r[1]+' '+(up?'↑':'↓'),price:L.priceLabels?fmt(level):'',base:r[1]+' '+(up?'↑':'↓')+(L.priceLabels?' '+fmt(level):''),fvg:fz&&L.fvg?'· FVG+':''};
  }
- return {visible:JSON.stringify(canon(S.analysis))===JSON.stringify(canon(b)),current:S.current,lines,majors,poly,markers,rev,gut,ann:MSASStudio.annotation(),
+ return {visible:JSON.stringify(canon(S.analysis))===JSON.stringify(canon(b)),current:S.current,lines,majors,poly,markers,rev,gutterX:left+innerW+6,ann:MSASStudio.annotation(),
    ops:window.__g2.ops,banner:document.getElementById('chartSignal').textContent,
    dom:['majorHighValue','majorLowValue','internalHighValue','internalLowValue'].map(id=>document.getElementById(id).textContent)};
 }"""
@@ -118,14 +120,15 @@ def check(o, i, where):
         bad.append(f'current {o["current"]} != {i}')
     if not o['visible']:
         bad.append('studio analysis != cold analysis (stale)')
-    drawn_levels = {t[1].split(' ')[0] for t in texts if t[1].split(' ')[0] in ('MH', 'ML', 'iSH', 'iSL') and ' · ' not in t[1]}
+    drawn_levels = {t[1] for t in texts if t[1] in ('MH', 'ML', 'iSH', 'iSL')}
+    below = lambda t: texts[texts.index(t) + 1][1] if t in texts[:-1] else ''      # a label on the axis: its name, then its price in the next row
     for ln in o['lines']:
         seg = [s for s in strokes if s[1] == ln['color'] and len(s[3]) == 2 and s[3][0][0] == 'M'
                and near(s[3][0][1], ln['x1']) and near(s[3][0][2], ln['y']) and near(s[3][1][1], ln['x2']) and near(s[3][1][2], ln['y'])]
         if not seg:
             bad.append(f'{ln["label"]} line {ln["price"]} not drawn at pivot/price')
-        lab = [t for t in texts if t[1].startswith(ln['label'] + ' ') and ' · ' not in t[1]]
-        if len(lab) != 1 or str(ln['price']).rstrip('0').rstrip('.') not in lab[0][1].replace(',', ''):
+        lab = [t for t in texts if t[1] == ln['label']]
+        if len(lab) != 1 or lab[0][2] < o['gutterX'] or str(ln['price']).rstrip('0').rstrip('.') not in below(lab[0]).replace(',', ''):
             bad.append(f'{ln["label"]} label {[t[1] for t in lab]} for {ln["price"]}')
     extra = drawn_levels - {ln['label'] for ln in o['lines']}
     if extra:
@@ -133,7 +136,7 @@ def check(o, i, where):
     for m in o['majors']:
         if not any(near(a[1], m['x']) and near(a[2], m['y']) and near(a[3], 5.4) for a in arcs):
             bad.append(f'{m["label"]} pivot marker missing')
-    # G5 F1: the pivot keeps its ring; its text lives ONLY in the gutter badge (checked above), so no second 'MH · price' pill is drawn.
+    # G5 F1: the pivot keeps its ring; its text lives ONLY in the badge on the axis (checked above), so no second 'MH · price' pill is drawn.
     if sum(1 for t in texts if ' · ' in t[1] and t[1].split(' · ')[0] in ('MH', 'ML')) != 0:
         bad.append('MH/ML pivot marker label count')
     # UI-04: the Structure feature is gone: no zig-zag polyline, no swing node markers, no HH/HL/LH/LL/SH/SL labels.
@@ -147,18 +150,19 @@ def check(o, i, where):
         bad.append(f'pivot labels drawn {pivots}')
     rev = o['rev']
     # exactly ONE reversal annotation: one badge text (never a C label, never a previous reversal), one line at the exact level
-    rev_texts = [t for t in texts if t[1].startswith(('MSS ', 'CISD '))]
+    rev_texts = [t for t in texts if re.match(r'([▲▼] )?(MSS|CISD) ', t[1])]
     if rev is None:
         if rev_texts:
             bad.append(f'reversal text drawn with no active reversal: {[t[1] for t in rev_texts]}')
         if o['ann'] is not None:
             bad.append('annotation state present with no active reversal')
     else:
-        if [t[1] for t in rev_texts] != [rev['text']]:
-            bad.append(f'reversal badge text {[t[1] for t in rev_texts]} != {[rev["text"]]}')
+        said = [(t[1], below(t) if rev['price'] else '') for t in rev_texts]
+        if said != [(rev['head'], rev['price'])]:
+            bad.append(f'reversal badge text {said} != {[(rev["head"], rev["price"])]}')
         for t in rev_texts:
-            if o['gut'] and t[2] < rev['gutterX']:
-                bad.append(f'reversal badge text at x={t[2]} is not in the gutter (>= {rev["gutterX"]})')
+            if t[2] < o['gutterX']:
+                bad.append(f'reversal badge text at x={t[2]} is not on the axis (>= {o["gutterX"]})')
         lines = [s for s in strokes if s[1] == rev['color'] and len(s[3]) == 2 and s[3][0][0] == 'M' and s[2] == rev['lw']
                  and abs(s[3][0][2] - s[3][1][2]) < EPS]
         if rev['on'] and not rev['hiddenRight']:
@@ -227,11 +231,11 @@ def sweep(page, n, where, stats):
             stale['lines'][0]['price'] += 1.0
             stale['lines'][0]['y'] += 3.0
             dropped = json.loads(json.dumps(o))
-            dropped['ops'] = [x for x in dropped['ops'] if not (x[0] == 'text' and x[1] == o['rev']['text'])]
+            dropped['ops'] = [x for x in dropped['ops'] if not (x[0] == 'text' and x[1] == o['rev']['head'])]
             shifted = json.loads(json.dumps(o))   # the annotation line drawn 3 px off its level (e.g. offset to dodge a label) must be rejected
             shifted['rev']['y'] += 3.0
             twice = json.loads(json.dumps(o))     # a second (previous) reversal badge must be rejected
-            twice['ops'] = twice['ops'] + [['text', 'MSS ↓ 1.00', twice['rev']['gutterX'], 50]]
+            twice['ops'] = twice['ops'] + [['text', 'MSS ↓', twice['gutterX'], 50], ['text', '1.00', twice['gutterX'], 62]]
             assert all(check(x, i, 'neg') for x in (stale, dropped, shifted, twice)), 'negative control escaped'
             stats['neg_' + where] = True
             stats['negatives'] += 4

@@ -1,6 +1,7 @@
 # Feedback 4: drawing tools, two charts, news alerts, S/R model
 
 Source: owner deck "Feedback App UI và tính năng" (8 slides, 2026-12). Not published.
+Replaced in part by `FEEDBACK6_SPEC.md`: templates (A8, their controls) and Fibonacci lines and label places (A10).
 Status: **S** = stated on a slide, **I** = our interpretation where the slide is silent. Nothing here changes the
 market-structure engine: `static/engine.js`, `static/advanced_engine.js` and every raw event stay byte-identical in output.
 

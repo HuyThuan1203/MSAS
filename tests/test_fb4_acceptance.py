@@ -560,12 +560,10 @@ class SettingsBase(DrawBase):
         page.wait_for_timeout(120)
 
     def presets_open(self, page):
-        if not page.locator('#drawPresetName').is_visible():
-            page.click('#drawPresetManage')
-        page.locator('#drawPresetName').wait_for(state='visible')
+        U.templates_open(page)
 
     def presets_close(self, page):
-        if page.locator('#drawPresetName').is_visible():
+        if page.locator('#drawPresetPanel').is_visible():
             page.click('#drawPresetManage')
 
     def draw_hline(self, page, price=3007.5):
@@ -711,17 +709,14 @@ class DrawingPresetAcceptance(SettingsBase):
         self.set_colour(page, '#ff00ff')
         self.set_style(page, 'dashed')
         self.close_settings(page)
-        self.presets_open(page)
-        page.fill('#drawPresetName', 'QA magenta')
-        page.click('#drawPresetSave')
+        U.template_save(page, 'QA magenta')
         self.assertIn('QA magenta', json.dumps(self.st(page)['presets']))
         page.reload()
         page.wait_for_function("window.MSASStudio&&MSASStudio.viewport()")
         H.load_dataset(page, self.ds, len(self.c) - 1)
         self.arm(page, 'hline')
-        sel = page.locator('#drawPresetSelect')
-        self.assertTrue(sel.is_visible(), 'preset cannot be chosen before drawing')
-        sel.select_option(label=next(t for t in sel.locator('option').all_inner_texts() if 'QA magenta' in t))
+        self.assertTrue(page.locator('#drawPresetManage').is_visible(), 'preset cannot be chosen before drawing')
+        self.choose(page, 'QA magenta')
         if self.st(page)['tool'] != 'hline':
             self.arm(page, 'hline')
         x, y = self.xy(page, self.i, 3022)
@@ -734,33 +729,25 @@ class DrawingPresetAcceptance(SettingsBase):
     def test_a8_preset_delete(self):
         page = self.chart(magnet=False)
         self.draw_hline(page)
-        self.presets_open(page)
-        page.fill('#drawPresetName', 'QA gone')
-        page.click('#drawPresetSave')
-        sel = page.locator('#drawPresetSelect')
-        sel.select_option(label=next(t for t in sel.locator('option').all_inner_texts() if 'QA gone' in t))
-        self.presets_open(page)
-        page.once('dialog', lambda d: d.accept())
-        page.click('#drawPresetDelete')
+        U.template_save(page, 'QA gone')
+        self.choose(page, 'QA gone')
+        U.template_act(page, 'QA gone', 'delete')
         self.assertNotIn('QA gone', json.dumps(self.st(page)['presets']))
-        self.assertFalse(any('QA gone' in t for t in sel.locator('option').all_inner_texts()))
+        self.assertFalse(any('QA gone' in t for t in self.options(page)))
 
-    def saved(self, page, name, colour):
+    def saved(self, page, name, colour, replace=False):
         self.open_settings(page)
         self.set_colour(page, colour)
         self.close_settings(page)
-        self.presets_open(page)
-        page.fill('#drawPresetName', name)
-        page.once('dialog', lambda d: d.accept())          # an overwrite may ask
-        page.click('#drawPresetSave')
+        U.template_save(page, name, replace=replace)
         page.wait_for_timeout(150)
         self.presets_close(page)
 
     def options(self, page):
-        return page.locator('#drawPresetSelect option').all_inner_texts()
+        return U.template_names(page)
 
     def choose(self, page, name):
-        page.locator('#drawPresetSelect').select_option(label=next(t for t in self.options(page) if name in t))
+        U.template_act(page, name, 'apply')
         page.wait_for_timeout(150)
 
     def shown(self, page, cy, rgb):
@@ -771,15 +758,10 @@ class DrawingPresetAcceptance(SettingsBase):
         page = self.chart(magnet=False)
         self.draw_hline(page)
         self.saved(page, 'QA one', '#ff00ff')
-        self.saved(page, 'QA one', '#ff8800')
+        self.saved(page, 'QA one', '#ff8800', replace=True)     # Feedback 6 B04: replacing is a second, explicit step
         self.assertEqual(sum('QA one' in t for t in self.options(page)), 1, 'same name must overwrite, not duplicate')
         self.choose(page, 'QA one')
-        self.presets_open(page)
-        ren = self.button(page, '#drawSettings', 'rename|đổi tên') or self.button(page, '#drawBar', 'rename|đổi tên')
-        self.assertIsNotNone(ren, 'no rename control')
-        page.fill('#drawPresetName', 'QA two')
-        page.once('dialog', lambda d: d.accept('QA two'))
-        ren.click()
+        U.template_rename(page, 'QA one', 'QA two')
         page.wait_for_timeout(150)
         opts = ' | '.join(self.options(page))
         self.assertIn('QA two', opts)
@@ -806,11 +788,8 @@ class DrawingPresetAcceptance(SettingsBase):
         self.draw_hline(page)
         self.saved(page, 'QA def', '#ff00ff')
         self.choose(page, 'QA def')
-        self.presets_open(page)
-        ctl = (self.control(page, 'input[type=checkbox]', 'default|mặc định', True)
-               or self.button(page, '#drawSettings', 'default|mặc định') or self.button(page, '#drawBar', 'default|mặc định'))
-        self.assertIsNotNone(ctl, 'no "set as default" control')
-        ctl.click()
+        U.template_act(page, 'QA def', 'default')
+        page.keyboard.press('Escape')
         self.close_settings(page)
         page.keyboard.press('Delete')
         page.reload()
@@ -2130,6 +2109,10 @@ class RegressionBase(Base):
         return out
 
 
+# What Feedback 6 changed on purpose: where the plot begins and ends and so the width of a slot.
+kept = lambda v: {k: x for k, x in v.items() if k not in ('left', 'innerW', 'step', 'gutter')}
+
+
 class RegressionAcceptance(RegressionBase):
     def test_engine_files_unchanged(self):
         for name in ('static/engine.js', 'static/advanced_engine.js'):
@@ -2145,9 +2128,9 @@ class RegressionAcceptance(RegressionBase):
                 sa, sb = (p.evaluate('MSASStudio.snapshot().analysis') for p in (a, b))
                 self.assertEqual(sa, sb)
                 va, vb = U.vp(a), U.vp(b)
-                self.assertEqual(va, {k: vb.get(k) for k in va}, 'default chart geometry changed')
-                pa, pb = pixels(a), pixels(b)
-                self.assertLess(diff_count(pa, pb), .002 * pa[0] * pa[1], 'default chart pixels changed')
+                # Feedback 6, A: the plot is wider on purpose. The candles shown, the price range and the height are not touched.
+                self.assertEqual(kept(va), {k: vb.get(k) for k in kept(va)}, 'default chart geometry changed')
+                self.assertGreater(vb['innerW'], va['innerW'] + 80)
 
 
 class RegressionBehaviourAcceptance(RegressionBase):
@@ -2166,7 +2149,7 @@ class RegressionBehaviourAcceptance(RegressionBase):
         b.mouse.click(*U.plot_center(b))
         b.wait_for_timeout(200)
         self.assertEqual(U.vp(b), before, 'a click in the plot moved something')
-        self.assertEqual(old, [{k: n.get(k) for k in o} for o, n in zip(old, new)])
+        self.assertEqual([kept(o) for o in old], [{k: n.get(k) for k in kept(o)} for o, n in zip(old, new)])
 
     def test_console_clean_en_vi_three_sizes(self):
         for w, h in ((1366, 768), (1920, 1080), (600, 900)):

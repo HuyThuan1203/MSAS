@@ -1,4 +1,4 @@
-# MSAS 1.1
+# MSAS 1.2
 
 One local app for replaying and watching market structure on closed candles. New in 1.0 (trace, limits and evidence:
 `docs/history/RELEASE_STATUS_1_0.md`):
@@ -17,9 +17,16 @@ New in 1.1 (`docs/v7/FEEDBACK5_SPEC.md`, evidence in `docs/v7/FEEDBACK5_TRACE.md
 - **Synced crosshair** shows Open, High, Low and Close in both charts; a click on the chart no longer moves anything.
 - **Alerts by Telegram, Gmail and Zalo**, off by default. Setup (Vietnamese): `docs/notify/SETUP_CHANNELS_VI.md`.
 
+New in 1.2 (`docs/v7/FEEDBACK6_SPEC.md`, evidence in `docs/v7/FEEDBACK6_TRACE.md`):
+
+- **Wider chart**: the plot runs up to the price axis, which is as wide as its longest text and carries the level badges.
+- **Drawing templates** in one menu: save, choose, rename, set as default; a taken name is replaced only after you confirm.
+- **Sessions** are solid lines without names, up to M30. The **running candle** looks like a closed one; the last price is a dotted line.
+- **Fibonacci**: every level has the same width, no diagonal, and separate places for the value and the text.
+
 Repository map: `docs/README.md`.
 
-Version numbers: 1.0.0 is the first complete release and follows the internal candidates numbered up to 7.2.0-rc.1. 1.1.0 is Feedback 5.
+Version numbers: 1.0.0 is the first complete release and follows the internal candidates numbered up to 7.2.0-rc.1. 1.1.0 is Feedback 5, 1.2.0 is Feedback 6.
 
 ## V7 — WebSocket real-time path, server engine, SQLite, notifications (branch, not released)
 

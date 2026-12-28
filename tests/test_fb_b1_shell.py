@@ -358,10 +358,13 @@ class TestTokensAndAccessibility(unittest.TestCase):
         self.assertIn('198,210,223', px)
         self.assertIn('255,255,255', px, 'up candle body is opaque white')
         self.assertTrue(any(abs(int(k.split(',')[0]) - 112) <= 2 and abs(int(k.split(',')[1]) - 189) <= 2 for k in px), 'down body #66bb6a at 90 %')
-        # no grid: the left margin strip (no candles, no drawings) is a single colour
-        strip = page.evaluate("""()=>{const c=document.getElementById('chart'),x=c.getContext('2d'),d=x.getImageData(56,60,3,c.height-120).data;const s=new Set();
-            for(let i=0;i<d.length;i+=4)s.add(d[i]+','+d[i+1]+','+d[i+2]);return [...s];}""")
-        self.assertEqual(strip, ['198,210,223'], 'no grid lines')
+        # no grid, looked for inside the plot (Feedback 6 left no empty margin): the gap between the first two candles holds nothing
+        # but the dotted last price, and the rows above every candle hold nothing at all
+        gap, above = page.evaluate("""()=>{const v=MSASStudio.viewport(),x=document.getElementById('chart').getContext('2d'),bg='198,210,223';
+            const other=(a,b,w,h)=>{const d=x.getImageData(Math.round(a),Math.round(b),w,h).data,o=[];for(let i=0;i<d.length;i+=4)if(d[i]+','+d[i+1]+','+d[i+2]!==bg)o.push(i/4);return o;};
+            return [other(v.left+v.step,v.top,1,Math.round(v.bottom-v.top)),other(v.left,v.top+8,Math.round(v.step*20),1)];}""")
+        self.assertLessEqual(max(gap, default=0) - min(gap, default=0), 2, f'one line at most, so no horizontal grid ({gap})')
+        self.assertEqual(above, [], 'no vertical grid lines')
 
     def test_t39_every_control_shows_a_focus_ring(self):
         page = self.page

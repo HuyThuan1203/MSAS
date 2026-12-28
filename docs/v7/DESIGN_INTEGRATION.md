@@ -32,7 +32,7 @@ stored in the repository.
   event the chart draws) on top, then earlier slot occupants tagged "superseded on chart", then Major continuation / established steps. The
   full append-only history, weak C and internal events included, is in the collapsed "Historical audit". When no reversal is active the card
   says so instead of repeating the last candle's text.
-* **D5, badge gutter is part of the plot.** The level badges (MH, ML, iSH, iSL, the reversal badge) sit in a 104 px gutter between the
+* **D5, badge gutter is part of the plot.** *Replaced by Feedback 6, A (`FEEDBACK6_SPEC.md`): the badges stand on the price axis, there is no gutter.* The level badges (MH, ML, iSH, iSL, the reversal badge) sit in a 104 px gutter between the
   candle area and the price axis, so a line never ends under a label and a badge can step aside (leader line) without moving its line. The
   gutter is dropped below 760 px canvas width (the badges then overlay the right edge of the plot). The price pill and axis ticks start after
   the gutter.

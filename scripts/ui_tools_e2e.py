@@ -83,10 +83,8 @@ async def pxs(page, pt):
 
 async def plot(page):
     r = await page.evaluate("(()=>{const r=document.getElementById('chart').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};})()")
-    narrow = r["w"] < 480
-    left = r["x"] + (17 if narrow else 27) + (34 if narrow else 42)
-    right = r["x"] + r["w"] - (74 if narrow else 92)
-    return {"l": left, "r": right, "t": r["y"] + 37, "b": r["y"] + r["h"] - 52, "R": r}
+    v = await page.evaluate("MSASStudio.pane.geo()")          # Feedback 6: the axis is as wide as its prices, the plot ends there
+    return {"l": r["x"] + v["left"], "r": r["x"] + v["left"] + v["innerW"], "t": r["y"] + 37, "b": r["y"] + r["h"] - 52, "R": r}
 
 
 async def at(page, fx, fy):

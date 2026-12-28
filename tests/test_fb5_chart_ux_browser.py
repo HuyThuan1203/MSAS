@@ -85,12 +85,12 @@ RECORD = """(()=>{const P=CanvasRenderingContext2D.prototype;window.__boxes=[];
  const wrap=(n,f)=>{const o=P[n];P[n]=function(...a){if(this.canvas&&this.canvas.id==='chart')f(this,a);return o.apply(this,a);};};
  wrap('clearRect',()=>{window.__boxes=[];});
  wrap('roundRect',(c,a)=>window.__boxes.push(['pill',a[0],a[1],a[2],a[3]]));
- wrap('fillText',(c,a)=>{const m=c.measureText(String(a[0])),w=Math.min(m.width,a[3]||m.width),l=c.textAlign==='center'?a[1]-w/2:a[1];
+ wrap('fillText',(c,a)=>{const m=c.measureText(String(a[0])),w=Math.min(m.width,a[3]||m.width),l=c.textAlign==='center'?a[1]-w/2:c.textAlign==='right'?a[1]-w:a[1];
   window.__boxes.push(['text',l,a[2]-m.actualBoundingBoxAscent,w,m.actualBoundingBoxAscent+m.actualBoundingBoxDescent,String(a[0])]);});
 })();"""
 COVERED = """()=>{const chip=document.getElementById('followLive'),c=document.getElementById('chart').getBoundingClientRect(),r=chip.getBoundingClientRect(),v=MSASStudio.viewport(),
  box=[r.left-c.left,r.top-c.top,r.right-c.left,r.bottom-c.top],hit=(x,y,w,h)=>x<box[2]&&x+w>box[0]&&y<box[3]&&y+h>box[1];
- const badges=MSASStudio.badges().placed,axis=v.left+v.innerW+v.gutter;
+ const badges=MSASStudio.badges().placed,axis=v.left+v.innerW;
  return {shown:!chip.hidden&&r.width>0,inside:box[0]>=0&&box[2]<=c.width&&box[1]>=0,badges:badges.length,
   axisLabels:window.__boxes.filter(b=>b[0]==='text'&&b[1]>=axis).length,
   bad:[...badges.filter(b=>hit(b.x,b.y,b.w,b.h)).map(b=>b.text),...window.__boxes.filter(b=>(b[0]==='pill'||b[1]>=axis)&&hit(b[1],b[2],b[3],b[4])).map(b=>b.join(' '))]};}"""
@@ -281,15 +281,24 @@ class F3Border(One):
                 self.assertEqual(v['count'], 200)
                 self.assertGreater(seen['short'] + seen['tall'], 40, seen)
 
-    def test_forming_candle_stays_dashed(self):
+    def test_the_running_candle_is_drawn_like_a_closed_one(self):
+        """Feedback 6, D replaces the dashed ghost: the same rectangles in the same colours and opacities, one slot to the right."""
         live = L.Live(60)
         self.addCleanup(live.stop)
-        ctx, page = U.open_live(LB.BROWSER, live.base, init=[
-            "(()=>{const P=CanvasRenderingContext2D.prototype,o=P.strokeRect;window.__dash=[];P.strokeRect=function(...a){if(this.getLineDash().join()==='3,3')window.__dash.push(a);return o.apply(this,a);};})();"])
+        ctx, page = U.open_live(LB.BROWSER, live.base, init=[U.TRACE])
         self.addCleanup(ctx.close)
         self.page = page
-        page.evaluate("()=>{const c=MSASStudio.pane.candles().at(-1);window.__dash=[];MSASStudio.setPartial({...c,time:new Date(Date.parse(c.time)+60000).toISOString()});}")
-        page.wait_for_function('window.__dash.length>0', timeout=3000)
+        page.evaluate("()=>{const c=MSASStudio.pane.candles().at(-1);MSASStudio.setPartial({...c,time:new Date(Date.parse(c.time)+60000).toISOString()});}")
+        page.wait_for_function('!!MSASStudio.pane.forming()', timeout=3000)
+        page.wait_for_timeout(200)
+        v, ops = U.vp(page), page.evaluate('window.__ops')
+        at = lambda i: v['left'] + (i - v['first'] + .5) * v['step']
+        parts = lambda i: [(o[1], o[6], round(o[2] - at(i)), round(o[3], 2), round(o[4], 2), round(o[5], 2)) for o in ops
+                           if o[0] == 'rect' and at(i) - v['step'] / 2 < o[2] + o[4] / 2 < at(i) + v['step'] / 2 and o[4] < v['step']]
+        closed, running = parts(v['head']), parts(v['head'] + 1)
+        self.assertGreaterEqual(len(running), 5, 'wick, body and border')
+        self.assertEqual([(p[0], p[1], p[3], p[5]) for p in running], [(p[0], p[1], p[3], p[5]) for p in closed])
+        self.assertEqual([o for o in ops if o[0] == 'text' and ('FORMING' in o[1] or 'ĐANG' in o[1])], [])
 
 
 PANE = """()=>{const s=MSASStudio.pane,tip=document.getElementById('tooltip'),line=document.getElementById('syncCross'),shown=e=>!!e&&!e.hidden&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden';
@@ -530,7 +539,7 @@ class F5Live(unittest.TestCase):
 
 
 class F5Forming(LB.LiveFrames):
-    """The newest M1 candles lie in an M15 candle that is still open: the box shows its values so far, named as such."""
+    """The newest M1 candles lie in an M15 candle that is still open: the box shows its values so far (Feedback 6: without a "forming" label)."""
 
     def test_the_open_candle_of_the_larger_timeframe(self):
         page = self.start(('live', 'M1'), ('live', 'M15'), count=67)
@@ -549,7 +558,7 @@ class F5Forming(LB.LiveFrames):
             return self.p2.evaluate(read)
         got = hover(n)
         self.assertEqual(got['line'], got['cursor'] + 1)
-        self.assertIn(' · ', got['box'][0])
+        self.assertRegex(got['box'][0], r'^\d{4}-\d\d-\d\d \d\d:\d\d$')
         for a, b in zip(got['box'][1:] + [got['o'], got['h']], got['forming'] + got['forming'][:2]):
             self.assertAlmostEqual(a, b, delta=.005)
         closed = hover(n - 20)                                                 # a candle whose M15 candle is closed is not touched by it

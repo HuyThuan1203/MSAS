@@ -18,7 +18,7 @@
 ## Documents
 
 - `advanced/` rulebooks and source traceability; `quality/` test plans; `live/` market data; `notify/` alerts (owner guide: `notify/SETUP_CHANNELS_VI.md`).
-- `v7/` current specifications: `FEEDBACK3_SPEC.md`, `FEEDBACK4_SPEC.md`, `FEEDBACK5_SPEC.md`, architecture, data contract, security, settings.
+- `v7/` current specifications: `FEEDBACK3_SPEC.md`, `FEEDBACK4_SPEC.md`, `FEEDBACK5_SPEC.md`, `FEEDBACK6_SPEC.md` (the newest rules), architecture, data contract, security, settings.
 - `history/` old release records, handovers and root-cause notes. They describe the state of their date.
 
 `static/` and `tests/` stay flat on purpose: file names are public URLs, build lists and CI paths.

@@ -277,7 +277,7 @@ def section_layers(browser, base):
     mb, ma = run_toggle("fvgZones", lambda c: count(c, r"^FVG\+$"), "fvg-zones")
     check("B.fvg-zones.drawn-when-on", mb == 0 and ma == 1, f"{mb}->{ma}")
     goto(page, "xauusd-sample", 37)
-    run_toggle("priceLabels", lambda c: count(c, r"^\d{1,3}(,\d{3})+$") + count(c, r"^(MH|ML|iSH|iSL) \d"), "price-labels")
+    run_toggle("priceLabels", lambda c: count(c, r"^\d{1,3}(,\d{3})+$") + count(c, r"^\d{1,3}(,\d{3})*\.\d{2,}$"), "price-labels")
     mb, ma = run_toggle("inside", lambda c: count(c, r"^IB "), "inside")
     check("B.inside.zones", mb >= 1 and ma == 0, f"{mb}->{ma}")
     run_toggle("raw", lambda c: sum(1 for x in c if x[0] == "arc"), "raw-candidates")

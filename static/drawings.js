@@ -19,11 +19,13 @@
 const I=window.MSASI18N,C=window.MSASDrawingCore;
 const $=id=>document.getElementById(id);
 const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
-const t=k=>I.text(k,lang());
+const t=(k,p)=>I.text(k,lang(),p);
 Object.assign(I.UI.en,{
- drawBar:'Drawing options',drawUndo:'Undo (Ctrl+Z)',drawRedo:'Redo (Ctrl+Y)',drawPreset:'Preset',drawPresetNone:'Preset…',drawPresetManage:'Save and manage presets',
- drawPresetName:'Preset name',drawPresetSave:'Save',drawPresetSaveTip:'Save the current look under this name (an existing name is overwritten)',drawPresetRename:'Rename',drawPresetDelete:'Delete',
- drawPresetDefault:'Use for every new drawing of this tool',drawPresetNeedName:'Type a preset name first.',drawPresetExists:'This tool already has a preset with that name.',drawPresetFull:'Too many presets. Delete one first.',drawPresetSaved:'Preset saved.',
+ drawBar:'Drawing options',drawUndo:'Undo (Ctrl+Z)',drawRedo:'Redo (Ctrl+Y)',drawTpl:'Templates',drawTplTip:'Templates of this tool: save, apply, set the default',drawTplSaveAs:'Save as…',drawTplApplyDefault:'Apply default',drawTplEmpty:'No templates for this tool yet.',
+ drawTplName:'Template name',drawTplSave:'Save',drawTplCancel:'Cancel',drawTplReplace:'Replace it',drawTplRename:'Rename',drawTplDelete:'Delete',drawTplDefault:'Default for new drawings of this tool',drawTplText:'Also save the text',drawTplPreview:'Preview',
+ drawTpl_name:'Type a name.',drawTpl_long:'The name is too long: at most 40 characters.',drawTpl_exists:'This tool already has a template with this name. Choose another name or replace it.',drawTpl_full:'100 templates are saved. Delete one first.',
+ drawTpl_changed:'This template was changed in another window. Look at it again, then repeat.',drawTpl_gone:'This template was deleted in another window.',drawTplSaved:'Saved: {name}',drawTplDeleted:'Deleted: {name}',drawTplUndo:'Undo',
+ drawTplUnsaved:'Only kept in this session: the browser did not store it.',drawTplRetry:'Retry saving',drawFibLabelPos:'Value and price position',drawFibTextPos:'Level text position',
  drawLineColor:'Line colour',drawFillColor:'Background colour',drawWidth:'Line width',drawDash:'Line style',drawSolid:'Solid',drawDashed:'Dashed',drawDotted:'Dotted',drawEditText:'Text on the drawing',drawSettings:'Settings',
  drawLock:'Lock',drawUnlock:'Unlock',drawDuplicate:'Duplicate (Ctrl+D)',drawDelete:'Delete (Del)',drawTabStyle:'Style',drawTabText:'Text',drawTabLevels:'Levels',drawBorder:'Border colour',drawOpacity:'Opacity',drawBorderOpacity:'Border opacity',
  drawFill:'Background',drawFillOpacity:'Background opacity',drawTextLabel:'Text',drawTextHint:'Up to 200 characters. Shown on the drawing.',drawTextSize:'Text size',drawTextColor:'Text colour',drawTextPos:'Text position',
@@ -31,9 +33,11 @@ Object.assign(I.UI.en,{
  drawLevelAdd:'Add level',drawLevelRemove:'Remove level',drawOneColor:'One colour for all levels',drawReset:'Reset',drawCancel:'Cancel',drawOk:'OK',drawClose:'Close',drawLimit:'Too many drawings on this chart. Delete some first.',
  drawSaveFailed:'Drawings could not be saved in this browser. They stay only until the page is closed.',drawNew:'new drawings'});
 Object.assign(I.UI.vi,{
- drawBar:'Tùy chọn hình vẽ',drawUndo:'Hoàn tác (Ctrl+Z)',drawRedo:'Làm lại (Ctrl+Y)',drawPreset:'Mẫu',drawPresetNone:'Mẫu…',drawPresetManage:'Lưu và quản lý mẫu',
- drawPresetName:'Tên mẫu',drawPresetSave:'Lưu',drawPresetSaveTip:'Lưu kiểu hiện tại với tên này (trùng tên thì ghi đè)',drawPresetRename:'Đổi tên',drawPresetDelete:'Xóa',
- drawPresetDefault:'Dùng cho mọi hình vẽ mới của công cụ này',drawPresetNeedName:'Hãy nhập tên mẫu trước.',drawPresetExists:'Công cụ này đã có mẫu trùng tên.',drawPresetFull:'Quá nhiều mẫu. Hãy xóa bớt.',drawPresetSaved:'Đã lưu mẫu.',
+ drawBar:'Tùy chọn hình vẽ',drawUndo:'Hoàn tác (Ctrl+Z)',drawRedo:'Làm lại (Ctrl+Y)',drawTpl:'Mẫu',drawTplTip:'Mẫu của công cụ này: lưu, áp dụng, đặt mặc định',drawTplSaveAs:'Lưu thành…',drawTplApplyDefault:'Áp dụng mặc định',drawTplEmpty:'Công cụ này chưa có mẫu.',
+ drawTplName:'Tên mẫu',drawTplSave:'Lưu',drawTplCancel:'Hủy',drawTplReplace:'Thay thế',drawTplRename:'Đổi tên',drawTplDelete:'Xóa',drawTplDefault:'Mặc định cho hình vẽ mới của công cụ này',drawTplText:'Lưu cả nội dung chữ',drawTplPreview:'Xem trước',
+ drawTpl_name:'Hãy nhập tên.',drawTpl_long:'Tên quá dài: tối đa 40 ký tự.',drawTpl_exists:'Công cụ này đã có mẫu trùng tên. Hãy chọn tên khác hoặc thay thế mẫu đó.',drawTpl_full:'Đã có 100 mẫu. Hãy xóa bớt một mẫu.',
+ drawTpl_changed:'Mẫu này vừa được sửa ở cửa sổ khác. Hãy xem lại rồi thao tác lại.',drawTpl_gone:'Mẫu này đã bị xóa ở cửa sổ khác.',drawTplSaved:'Đã lưu: {name}',drawTplDeleted:'Đã xóa: {name}',drawTplUndo:'Hoàn tác',
+ drawTplUnsaved:'Chỉ giữ trong phiên này: trình duyệt chưa lưu được.',drawTplRetry:'Thử lưu lại',drawFibLabelPos:'Vị trí giá trị và giá',drawFibTextPos:'Vị trí chữ của mức',
  drawLineColor:'Màu đường',drawFillColor:'Màu nền',drawWidth:'Độ dày nét',drawDash:'Kiểu nét',drawSolid:'Liền',drawDashed:'Gạch',drawDotted:'Chấm',drawEditText:'Chữ trên hình vẽ',drawSettings:'Cài đặt',
  drawLock:'Khóa',drawUnlock:'Mở khóa',drawDuplicate:'Nhân bản (Ctrl+D)',drawDelete:'Xóa (Del)',drawTabStyle:'Kiểu',drawTabText:'Chữ',drawTabLevels:'Mức',drawBorder:'Màu viền',drawOpacity:'Độ đậm',drawBorderOpacity:'Độ đậm viền',
  drawFill:'Nền',drawFillOpacity:'Độ đậm nền',drawTextLabel:'Nội dung chữ',drawTextHint:'Tối đa 200 ký tự. Hiển thị trên hình vẽ.',drawTextSize:'Cỡ chữ',drawTextColor:'Màu chữ',drawTextPos:'Vị trí chữ',
@@ -55,7 +59,8 @@ const TOOLS=[
  ['text','drawText','M5 5h14M12 5v14M9 19h6'],
 ];
 const ICON={undo:'M9 7H4V2m0 5a9 9 0 1 1-1 7',redo:'M15 7h5V2m0 5a9 9 0 1 0 1 7',more:'M6 9l6 6 6-6',text:'M5 5h14M12 5v14M9 19h6',
- gear:'M4 7h10m4 0h2M4 17h2m4 0h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',copy:'M9 9h11v11H9zM15 9V4H4v11h5',trash:'M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',x:'M6 6l12 12M18 6 6 18'};
+ gear:'M4 7h10m4 0h2M4 17h2m4 0h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',copy:'M9 9h11v11H9zM15 9V4H4v11h5',trash:'M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',x:'M6 6l12 12M18 6 6 18',star:'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z',pen:'M4 20l1-4L16 5l3 3L8 19z'};
+const composing=e=>e.isComposing||e.keyCode===229;             // Enter / Esc that belong to an input method (Vietnamese, Chinese ...)
 const clone=v=>JSON.parse(JSON.stringify(v));
 const newId=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let tool='cursor',items=[],base=[],key=null,selected=null,draft=null,drag=null,consume=false,swallow=false,pressed=null;
@@ -131,13 +136,22 @@ function readPrefs(){prefs=readStore(PREFS,C.normalizePrefs);}
 function readPresets(){presets=readStore(PRESETS,C.normalizePresets);}
 function setPrefs(fn){prefs=updateStore(PREFS,C.normalizePrefs,p=>{fn(p);return p;});}
 const lookOf=d=>({color:d.color,style:clone(d.style)});
-const lookFor=type=>{const p=C.defaultPreset(presets,type);return p?lookOf(p):prefs.last[type]?lookOf(prefs.last[type]):C.defaultLook(type);};
+const lookFor=type=>{const p=C.defaultPreset(presets,type);return p?{...lookOf(p),text:p.text||''}:prefs.last[type]?lookOf(prefs.last[type]):C.defaultLook(type);};
 const rememberLook=d=>{const look=lookOf(d);setPrefs(p=>{p.last[d.type]=clone(look);});};
-function changePresets(fn,done){
- readPresets();const r=fn(presets);
- if(r.error){notice({name:'drawPresetNeedName',exists:'drawPresetExists',full:'drawPresetFull'}[r.error]);syncToolbar();return;}
- presets=updateStore(PRESETS,C.normalizePresets,s=>fn(s).store);done?.(r);syncToolbar();
+// What a read would drop (another version, damaged text) is kept once, as it was, before the first write over it.
+function keepOriginal(){
+ try{
+  const raw=localStorage.getItem(PRESETS),was=C.parse(raw,v=>v)?.presets;
+  if(raw!==null&&localStorage.getItem(PRESETS+'.backup')===null&&(!Array.isArray(was)||C.parse(raw,C.normalizePresets).presets.length<was.length))localStorage.setItem(PRESETS+'.backup',raw);
+ }catch(_){}
 }
+/** fn(store) -> {store, id?, error?}, checked against the store of this moment; `late` = the same change when it has to wait for storage. */
+function changePresets(fn,late=fn){
+ readPresets();const r=fn(presets);if(r.error)return r;
+ keepOriginal();presets=updateStore(PRESETS,C.normalizePresets,s=>late(s).store);return r;
+}
+/** Write everything that waits for storage again. */
+function retrySaving(){for(const k of [...waiting.keys()])updateStore(k,k===PRESETS?C.normalizePresets:k===PREFS?C.normalizePrefs:C.normalizeItems,v=>v);}
 function onStorage(e){
  if(e.key===PREFS||e.key===null)readPrefs();
  if(e.key===PRESETS||e.key===null)readPresets();
@@ -154,6 +168,7 @@ function onStorage(e){
   if(selected&&!item(selected))selected=null;
   refresh();
  }else syncToolbar();
+ if(tpl&&(e.key===PRESETS||e.key===null)&&tpl.mode==='list'&&!tpl.renaming)renderTemplates();
 }
 
 /* ---- geometry / hit testing ----------------------------------------- */
@@ -196,10 +211,19 @@ const fmt=(v,at=v,min=0)=>v.toLocaleString('en-US',{minimumFractionDigits:min,ma
 function rgba(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
 function setDash(ctx,s,w){ctx.setLineDash(s==='dashed'?[Math.max(5,w*4),Math.max(4,w*2.5)]:s==='dotted'?[Math.max(1.5,w),Math.max(3,w*2)]:[]);}
 const segment=(ctx,x1,y1,x2,y2)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
-function axisPill(ctx,y,label,col){
- ctx.save();ctx.font='bold 10px ui-monospace,monospace';ctx.fillStyle=col;
- const x=geo.left+geo.innerW+3,w=Math.max(40,ctx.measureText(label).width+10);
- ctx.beginPath();ctx.roundRect(x,y-9,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(label,x+5,y+3.5);ctx.restore();
+// Prices of horizontal lines stand on the axis around the labels of the chart (geo.taken: last price, MSS, MH / ML ...) and never on one of them; the
+// newest line is placed first. Without room for a label the line stays (its price is in the tooltip of the line and in the settings).
+function axisLabels(ctx,list){
+ const items=list.filter(d=>d.type==='hline').map(d=>({d,id:d.id,y:geo.yAt(d.pts[0].p),h:17,prio:0})).filter(x=>x.y>=geo.top&&x.y<=geo.bottom);
+ if(!items.length)return;
+ const res=window.MsasChartLabels.stackBadges(items,{top:geo.top,bottom:geo.bottom,gap:2,avoid:geo.taken});
+ ctx.save();ctx.setLineDash([]);ctx.globalAlpha=1;
+ for(const p of res.placed){
+  const {d}=items.find(x=>x.id===p.id);
+  if(p.leader){ctx.strokeStyle=d.color;ctx.lineWidth=1;segment(ctx,geo.left+geo.innerW,p.anchorY,geo.axis.x,p.cy);}
+  geo.pill(ctx,p.cy,[[fmt(d.pts[0].p)]],d.color);
+ }
+ ctx.restore();
 }
 // Text of a line or box. Lines: along the line, above / on / below it. Boxes: left / centre / right, above / inside / below.
 function paintText(ctx,d,ps){
@@ -224,7 +248,7 @@ function paintText(ctx,d,ps){
  ctx.restore();
 }
 function paint(ctx,d,isSel){
- const ps=points(d);if(!ps)return;const [a,b]=ps,col=d.color,s=d.style,w=(s.width||1)+(isSel?.6:0);
+ const ps=points(d);if(!ps)return;const [a,b]=ps,col=d.color,s=d.style,w=(s.width||1)+(isSel&&d.type!=='fib'?.6:0);   // a selected Fibonacci is marked by its handles only
  ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=w;ctx.globalAlpha=s.opacity??1;setDash(ctx,s.dash,w);
  const L=geo.left,R=geo.left+geo.innerW;
  if(d.type==='trend'||d.type==='ray'){const e=d.type==='ray'?rayEnd(a,b):b;segment(ctx,a.x,a.y,e.x,e.y);}
@@ -236,13 +260,20 @@ function paint(ctx,d,isSel){
   ctx.strokeRect(r.x1,r.y1,r.x2-r.x1,r.y2-r.y1);
  }
  else if(d.type==='fib'){
-  const {x1,x2}=span(a,b);let yp=null;
-  ctx.font=`${Math.max(8,s.textSize-2)}px ui-monospace,monospace`;ctx.textAlign='left';
-  C.fibLevels(d).forEach((l,n)=>{const y=geo.yAt(l.price);
-   if(n&&s.fill){ctx.save();ctx.globalAlpha=1;ctx.fillStyle=rgba(l.color,Math.min(1,s.fillOpacity*(n%2?.7:1.2)));ctx.fillRect(x1,Math.min(y,yp),x2-x1,Math.abs(y-yp));ctx.restore();}
-   ctx.strokeStyle=l.color;ctx.lineWidth=l.v===.5||l.v===.618?w*1.6:w;segment(ctx,x1,y,x2,y);
-   ctx.fillStyle=l.color;ctx.fillText(C.fibLabel(l,s,fmt),x1+3,y-3);yp=y;});
-  if(isSel){ctx.strokeStyle=rgba(col,.45);ctx.lineWidth=1;ctx.setLineDash([3,4]);segment(ctx,a.x,a.y,b.x,b.y);}
+  // Feedback 6, E: the bands, then every level once with one width, then the words. Lines lie on whole device pixels, so all look equally strong.
+  const {x1,x2}=span(a,b),dpr=ctx.getTransform().a||1,dev=Math.max(1,Math.round(w*dpr)),line=dev/dpr,snapY=y=>(Math.round(y*dpr-dev/2)+dev/2)/dpr;
+  const rows=C.fibLevels(d).map(l=>({l,y:geo.yAt(l.price)})),size=Math.max(8,s.textSize-2);
+  if(s.fill){
+   ctx.save();ctx.globalAlpha=1;
+   rows.forEach(({l,y},n)=>{if(!n)return;const yp=rows[n-1].y;ctx.fillStyle=rgba(l.color,Math.min(1,s.fillOpacity*(n%2?.7:1.2)));ctx.fillRect(x1,Math.min(y,yp),x2-x1,Math.abs(y-yp));});
+   ctx.restore();
+  }
+  ctx.lineWidth=line;for(const {l,y} of rows){ctx.strokeStyle=l.color;segment(ctx,x1,snapY(y),x2,snapY(y));}
+  ctx.font=`${size}px ui-monospace,monospace`;ctx.textAlign='left';ctx.setLineDash([]);ctx.lineJoin='round';
+  for(const r of C.fibLayout(d,{L:geo.left,R:geo.left+geo.innerW,T:geo.top,B:geo.bottom,x1,x2,yAt:geo.yAt,width:text=>ctx.measureText(text).width,size,line,fmt})){
+   if(r.middle){ctx.strokeStyle='rgba(198,210,223,.95)';ctx.lineWidth=5;ctx.strokeText(r.text,r.x,r.y);}   // on the line: the ground shows around the words
+   ctx.fillStyle=r.color;ctx.fillText(r.text,r.x,r.y);
+  }
  }
  else if(d.type==='measure'){
   const dp=d.pts[1].p-d.pts[0].p,pct=d.pts[0].p?dp/d.pts[0].p*100:0,bars=Math.round((indexOfTime(d.pts[1].t)+d.pts[1].d)-(indexOfTime(d.pts[0].t)+d.pts[0].d));
@@ -268,9 +299,7 @@ function paintAll(ctx,list){
  ctx.save();ctx.beginPath();ctx.rect(geo.left,geo.top,geo.innerW,geo.innerH);ctx.clip();
  for(const d of list)paint(ctx,d,d===draft||d.id===selected);
  ctx.restore();
- for(const d of list){   // price labels on the axis for horizontal levels
-  if(d.type!=='hline')continue;const p=toPx(d.pts[0]);if(p&&p.y>=geo.top&&p.y<=geo.bottom)axisPill(ctx,p.y,fmt(d.pts[0].p),d.color);
- }
+ axisLabels(ctx,list);
 }
 // Magnet marker: a ring on the exact value and a tag with its name and price (shown before the click, A2).
 function paintMarker(ctx){
@@ -306,13 +335,13 @@ function render(ctx,g,ctxInfo){
 }
 
 /* ---- interaction ---------------------------------------------------- */
-function newDrawing(pt){return {id:newId(),type:armed.type,pts:TWO(armed.type)?[pt,{...pt}]:[pt],...lookOf(armed),text:'',locked:false};}
+function newDrawing(pt){return {id:newId(),type:armed.type,pts:TWO(armed.type)?[pt,{...pt}]:[pt],...lookOf(armed),text:armed.text,locked:false};}
 function disarm(){tool='cursor';armed=null;snap=axis=null;document.body.classList.remove('drawing-active');}
 function setTool(next){
  if(next!=='cursor'&&!C.POINTS.has(next))return;
  closeSettings(true);closeEditor();togglePresets(false);
  disarm();draft=null;drag=null;
- if(next!=='cursor'){tool=lastType=next;selected=null;armed={type:next,...lookFor(next),text:''};hidden=false;document.body.classList.add('drawing-active');document.body.classList.remove('draw-hover');}
+ if(next!=='cursor'){tool=lastType=next;selected=null;armed={type:next,text:'',...lookFor(next)};hidden=false;document.body.classList.add('drawing-active');document.body.classList.remove('draw-hover');}
  refresh();paintLayer();
 }
 function add(d){
@@ -329,7 +358,7 @@ function openEditor(pt,existing){
  closeEditor();const p=toPx(pt);if(!p)return;
  const id=existing?.id,box=document.createElement('input');
  editor=box;box.id='drawTextInput';box.className='draw-text-input draw-ui';box.maxLength=C.LIMITS.text;
- box.placeholder=t('drawTextPrompt');box.setAttribute('aria-label',t('drawTextPrompt'));box.value=existing?.text||'';
+ box.placeholder=t('drawTextPrompt');box.setAttribute('aria-label',t('drawTextPrompt'));box.value=(existing||armed)?.text||'';
  box.style.left=Math.round(p.x)+'px';box.style.top=Math.round(p.y-16)+'px';
  $('chartBox').appendChild(box);box.focus();
  box.done=ok=>{
@@ -341,7 +370,7 @@ function openEditor(pt,existing){
    commit();
   }else refresh();
  };
- box.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')box.done(true);else if(e.key==='Escape')box.done(false);});
+ box.addEventListener('keydown',e=>{e.stopPropagation();if(composing(e))return;if(e.key==='Enter')box.done(true);else if(e.key==='Escape')box.done(false);});
  box.addEventListener('blur',()=>box.done(true));
 }
 function closeEditor(){const e=editor;editor=null;e?.remove();}
@@ -403,6 +432,13 @@ function update(){
  else snap=null;
  paintLayer();
 }
+// The words of a level that had no room, and the price of a horizontal line, as the title of the chart while the pointer is on it.
+function hoverTitle(){
+ const d=pointer?.over&&!drag&&tool==='cursor'&&inPlot(pointer)?topmost(pointer):null;let s='';
+ if(d?.type==='fib'){const near=C.fibLevels(d).map(l=>({l,off:Math.abs(geo.yAt(l.price)-pointer.y)})).sort((m,n)=>m.off-n.off)[0];if(near?.off<6)s=C.fibLabel(near.l,d.style,fmt);}
+ else if(d?.type==='hline')s=fmt(d.pts[0].p);
+ if($('chart').title!==s)$('chart').title=s;
+}
 function onMove(evt){
  if(!geo||!info||evt.isPrimary===false)return;
  track(evt);
@@ -412,6 +448,7 @@ function onMove(evt){
  if(tool==='cursor'&&!drag)document.body.classList.toggle('draw-hover',!!pointer.over&&!evt.buttons&&inPlot(pointer)&&!!topmost(pointer));
  if(tool!=='cursor'||drag||snap)update();
  if(selected)syncTip();
+ hoverTitle();
 }
 function onUp(){
  const was=drag;drag=null;if(!was)return;
@@ -478,6 +515,7 @@ function el(tag,props={},...kids){
 function iconButton(id,labelKey,path,fn,cls='draw-btn'){const b=el('button',{type:'button',className:cls,innerHTML:icon(path),data:{label:labelKey},on:{click:fn}});if(id)b.id=id;return b;}
 const options=(sel,list,value)=>{sel.replaceChildren(...list.map(([v,text])=>el('option',{value:v,textContent:text})));sel.value=value;};
 const DASH_LABEL=()=>[['solid','── '+t('drawSolid')],['dashed','╌╌ '+t('drawDashed')],['dotted','┈┈ '+t('drawDotted')]];
+const SIDE_NAMES=()=>[['left',t('drawLeft')],['center',t('drawCenter')],['right',t('drawRight')]],HEIGHT_NAMES=()=>[['top',t('drawTop')],['middle',t('drawMiddle')],['bottom',t('drawBottom')]];
 const widths=w=>[...new Set([1,2,3,4,5,6,w])].sort((a,b)=>a-b).map(v=>[String(v),v+' px']);
 
 /* ---- floating toolbar next to the drawing (A11) and presets (A8) -------- */
@@ -485,8 +523,7 @@ let bar=null,ui=null;
 function buildBar(){
  const live=(fn)=>({input:e=>changeLook(l=>fn(l,e.target.value),false),change:e=>changeLook(l=>fn(l,e.target.value))});
  ui={
-  preset:el('select',{id:'drawPresetSelect',data:{label:'drawPreset'},on:{change:e=>pickPreset(e.target.value)}}),
-  manage:iconButton('drawPresetManage','drawPresetManage',ICON.more,()=>togglePresets()),
+  manage:el('button',{type:'button',id:'drawPresetManage',className:'draw-tpl',data:{label:'drawTplTip'},on:{click:()=>togglePresets('drawPresetManage')}},el('span'),el('i',{innerHTML:icon(ICON.more)})),
   color:el('input',{type:'color',id:'drawLineColor',data:{label:'drawLineColor'},on:live((l,v)=>{l.color=v;})}),
   fill:el('input',{type:'color',id:'drawFillColor',data:{label:'drawFillColor'},on:live((l,v)=>{l.style.fillColor=v;l.style.fill=true;})}),
   width:el('select',{id:'drawWidth',data:{label:'drawWidth'},on:{change:e=>changeLook(l=>{l.style.width=Number(e.target.value);})}}),
@@ -496,47 +533,144 @@ function buildBar(){
   lock:iconButton('drawLock','drawLock',ICON.lock,()=>{const d=chosenItem();if(d){d.locked=!d.locked;commit();}}),
   copy:iconButton('drawDuplicate','drawDuplicate',ICON.copy,duplicate),
   del:iconButton('drawDelete','drawDelete',ICON.trash,removeSelected),
-  name:el('input',{id:'drawPresetName',type:'text',maxLength:C.LIMITS.name,data:{label:'drawPresetName'}}),
-  save:el('button',{type:'button',id:'drawPresetSave',data:{text:'drawPresetSave',label:'drawPresetSaveTip'},on:{click:()=>storePreset()}}),
-  rename:el('button',{type:'button',id:'drawPresetRename',data:{text:'drawPresetRename'},on:{click:()=>{const id=panelId,name=ui.name.value;changePresets(s=>C.renamePreset(s,id,name));}}}),
-  remove:el('button',{type:'button',id:'drawPresetDelete',data:{text:'drawPresetDelete'},on:{click:()=>{const id=panelId;changePresets(s=>C.deletePreset(s,id),()=>{chosen.delete(target()?.type);panelId=null;ui.name.value='';});}}}),
-  def:el('input',{type:'checkbox',id:'drawPresetDefault',on:{change:e=>{const id=panelId,on=e.target.checked;changePresets(s=>C.setDefaultPreset(s,id,on));}}}),
  };
- ui.name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();storePreset();}});
- ui.panel=el('div',{id:'drawPresetPanel',className:'draw-preset-panel',hidden:true},
-  el('div',{className:'draw-row'},ui.name,ui.save),el('div',{className:'draw-row'},ui.rename,ui.remove),
-  el('label',{className:'draw-check'},ui.def,el('span',{data:{text:'drawPresetDefault'}})));
- bar=el('div',{id:'drawBar',className:'draw-bar draw-ui',hidden:true,data:{label:'drawBar'}},ui.preset,ui.manage,ui.color,ui.fill,ui.width,ui.dash,ui.text,ui.settings,ui.lock,ui.copy,ui.del,ui.panel);
+ ui.manage.setAttribute('aria-haspopup','dialog');ui.manage.setAttribute('aria-expanded','false');
+ buildTemplates();
+ bar=el('div',{id:'drawBar',className:'draw-bar draw-ui',hidden:true,data:{label:'drawBar'}},ui.manage,ui.color,ui.fill,ui.width,ui.dash,ui.text,ui.settings,ui.lock,ui.copy,ui.del);
  bar.setAttribute('role','toolbar');
- bar.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!ui.panel.hidden){e.stopPropagation();togglePresets(false);ui.manage.focus();}
-  else if(e.target===ui.name)e.stopPropagation();
- });
  return bar;
 }
 // The preset the look matches (the last picked one first); '' = a look of its own.
-function matching(d){const own=presets.presets.filter(p=>p.tool===d.type),last=own.find(p=>p.id===chosen.get(d.type));return last&&C.sameLook(last,d)?last:own.find(p=>C.sameLook(p,d));}
-const presetId=()=>{const d=shown(target());return d&&(matching(d)?.id||chosen.get(d.type));};
-// The open panel stays on the preset it was opened for (or that was picked or saved in it), never on another one with the same look.
-let panelId=null;
-const presetNow=()=>presets.presets.find(p=>p.id===panelId);
-function pickPreset(id){
- const p=presets.presets.find(x=>x.id===id),d=target();if(!p||!d||p.tool!==d.type){syncBar();return;}
- chosen.set(d.type,id);panelId=id;ui.name.value=p.name;changeLook(l=>Object.assign(l,lookOf(p)));
+function matching(d){
+ const same=p=>C.sameLook(p,d)&&(!p.text||p.text===d.text),own=presets.presets.filter(p=>p.tool===d.type),last=own.find(p=>p.id===chosen.get(d.type));
+ return last&&same(last)?last:own.find(same);
 }
-function storePreset(){const d=shown(target()),name=ui.name.value,id='p'+newId();if(d)changePresets(s=>C.savePreset(s,d.type,name,lookOf(d),id),r=>{chosen.set(d.type,r.id);panelId=r.id;notice('drawPresetSaved','success');});}
-function togglePresets(open=ui.panel.hidden){
- if(open===!ui.panel.hidden)return;
- ui.panel.hidden=!open;ui.manage.setAttribute('aria-expanded',String(open));
- if(open){panelId=presetId();ui.name.value=presetNow()?.name||'';syncBar();placeBar();ui.name.focus();}
+/** One undo step; the drawing gets copies, so a later change of the template never reaches it. The text is replaced only by a template that has one. */
+function applyLook(look){
+ const d=target();if(!d)return;const text=look.text||null,copy=lookOf(look);
+ if(dlg){editPreview(l=>Object.assign(l,copy,text?{text}:{}));renderSettings();return;}
+ if(text){d.text=text;if(draft&&armed)armed.text=text;}
+ changeLook(l=>Object.assign(l,copy));
+}
+
+/* ---- templates: one menu, opened from the floating toolbar and from the settings (Feedback 6, B) ----
+ * mode 'list' = apply / default / rename / delete, 'save' = "Save as". The menu belongs to the drawing (or tool) it was opened for: it closes when another
+ * one is selected. What is saved is what is on screen at that moment, also while the settings are open. */
+let tpl=null;                                              // {opener, of, mode, name, text, note:{text,bad,undo}, taken, renaming}
+const tplOf=()=>{const d=target();return d?(d.id&&!draft?d.id:'new')+' '+d.type:'';};
+const tplNow=id=>presets.presets.find(p=>p.id===id);
+const TPL_ERROR=e=>t('drawTpl_'+e);
+function buildTemplates(){
+ ui.panel=el('div',{id:'drawPresetPanel',className:'draw-preset-panel draw-ui',hidden:true});
+ ui.panel.setAttribute('role','dialog');
+ ui.panel.addEventListener('keydown',e=>{
+  e.stopPropagation();                                     // chart and drawing keys never act through the menu
+  if(e.key!=='Escape'||composing(e))return;
+  e.preventDefault();
+  if(tpl.renaming)renderTemplates({renaming:null},`[data-id="${tpl.renaming}"] [data-act=rename]`);
+  else if(tpl.mode==='save')renderTemplates({mode:'list',taken:null,note:null},'#drawPresetSaveAs');
+  else closeTemplates(true);
+ });
+ document.body.append(ui.panel);
+ document.addEventListener('pointerdown',e=>{if(tpl&&!ui.panel.contains(e.target)&&!$(tpl.opener)?.contains(e.target))closeTemplates();},true);
+ window.addEventListener('resize',()=>{if(tpl)placeTemplates();});
+}
+function togglePresets(opener){                             // false = close
+ const again=tpl?.opener===opener;closeTemplates();
+ if(!opener||again||!target())return;
+ readPresets();tpl={opener,of:tplOf(),mode:'list',name:'',text:false,note:null,taken:null,renaming:null};
+ $(opener).setAttribute('aria-expanded','true');ui.panel.hidden=false;renderTemplates({},'button:not(:disabled)');
+}
+function closeTemplates(focus=false){
+ if(!tpl)return;
+ const b=$(tpl.opener);tpl=null;ui.panel.hidden=true;ui.panel.replaceChildren();b?.setAttribute('aria-expanded','false');if(focus)b?.focus();
+}
+function placeTemplates(){
+ const b=$(tpl.opener);if(!b)return closeTemplates();
+ const r=b.getBoundingClientRect(),w=ui.panel.offsetWidth,h=ui.panel.offsetHeight,below=r.bottom+5;
+ ui.panel.style.left=Math.round(Math.max(8,Math.min(innerWidth-w-8,r.left)))+'px';
+ ui.panel.style.top=Math.round(Math.max(8,below+h+8<=innerHeight?below:r.top-h-5>=8?r.top-h-5:innerHeight-h-8))+'px';
+}
+/** Run a change of the store; on failure say why in the menu. */
+function tplChange(fn,note,late){
+ const r=changePresets(fn,late);
+ if(r.error)renderTemplates({note:{text:TPL_ERROR(r.error),bad:true},renaming:['gone','changed'].includes(r.error)?null:tpl.renaming});
+ else{syncBar();renderTemplates({renaming:null,note:note||null});}
+ return r;
+}
+function saveTemplate(replace=null){
+ const d=shown(target()),id='p'+newId(),opts={text:tpl.text?d.text:'',replace},look=lookOf(d),{name}=tpl;
+ const r=changePresets(s=>C.savePreset(s,d.type,name,look,id,opts),s=>C.savePreset(s,d.type,name,look,id,{...opts,again:true}));
+ if(r.error){
+  renderTemplates({note:{text:TPL_ERROR(r.error),bad:true},taken:['exists','changed'].includes(r.error)?tplNow(r.id):null},'#drawPresetName');return;
+ }
+ chosen.set(d.type,r.id);syncBar();renderTemplates({mode:'list',taken:null,note:{text:t('drawTplSaved',{name:tplNow(r.id)?.name||name})}},`[data-id="${r.id}"] [data-act=apply]`);
+}
+function renderTemplates(change={},focus=null){
+ if(!tpl)return;Object.assign(tpl,change);
+ const d=shown(target()),name=t(TOOLS.find(x=>x[0]===d.type)[1]).replace(/\s*\(.*\)$/,''),own=presets.presets.filter(p=>p.tool===d.type),active=matching(d)?.id,rows=[];
+ const button=(id,key,fn,props={})=>el('button',{type:'button',id,textContent:t(key),on:{click:fn},...props});
+ const act=(p,key,path,fn,extra={})=>el('button',{type:'button',className:'draw-btn',innerHTML:icon(path),label:t(key)+': '+p.name,data:{act:extra.act},on:{click:fn}});
+ const field=(id,value,submit,input)=>el('input',{type:'text',id,value,label:t('drawTplName'),placeholder:t('drawTplName'),autocomplete:'off',spellcheck:false,on:{input:e=>input(e.target.value),
+  keydown:e=>{if(e.key==='Enter'&&!composing(e)){e.preventDefault();if(!e.repeat)submit();}}}});
+ if(tpl.mode==='save'){
+  const count=el('output',{className:'draw-count'}),counted=()=>{const n=[...tpl.name.trim().normalize('NFC')].length;count.textContent=n+' / '+C.LIMITS.name;count.classList.toggle('bad',n>C.LIMITS.name);};counted();
+  const input=field('drawPresetName',tpl.name,()=>saveTemplate(),v=>{tpl.name=v;counted();if(tpl.taken||tpl.note){tpl.taken=tpl.note=null;ui.panel.querySelector('#drawPresetReplace')?.remove();ui.panel.querySelector('#drawPresetState').hidden=true;}});
+  const can=el('canvas',{id:'drawPresetPreview',label:t('drawTplPreview')});can.setAttribute('role','img');
+  rows.push(el('div',{className:'draw-row'},input,count),
+   d.type!=='measure'&&d.text?el('label',{className:'draw-check'},el('input',{type:'checkbox',id:'drawPresetText',checked:tpl.text,on:{change:e=>{tpl.text=e.target.checked;preview(can,shown(target()));}}}),el('span',{textContent:t('drawTplText')})):null,can,state(),
+   el('div',{className:'draw-row end'},tpl.taken?button('drawPresetReplace','drawTplReplace',()=>saveTemplate(tpl.taken)):null,button('drawPresetCancel','drawTplCancel',()=>renderTemplates({mode:'list',taken:null,note:null},'#drawPresetSaveAs')),button('drawPresetSave','drawTplSave',()=>saveTemplate(),{className:'ok'})));
+  ui.panel.replaceChildren(head(t('drawTplSaveAs')+' '+name),...rows.filter(Boolean));preview(can,d);
+ }else{
+  const list=el('ul',{id:'drawPresetList'},...own.map(p=>{
+   const li=el('li',{data:{id:p.id}});
+   if(tpl.renaming===p.id){
+    let v=p.name;const go=()=>tplChange(s=>C.renamePreset(s,p.id,v,p));
+    li.append(field('drawPresetRename',v,go,x=>{v=x;}),button('drawPresetRenameOk','drawOk',go,{className:'ok'}));return li;
+   }
+   const use=el('button',{type:'button',className:'draw-tpl-name',textContent:p.name,title:p.name,data:{act:'apply'},on:{click:()=>{chosen.set(d.type,p.id);applyLook(p);closeTemplates(true);}}});use.setAttribute('aria-pressed',String(p.id===active));
+   const star=act(p,'drawTplDefault',ICON.star,()=>{tplChange(s=>C.setDefaultPreset(s,p.id,!p.def));ui.panel.querySelector(`[data-id="${p.id}"] [data-act=default]`)?.focus();},{act:'default'});star.setAttribute('aria-pressed',String(p.def));
+   li.append(use,star,act(p,'drawTplRename',ICON.pen,()=>renderTemplates({renaming:p.id,note:null},'#drawPresetRename'),{act:'rename'}),
+    act(p,'drawTplDelete',ICON.trash,()=>{const at=presets.presets.findIndex(x=>x.id===p.id);tplChange(s=>C.deletePreset(s,p.id,p),{text:t('drawTplDeleted',{name:p.name}),undo:()=>tplChange(s=>C.restorePreset(s,p,at))});ui.panel.querySelector('#drawPresetUndo,button')?.focus();},{act:'delete'}));
+   return li;
+  }));
+  rows.push(button('drawPresetSaveAs','drawTplSaveAs',()=>renderTemplates({mode:'save',name:'',text:false,note:null,taken:null},'#drawPresetName')),
+   button('drawPresetApplyDefault','drawTplApplyDefault',()=>{const p=C.defaultPreset(presets,d.type);applyLook(p||C.defaultLook(d.type));if(p)chosen.set(d.type,p.id);closeTemplates(true);}),
+   own.length?list:el('p',{className:'draw-hint',textContent:t('drawTplEmpty')}),state());
+  ui.panel.replaceChildren(head(t('drawTpl')+' · '+name),...rows);
+ }
+ placeTemplates();
+ if(focus)ui.panel.querySelector(focus)?.focus();
+ function head(text){ui.panel.setAttribute('aria-label',text);return el('h4',{textContent:text});}
+ function state(){   // what just happened, and as long as it is true that the browser has not stored it
+  const lost=waiting.has(PRESETS),n=tpl.note,box=el('div',{id:'drawPresetState',className:'draw-state',hidden:!n&&!lost});box.setAttribute('role','status');box.classList.toggle('bad',!!n?.bad||lost);
+  if(n&&!(lost&&!n.bad&&!n.undo))box.append(el('span',{textContent:n.text}));
+  if(n?.undo)box.append(button('drawPresetUndo','drawTplUndo',n.undo));
+  if(lost)box.append(el('span',{textContent:t('drawTplUnsaved')}),button('drawPresetRetry','drawTplRetry',()=>{retrySaving();readPresets();syncBar();renderTemplates({note:null},'#drawPresetRetry,button');}));
+  return box;
+ }
+}
+/** The drawing itself, scaled into the picture; a tool without a drawing yet shows its look on a plain sample, without prices. */
+function preview(can,d){
+ const W=236,H=92,dpr=Math.min(devicePixelRatio||1,2),kept=[geo,info,map,mapFor];can.width=W*dpr;can.height=H*dpr;can.style.width=W+'px';can.style.height=H+'px';
+ const ctx=can.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#c6d2df';ctx.fillRect(0,0,W,H);
+ const real=!!d.pts,it={...clone(d),id:'preview',text:tpl.text||d.type==='text'?d.text||t('drawText').replace(/\s*\(.*\)$/,''):''};
+ if(!real){it.pts=[{t:'a',d:0,p:1},{t:'b',d:0,p:0}].slice(0,C.POINTS.get(d.type));if(it.style.showPrice)it.style.showPrice=false;info={candles:[{time:'a',high:1,low:0,close:1},{time:'b',high:1,low:0,close:0}],current:1};}
+ try{
+  const at=it.pts.map(p=>indexOfTime(p.t)+p.d),ps=[...it.pts.map(p=>p.p),...(it.type==='fib'?C.fibLevels(it).map(l=>l.price):[])];
+  if(at.every(Number.isFinite)){
+   const i0=Math.min(...at),i1=Math.max(...at),lo=Math.min(...ps),hi=Math.max(...ps),one=it.pts.length<2,f=(v,a,b,x,y)=>b!==a?x+(v-a)/(b-a)*(y-x):(x+y)/2;
+   geo={left:0,top:0,innerW:W,innerH:H,w:W,h:H,right:0,bottom:H,step:8,xAt:i=>one&&it.type==='text'?16:f(i,i0,i1,16,W-16),yAt:p=>f(p,hi,lo,20,H-14)};
+   paint(ctx,it,false);
+  }
+ }finally{[geo,info,map,mapFor]=kept;textBox.delete('preview');}
 }
 const setValue=(n,v)=>{if(n.value!==v)n.value=v;};
 function syncBar(){
  const d=shown(target()),it=draft?undefined:chosenItem();
- if(!d||d.type===undefined){bar.hidden=true;ui.panel.hidden=true;return;}
- const own=presets.presets.filter(p=>p.tool===d.type),sig=[lang(),d.type,...own.map(p=>p.id+p.name+p.def)].join('\n');
- if(ui.preset.dataset.sig!==sig){ui.preset.dataset.sig=sig;options(ui.preset,[['',t('drawPresetNone')],...own.map(p=>[p.id,(p.def?'★ ':'')+p.name])],'');}
- setValue(ui.preset,matching(d)?.id||'');
+ if(tpl&&tpl.of!==tplOf())closeTemplates();
+ if(!d||d.type===undefined){bar.hidden=true;return;}
+ const name=matching(d)?.name||t('drawTpl'),word=ui.manage.firstChild;if(word.textContent!==name)word.textContent=name;
  setValue(ui.color,d.color);ui.color.hidden=d.type==='measure';
  ui.fill.hidden=d.type!=='rect';if(d.type==='rect')setValue(ui.fill,d.style.fillColor||d.color);
  ui.width.hidden=ui.dash.hidden=d.type==='text';
@@ -544,10 +678,7 @@ function syncBar(){
  ui.text.hidden=d.type==='measure'||!it;
  ui.lock.hidden=ui.copy.hidden=ui.del.hidden=!it;
  if(it){ui.lock.setAttribute('aria-pressed',String(it.locked));ui.lock.dataset.label=it.locked?'drawUnlock':'drawLock';ui.del.disabled=it.locked;}
- const p=presetNow();ui.rename.disabled=ui.remove.disabled=ui.def.disabled=!p;ui.def.checked=!!p?.def;
  for(const n of [bar,...bar.querySelectorAll('[data-label]')]){const s=t(n.dataset.label);if(n.getAttribute('aria-label')!==s){n.setAttribute('aria-label',s);if(n!==bar)n.title=s;}}
- for(const n of bar.querySelectorAll('[data-text]'))n.textContent=t(n.dataset.text);
- ui.name.placeholder=t('drawPresetName');
 }
 function bounds(d){
  const ps=points(d);if(!ps)return null;const [a,b=a]=ps,r=span(a,b);
@@ -577,7 +708,6 @@ function placeBar(){
  const seen=box&&box.x2>=area.left&&box.x1<=area.right&&box.y2>=area.top&&box.y1<=area.bottom,p=seen?C.barPosition(box,w,h,area,dock):dock;
  const x=Math.round(Math.max(0,Math.min(p.x,geo.w-w-2)))+'px',y=Math.round(p.y)+'px';
  if(bar.style.left!==x)bar.style.left=x;if(bar.style.top!==y)bar.style.top=y;
- bar.classList.toggle('up',p.y>geo.h/2);
  barBox={x:parseFloat(x),y:parseFloat(y),w,h};syncTip();
 }
 
@@ -610,6 +740,7 @@ function editPreview(fn){
 }
 function closeSettings(ok){
  if(!dlg)return;
+ if(tpl?.opener==='drawSettingsTemplates')closeTemplates();
  const d=dlgTarget(),edited=ok&&d?shown(d):null,{box}=dlg,inside=box.contains(document.activeElement);dlg=null;box.close();box.remove();
  if(edited){
   if(d.type==='text'&&!edited.text)edited.text=d.text;   // an empty note would be invisible
@@ -639,8 +770,8 @@ function renderSettings(){
    page.push(area,el('p',{className:'draw-hint',textContent:t('drawTextHint')}));}
   page.push(row('drawTextSize',select('drawTextSize',[...new Set([8,10,12,14,16,20,24,28,36,48,s.textSize])].sort((a,b)=>a-b).map(v=>[String(v),v+' px']),String(s.textSize),(l,v)=>{l.style.textSize=Number(v);}),
    colour('drawTextColor',s.textColor||d.color,(l,v)=>{if(d.type==='text'){l.color=v;l.style.textColor='';}else l.style.textColor=v;})));
-  if(s.textH)page.push(row('drawTextPos',select('drawTextPos',[['left',t('drawLeft')],['center',t('drawCenter')],['right',t('drawRight')]],s.textH,(l,v)=>{l.style.textH=v;}),
-   select('drawTextPos',[['top',t('drawTop')],['middle',t('drawMiddle')],['bottom',t('drawBottom')]],s.textV,(l,v)=>{l.style.textV=v;})));
+  if(s.textH)page.push(row('drawTextPos',select('drawTextPos',SIDE_NAMES(),s.textH,(l,v)=>{l.style.textH=v;}),
+   select('drawTextPos',HEIGHT_NAMES(),s.textV,(l,v)=>{l.style.textV=v;})));
   if(d.type==='text')page.push(el('div',{className:'draw-field'},check('drawFill',s.fill,(l,v)=>{l.style.fill=v;}),el('div',{className:'draw-row'},colour('drawFillColor',s.fillColor,(l,v)=>{l.style.fillColor=v;}),...percent('drawFillOpacity',s.fillOpacity,(l,v)=>{l.style.fillOpacity=v;}))));
  }else{
   const table=el('div',{className:'draw-levels'});
@@ -654,7 +785,8 @@ function renderSettings(){
   page.push(table,el('div',{className:'draw-row'},
    el('button',{type:'button',id:'drawLevelAdd',textContent:'+ '+t('drawLevelAdd'),disabled:s.levels.length>=C.LIMITS.levels,on:{click:()=>{edit(l=>{l.style.levels.push({id:'l'+newId(),v:1.414,on:true,color:'',text:''});});renderSettings();const rows=box.querySelectorAll('.draw-level'),f=rows[rows.length-1].querySelector('input.mono');f.focus();f.select();}}}),
    el('button',{type:'button',id:'drawOneColor',textContent:t('drawOneColor'),on:{click:()=>{edit(l=>l.style.levels.forEach(x=>{x.color='';}));renderSettings();}}})),
-   check('drawShowValue',s.showValue,(l,v)=>{l.style.showValue=v;}),check('drawShowPrice',s.showPrice,(l,v)=>{l.style.showPrice=v;}));
+   check('drawShowValue',s.showValue,(l,v)=>{l.style.showValue=v;}),check('drawShowPrice',s.showPrice,(l,v)=>{l.style.showPrice=v;}),
+   ...['fibLabel','fibText'].map(k=>{const label=k==='fibLabel'?'drawFibLabelPos':'drawFibTextPos';return row(label,select(label,SIDE_NAMES(),s[k+'H'],(l,v)=>{l.style[k+'H']=v;}),select(label,HEIGHT_NAMES(),s[k+'V'],(l,v)=>{l.style[k+'V']=v;}));}));
  }
  const tabs=(d.type==='text'?[['text','drawTabText']]:[['style','drawTabStyle'],...(d.type==='fib'?[['levels','drawTabLevels']]:[]),...(d.type==='measure'?[]:[['text','drawTabText']])]).map(([id,k])=>{
   const b=el('button',{type:'button',textContent:t(k),tabIndex:id===dlg.tab?0:-1,data:{tab:id},on:{click:()=>{dlg.tab=id;renderSettings();box.querySelector(`[data-tab="${id}"]`).focus();}}});b.setAttribute('role','tab');b.setAttribute('aria-selected',String(id===dlg.tab));return b;});
@@ -666,7 +798,8 @@ function renderSettings(){
  const list=el('div',{className:'draw-tabs'},...tabs);list.setAttribute('role','tablist');
  const panel=el('div',{className:'draw-page'},...page);panel.setAttribute('role','tabpanel');
  const form=el('form',{on:{submit:e=>{e.preventDefault();closeSettings(true);}}},head,list,panel,el('footer',{},
-  el('button',{type:'button',id:'drawReset',textContent:t('drawReset'),on:{click:()=>{edit(l=>Object.assign(l,C.defaultLook(d.type)));renderSettings();}}}),el('span'),
+  el('button',{type:'button',id:'drawReset',textContent:t('drawReset'),on:{click:()=>{edit(l=>Object.assign(l,C.defaultLook(d.type)));renderSettings();}}}),
+  el('button',{type:'button',id:'drawSettingsTemplates',textContent:t('drawTpl'),title:t('drawTplTip'),on:{click:()=>togglePresets('drawSettingsTemplates')}}),el('span'),
   el('button',{type:'button',id:'drawSettingsCancel',textContent:t('drawCancel'),on:{click:()=>closeSettings(false)}}),
   el('button',{type:'submit',id:'drawSettingsOk',className:'ok',textContent:t('drawOk')})));
  box.replaceChildren(form);
@@ -707,7 +840,7 @@ function buildToolbar(){
  window.addEventListener('resize',()=>{if(dlg)moveBox(dlg.box,dlg.box.offsetLeft,dlg.box.offsetTop);});
  window.addEventListener('storage',onStorage);
  document.addEventListener('keydown',onKey);
- $('languageSelect')?.addEventListener('change',()=>{syncToolbar();if(dlg)renderSettings();});
+ $('languageSelect')?.addEventListener('change',()=>{syncToolbar();if(dlg)renderSettings();renderTemplates();});
  syncToolbar();
 }
 // The switch in the overlays row (settings.js loads after this file, so it is wired once the page is complete).
@@ -728,7 +861,8 @@ function syncToolbar(){
  tools.dataset.count=String(items.length);
  syncBar();placeBar();
 }
-const gutter=w=>w<480?34:42;
+// Where the plot may begin: right of the toolbar as it is laid out now (0 while it is switched off).
+const gutter=()=>{const b=$('drawTools');return b?b.offsetLeft+b.offsetWidth:0;};
 
 window.MSASDraw={render,gutter,
  // Narrow read-only surface for tests and diagnostics.

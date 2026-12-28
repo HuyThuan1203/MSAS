@@ -54,6 +54,8 @@ NODE_SUITES = (
     "tests/test_fb4_resample.js", "tests/test_fb4_layout_protocol.js",
     # Feedback 5 F4: New York clock (vs Intl, 2000-2040) and the sessions indicator (rules, prefix, brute-force differential)
     "tests/test_fb5_market_time.js", "tests/test_fb5_sessions.js",
+    # Feedback 6: Fibonacci words, drawing templates, session timeframes
+    "tests/test_fb6_core.js",
     "tests/test_stream_causal.js",
     "tests/test_v6_stream.js", "tests/test_v6_source_oracle.js", "tests/test_v6_fvg.js", "tests/test_v6_checkpoint.js",
     # Feedback 4: the replay path of studio.js equals the cold engines at every index, in every visiting order

@@ -48,14 +48,14 @@ def open_live(base, w=1440, h=900):
 
 
 def price_lines(page):
-    """Dashed horizontal strokes spanning the plot, in the price-line colours; with the plot geometry of the same frame."""
+    """The dotted last-price stroke (Feedback 6, D: round dots, one path from the left edge to its label), with the plot geometry of the same frame."""
     v = U.vp(page)
     out = []
     for o in page.evaluate('window.__ops'):
         if o[0] != 'stroke' or len(o[3]) != 2 or not o[4]:
             continue
         (_, x1, y1), (_, x2, y2) = o[3]
-        if abs(y1 - y2) < 1e-6 and abs(x1 - v['left']) <= 1.5 and abs(x2 - (v['left'] + v['innerW'])) <= 1.5 and o[1] in NORMAL + (STALE,):
+        if abs(y1 - y2) < 1e-6 and abs(x1 - v['left']) <= 1.5 and 0 <= x2 - (v['left'] + v['innerW']) <= 8 and o[1] in NORMAL + (STALE,):
             out.append({'y': y1, 'x1': x1, 'x2': x2, 'colour': o[1], 'dash': o[4]})
     return out, v
 
@@ -66,7 +66,7 @@ def y_of(v, price):
 
 def pill_texts(page, v):
     """fillText entries inside the right-axis pill column (x >= plot right)."""
-    return [o[1] for o in page.evaluate('window.__ops') if o[0] == 'text' and o[2] >= v['left'] + v['innerW'] + 4]
+    return [o[1] for o in page.evaluate('window.__ops') if o[0] == 'text' and o[2] >= v['left'] + v['innerW'] + 4 and o[3] <= v['bottom'] + 4]
 
 
 def fmt(p):
@@ -91,7 +91,7 @@ class TestLive(unittest.TestCase):
     def closed_close(self):
         return self.page.evaluate('MSASStudio.snapshot().candles.at(-1).close')
 
-    def test_t19_one_dashed_line_at_the_forming_quote_with_a_matching_label(self):
+    def test_t19_one_dotted_line_at_the_forming_quote_with_a_matching_label(self):
         page = self.page
         closed = self.closed_close()
         lines, v = price_lines(page)
@@ -143,8 +143,9 @@ class TestLive(unittest.TestCase):
         lines, v = price_lines(page)
         self.assertEqual(len(lines), 1)
         self.assertEqual(lines[0]['colour'], STALE, 'stale feed: muted amber line')
-        self.assertTrue(lines[0]['dash'], 'stale line stays dashed')
-        tags = [t for t in pill_texts(page, v) if 'STALE' in t]
+        self.assertTrue(lines[0]['dash'], 'stale line stays dotted')
+        said = pill_texts(page, v)
+        tags = [' '.join(said[k:k + 2]) for k, t in enumerate(said) if 'STALE' in t]        # the state, and its age in the row below
         self.assertTrue(tags, f'stale state must also be said in text, not by colour alone: {pill_texts(page, v)}')
         self.assertRegex(tags[0], r'\d', 'the stale tag carries the age')
         self.assertLessEqual(abs(lines[0]['y'] - y_of(v, quote)), 1.0, 'stale line keeps its last known price')

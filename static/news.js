@@ -222,9 +222,9 @@ function updateChip(){
  const same=events.filter(x=>x.at===e.at),ids=same.map(x=>x.id).join(','),name=(same.length>1?same.length+'× ':'')+e.title;
  if(open?.chip&&chip.dataset.eventIds!==ids)close();   // never describe a release the chip no longer names
  chip.hidden=false;chip.dataset.eventIds=ids;
- const left=geo.left+geo.innerW+3;
- chip.style.left=left+'px';chip.style.top=(geo.bottom+8)+'px';chip.style.maxWidth=Math.max(60,geo.w-left-3)+'px';
- chip.classList.toggle('narrow',geo.w-left<150);      // no room for a readable name: the countdown only, the name stays in the tooltip
+ // In the free strip under the times, at the right edge: it covers neither a time nor the name of the clock.
+ chip.style.right='4px';chip.style.top=(geo.h-23)+'px';chip.style.maxWidth=Math.min(220,geo.w/2)+'px';
+ chip.classList.toggle('narrow',geo.w<480);           // no room for a readable name: the countdown only, the name stays in the tooltip
  const d=duration(e.at-Date.now());
  setText(chip.firstChild,name);setText(chip.lastChild,duration(e.at-Date.now(),'s'));
  chip.classList.toggle('soon',e.at-Date.now()<900000);

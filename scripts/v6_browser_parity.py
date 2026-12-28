@@ -123,7 +123,7 @@ def check_dom(dom, analysis, index, baseline=False):
             continue
         compare(float(text.replace(',', '')), round(pivot['price'], 6), f'bar {index} DOM {j}')
         if j < 2:
-            key = ('MH ' if j == 0 else 'ML ') + text
+            key = 'MH' if j == 0 else 'ML'          # the badge on the axis: the name, its price in the row below
             # Long live runs can keep a protected Major outside the chart's
             # 80-bar y-range. A forming ghost can expand but never shrink it.
             # Demand the line for every definitely in-range pivot.
@@ -131,12 +131,12 @@ def check_dom(dom, analysis, index, baseline=False):
                 window = analysis['candles'][index-79:index+1]
                 lo = min(c['low'] for c in window)
                 hi = max(c['high'] for c in window)
-                margin = .14 * max(1, hi-lo)
+                margin = .14 * (hi-lo)
                 if not lo-margin <= pivot['price'] <= hi+margin:
                     continue
             # the badge may sit beside its line (stacking); the LINE ends at the right edge of the candle area at exactly the pivot price
-            badge = next((b for b in (dom['badges'] or {}).get('placed', []) if b['id'] == ('MH' if j == 0 else 'ML')), None)
-            assert badge, (index, key, 'no gutter badge')
+            badge = next((b for b in (dom['badges'] or {}).get('placed', []) if b['id'] == key), None)
+            assert badge and badge['text'] == key + ' ' + text and text in labels, (index, key, text, badge)
             edge = dom['vp']['left'] + dom['vp']['innerW']
             assert any(cmd[0] == 'lineTo' and abs(cmd[1] - edge) < .01 and abs(cmd[2] - badge['anchorY']) < .01 for cmd in dom['drawn']), (index, key)
     signals = []
@@ -159,7 +159,7 @@ def check_dom(dom, analysis, index, baseline=False):
         # the suffix is present exactly when the S+ supporting FVG (raw data.fvg) is one of the independently derived eligible zones
         sup = act['data'].get('fvg')
         want = bool(sup) and (sup['at'], sup['direction']) in fvg_oracle(adv, analysis['candles'], index)
-        assert ('· FVG+' in rev_texts[0]) == want, (index, act['id'], 'FVG suffix', want, rev_texts[0])
+        assert ('· FVG+' in labels) == want, (index, act['id'], 'FVG suffix', want, list(labels))
         assert dom['ann'] and dom['ann']['id'] == act['id'], (index, dom['ann'] and dom['ann']['id'], act['id'])
         if act['at'] == index:
             assert dom['signal'].startswith(f'{word} {arrow}'), (index, act['id'], dom['signal'])

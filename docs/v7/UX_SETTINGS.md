@@ -106,7 +106,7 @@ Implemented in `static/studio.js` (`viewSpan`, `setZoom`, `panTo`, pointer handl
   (button, key `End`) returns and follows (time only; a manual price range is kept).
 * **Price scale** covers the visible candles and at least the 80 candles before the right edge (before: only the 80 candles before
   the replay cursor, so panning back left candles outside the plot).
-* **Forming candle.** `setPartial` only stores the candle and schedules one frame: 300 updates in one task draw once.
+* **Forming candle.** `setPartial` only stores the candle and schedules one frame: 300 updates in one task draw once. It looks like a closed candle (Feedback 6, D).
 * **Keyboard.** The canvas is focusable (`tabindex=0`): `+ -` zoom, Left/Right step, `End` Go to Live (time only), `R` Auto Scale (price only).
 * **Price viewport (feedback UI-03).** Default = the automatic scale above (unchanged). A drag in the plot pans X **and** Y (diagonal
   allowed; the drag and its Y part start after 4 px); a drag on the right price axis (cursor `ns-resize`) scales the
@@ -123,11 +123,12 @@ Implemented in `static/studio.js` (`viewSpan`, `setZoom`, `panTo`, pointer handl
   90 % down body), body, one-device-pixel border; a doji keeps a one-device-pixel body line; body width is an integer number of device
   pixels, constant at one zoom, with at least one device pixel between neighbours once a slot is 4 device pixels wide. Theme tokens
   unchanged. The notification PNG renderer (`scripts/notify/render_snapshot.py`) draws the same way.
-* **Last price (feedback UI-02).** ONE dashed line across the whole plot plus a price pill on the right axis. Live at the head: the
+* **Price axis (Feedback 6, A).** The plot ends where the axis begins; the axis is as wide as its longest text and carries the level badges. No gutter, no breakpoint.
+* **Last price (feedback UI-02, Feedback 6 D).** ONE line of round dots across the whole plot up to a price pill on the right axis. Live at the head: the
   forming candle's latest price (display only: it is not in `candles`, never analysed); replay, or a live series viewed behind its
   head: the Close of the cursor candle. A feed that is not provably live (`stale`, `delayed`, `offline`, `reconnecting`, `gap`,
-  `cached` ...) draws the line muted amber with a `STATE . age` tag under the pill (not colour alone); `error` draws nothing.
-  Label precision follows the data (2-6 decimals).
+  `cached` ...) draws the line muted amber with the state and its age in rows under the pill (not colour alone); `error` draws nothing.
+  Label precision follows the data (2-8 decimals).
 * **Diagnostics** (`?diagnostics=1`): `MSASStudio.viewport()`, `MSASStudio.perf(reset)` (per-frame draw ms, input-to-frame-end latency).
 * Tests: `tests/test_fb_u1_candles.py`, `test_fb_u1_lastprice.py`, `test_fb_u1_viewport.py`, `test_fb_u1_structure.py`, `test_fb_u1_log02.py`
   (device-pixel sampling, quote / price-pill mapping, real-mouse price drags), `tests/test_v71_ui_interaction.py` (real wheel / mouse / CDP touch, 500 and 5,000 candles, desktop and 390 px, frame and

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="msas-version" content="1.1.0"/>
+<meta name="msas-version" content="1.2.0"/>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
 <meta content="dark" name="color-scheme"/>
@@ -494,18 +494,19 @@ html[data-hide-adv] .structure-statusbar{display:flex}
 body.drawing-active .graph .tooltip:not(.synced){display:none}   /* it would cover the next anchor; the O/H/L/C row above the chart stays */
 body.draw-tip-off .graph .tooltip:not(.synced){display:none}
 body.draw-hover .graph #chart{cursor:pointer!important}
-.draw-history{position:absolute;z-index:5;left:6px;bottom:5px;display:flex;gap:2px}
+.draw-history{position:absolute;z-index:5;left:6px;bottom:2px;display:flex;gap:2px}
 .draw-history .draw-btn{width:24px;height:24px;background:#0f1c26e6;border-color:#2c4454}
 html[data-hide-draw] .draw-history{display:none}
 .graph .axis-legend{left:62px}
 .draw-ui [hidden],.draw-ui[hidden]{display:none!important}
 .draw-bar{position:absolute;z-index:7;display:flex;align-items:center;gap:3px;width:max-content;max-width:calc(100% - 4px);padding:2px 4px;background:var(--panel);border:1px solid var(--ctl-line);border-radius:8px;box-shadow:0 6px 18px #0006}
-.draw-bar .draw-btn,.draw-settings .draw-btn{width:28px;height:28px}
+.draw-bar .draw-btn,.draw-settings .draw-btn,.draw-preset-panel .draw-btn{width:28px;height:28px}
 .draw-bar .draw-btn svg{width:16px;height:16px}
-.draw-bar #drawPresetManage{width:20px;margin-left:-3px}
+.draw-ui .draw-tpl{display:flex;align-items:center;gap:4px;max-width:150px;font-weight:700}
+.draw-tpl span{overflow:hidden;text-overflow:ellipsis}.draw-tpl i{flex:none;line-height:0}.draw-tpl svg{width:12px;height:12px}
 .draw-bar #drawDelete:not(:disabled){color:var(--red)}
 .draw-ui select,.draw-ui input[type=text],.draw-ui textarea{height:28px;padding:0 6px;border:1px solid var(--ctl-line);border-radius:6px;background:var(--ctl);color:var(--text);font-size:12px;min-width:0}
-.draw-bar #drawPresetSelect{width:96px}.draw-bar #drawWidth{width:60px}.draw-bar #drawDash{width:106px}
+.draw-bar #drawWidth{width:60px}.draw-bar #drawDash{width:106px}
 .draw-ui input[type=color]{flex:none;width:28px;height:28px;padding:3px;border:1px solid var(--ctl-line);border-radius:6px;background:var(--ctl);cursor:pointer}
 .draw-ui input[type=color]::-webkit-color-swatch-wrapper{padding:0}.draw-ui input[type=color]::-webkit-color-swatch{border:1px solid #ffffff55;border-radius:3px}
 .draw-ui button:not(.draw-btn){height:28px;padding:0 10px;border:1px solid var(--ctl-line);border-radius:6px;background:var(--ctl);color:var(--text);font-size:12px;white-space:nowrap}
@@ -515,14 +516,23 @@ html[data-hide-draw] .draw-history{display:none}
 .draw-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .draw-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);cursor:pointer}
 .draw-check input,.draw-level input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:#2fb592;flex:none}
-.draw-preset-panel{position:absolute;left:0;top:calc(100% + 5px);z-index:1;display:grid;gap:8px;width:250px;padding:10px;background:var(--panel);border:1px solid var(--ctl-line);border-radius:8px;box-shadow:0 10px 26px #0008}
-.draw-bar.up .draw-preset-panel{top:auto;bottom:calc(100% + 5px)}
-.draw-preset-panel .draw-row{flex-wrap:nowrap}.draw-preset-panel #drawPresetName{flex:1}
+.draw-preset-panel{position:fixed;z-index:41;display:grid;gap:8px;box-sizing:border-box;width:min(260px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:10px;background:var(--panel);color:var(--text);border:1px solid var(--ctl-line);border-radius:8px;box-shadow:0 10px 26px #0008}
+.draw-preset-panel h4{margin:0;font-size:12px;color:var(--sub)}
+.draw-preset-panel .draw-row{flex-wrap:nowrap}.draw-preset-panel .draw-row.end{flex-wrap:wrap;justify-content:flex-end}
+.draw-preset-panel input[type=text]{flex:1;width:0}.draw-count{flex:none;font-size:11px;color:var(--sub)}.draw-count.bad{color:var(--bad)}
+.draw-preset-panel ul{list-style:none;margin:0 -4px;padding:6px 4px 4px;display:grid;gap:3px;max-height:min(230px,40dvh);overflow:auto;border-top:1px solid var(--line)}
+.draw-preset-panel li{display:flex;align-items:center;gap:2px;min-width:0}
+.draw-ui button.draw-tpl-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left;border-color:transparent;background:none}
+.draw-ui button.draw-tpl-name[aria-pressed=true]{border-color:var(--teal);font-weight:700}
+.draw-preset-panel [data-act=default][aria-pressed=true]{color:#ffd166}.draw-preset-panel [data-act=default][aria-pressed=true] svg{fill:currentColor}
+.draw-preset-panel canvas{border-radius:6px;max-width:100%}
+.draw-preset-panel .draw-hint{margin:0}
+.draw-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:12px;overflow-wrap:anywhere}.draw-state.bad{color:var(--warn)}
 .draw-settings{position:fixed;inset:auto;z-index:40;margin:0;width:min(372px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:0;border:1px solid var(--ctl-line);border-radius:12px;background:var(--panel2);color:var(--text);box-shadow:0 18px 50px #000a}
 .draw-settings header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 6px 14px;cursor:move;touch-action:none;user-select:none}
 .draw-settings h3{margin:0;font-size:14px}
 /* studio.css gives everything a .01 ms transition for reduced motion: a position set by script would then apply one frame late. */
-.draw-settings,.draw-bar{transition-property:none}
+.draw-settings,.draw-bar,.draw-preset-panel{transition-property:none}
 .draw-tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line)}
 .draw-ui .draw-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--sub);font-weight:700}
 .draw-ui .draw-tabs button[aria-selected=true]{color:var(--text);border-color:var(--teal)}
@@ -537,7 +547,7 @@ html[data-hide-draw] .draw-history{display:none}
 .draw-level{display:grid;grid-template-columns:20px 70px 28px 1fr 28px;align-items:center;gap:6px}
 .draw-settings footer{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--panel2)}
 .draw-settings footer span{flex:1}
-@media (max-width:480px){.draw-history{left:3px;gap:1px}.draw-history .draw-btn{width:20px;height:22px}.graph .axis-legend{left:48px}.draw-bar #drawWidth,.draw-bar #drawDash,.draw-bar #drawFillColor{display:none}}
+@media (max-width:480px){.draw-history{left:3px;gap:1px}.draw-history .draw-btn{width:20px;height:22px}.graph .axis-legend{left:48px}.draw-bar #drawWidth,.draw-bar #drawDash,.draw-bar #drawFillColor{display:none}.draw-ui .draw-tpl{max-width:96px;padding:0 6px}}
 /* Five overlay buttons next to the live provider controls: one row again. First the kicker and the two tool labels go (their icons and
    tooltips stay), then the buttons move into the Layers menu that studio.css uses below 840 px. */
 @media (max-width:1499px){.overlaybar:has(.live-bar) .layers-kicker{display:none}}
@@ -551,7 +561,7 @@ html[data-hide-draw] .draw-history{display:none}
 @media (pointer:coarse){
  .draw-tools{width:36px;padding:3px 1px;bottom:78px}.draw-tools .draw-btn,.draw-history .draw-btn{width:32px;height:32px}
  .draw-history{flex-direction:column;gap:3px}
- .draw-bar .draw-btn,.draw-settings .draw-btn,.draw-ui input[type=color],.draw-bar #drawPresetManage{width:32px;margin-left:0}
+ .draw-bar .draw-btn,.draw-settings .draw-btn,.draw-ui input[type=color]{width:32px}
  .draw-ui .draw-btn,.draw-ui input[type=color],.draw-ui select,.draw-ui input[type=text],.draw-ui button:not(.draw-btn){height:34px}
  .draw-history .draw-btn{height:32px}.draw-level{grid-template-columns:20px 62px 32px 1fr 32px}
 }
@@ -1075,10 +1085,10 @@ root.MSASOfflineAPI=api;
 'use strict';
 const UI={
  en:{
-  data:'DATA',chooseDataset:'Select dataset',connecting:'Connecting…',upload:'Import',uploadTitle:'Import CSV, TSV, TXT, JSON or XLSX',removeTitle:'Remove imported dataset',chartTitle:'Market structure',loading:'Loading data…',indicators:'INDICATORS',structure:'Structure',inside:'Inside bar',drawToggle:'Drawing tools',candidates:'Candidates',timeline:'Replay timeline',replaySpeed:'SPEED',play:'Play',pause:'Pause',firstCandle:'First candle',previousCandle:'Previous candle',nextCandle:'Next candle',closed:'CLOSED CANDLES',notifications:'Notifications',updatedOnClose:'Updated after each candle closes',candleClose:'LAST CLOSED CANDLE',latestEvents:'RECENT EVENTS',awaiting:'AWAITING DATA',noneCategory:'CANDLE CLOSED',noneCount:'NO NEW SIGNAL',noSignal:'No new structural event',noSignalDetail:'The candle has closed. No new Swing or market-structure change has been confirmed.',closeMeta:'CLOSED CANDLE {time}',eventCount:'{count} events',atCandle:'{count} ON THIS CANDLE',emptyEvents:'No previous structural events. Move forward to see events when candles close.',jumpTo:'Jump to {time}',replay:'REPLAY',chartAria:'Candlestick chart and market-structure overlays',feedAria:'Replay event notifications',timeframeAria:'Replay timeline',mappingTitle:'Confirm column mapping',mappingReason:'Could not identify the source columns with confidence.',timestamp:'Timestamp',volumeOptional:'Volume (optional)',dateOrder:'Date format',dateAuto:'Auto-detect',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Preview of the first three rows · verify column assignments before applying',cancel:'Cancel',applyMapping:'Apply mapping',noVolume:'(No volume)',chooseColumn:'-- Select a column --',unnamedColumn:'(unnamed)',dateAndTime:'Date + time',dragHint:'Drop a data file to import',loadingDataset:'Loading dataset',metaCandles:'{count} candles',metaGap:'{count} irregular interval(s)',metaMain:'Main',metaInternal:'Internal',metaPending:'pending confirmation',metaUp:'UP',metaDown:'DOWN',metaUnknown:'UNKNOWN',imported:'Imported {name} · {count} candles · {volume} volume.',volumeYes:'with',volumeNo:'without',gapsWarning:'Imported {count} candles. {gaps} irregular time interval(s); no synthetic candles were created.',loadFailed:'Could not open dataset: {message}',uploadFailed:'Could not import {name}: {message}',serverUnavailable:'Cannot connect to the application server: {message}',invalidServer:'The server returned an invalid response.',requestFailed:'The request failed.',invalidCandles:'No valid candles in this dataset.',invalidOHLC:'Invalid normalized OHLC data.',importRemoved:'Imported dataset removed.',confirmRemove:'Remove the selected imported dataset? The original file on your computer will not be affected.',mappingMissing:'Choose Timestamp, Open, High, Low and Close before continuing.',mappingHint:'Confirm the source columns to avoid incorrectly assigning prices.',fileNotRecognized:'Input could not be validated. Check the file, column mapping, timestamp or OHLC values.',errorMapping:'Column mapping is required.',errorDate:'Ambiguous date order. Select DMY or MDY.',errorOHLC:'OHLC values are inconsistent. Check the affected source row.',errorTimes:'Timestamps are duplicated or not in ascending order.',errorLarge:'File exceeds the allowed size or row limit.',errorUnsupported:'Unsupported input format.',errorGeneral:'Unable to process the input. Check source file and format.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'WARM-UP',forming:'FORMING',live_syncing:'SYNCING',returnLive:'Return to live',liveGroup:'Live market data',samplesGroup:'Samples & imports',liveProvider:'Provider',liveSymbol:'Symbol',liveTimeframe:'Timeframe',liveConnect:'Open live',liveCustom:'Live: custom symbol…',live_connecting:'CONNECTING',live_backfilling:'BACKFILLING',live_live:'LIVE',live_reconnecting:'RECONNECTING',live_source_changed:'SOURCE CHANGED',live_gap:'GAP',noticeLoading:'Loading {name}…',noticeRepair:'{gaps} gap(s) in the history: fetching the missing candles. Labels may change once they arrive.',noticeFailed:'Could not open {name}. The chart behind is the previous series and is not updating.',noticeMissing:'{gaps} gap(s): the exchange returned no candles there. Nothing was made up.',live_offline:'OFFLINE',live_error:'ERROR',live_stale:'STALE',liveFormingCandle:'forming (not analysed)',liveSourceChanged:'Data source changed: history reloaded as a new series.',liveFailed:'Live data error: {message}',liveStorage:'Stored in {path}',drawCursor:'Cursor (Esc)',drawTrend:'Trend line (Alt+T)',drawRay:'Ray (Alt+R)',drawHLine:'Horizontal line (Alt+H)',drawVLine:'Vertical line (Alt+V)',drawRect:'Rectangle zone (Alt+B)',drawFib:'Fibonacci retracement (Alt+F)',drawMeasure:'Price range measure (Alt+M)',drawText:'Text note',drawMagnet:'Magnet: snap to Open/High/Low/Close',drawColor:'Drawing colour',drawHide:'Hide / show drawings',drawClear:'Remove all drawings',drawClearConfirm:'Remove all drawings on this chart?',drawTextPrompt:'Type a note, Enter to save',drawBars:'bars',feedHide:'Hide notifications',feedShow:'Show notifications',feedNew:'{count} new'
+  data:'DATA',chooseDataset:'Select dataset',connecting:'Connecting…',upload:'Import',uploadTitle:'Import CSV, TSV, TXT, JSON or XLSX',removeTitle:'Remove imported dataset',chartTitle:'Market structure',loading:'Loading data…',indicators:'INDICATORS',structure:'Structure',inside:'Inside bar',drawToggle:'Drawing tools',candidates:'Candidates',timeline:'Replay timeline',replaySpeed:'SPEED',play:'Play',pause:'Pause',firstCandle:'First candle',previousCandle:'Previous candle',nextCandle:'Next candle',closed:'CLOSED CANDLES',notifications:'Notifications',updatedOnClose:'Updated after each candle closes',candleClose:'LAST CLOSED CANDLE',latestEvents:'RECENT EVENTS',awaiting:'AWAITING DATA',noneCategory:'CANDLE CLOSED',noneCount:'NO NEW SIGNAL',noSignal:'No new structural event',noSignalDetail:'The candle has closed. No new Swing or market-structure change has been confirmed.',closeMeta:'CLOSED CANDLE {time}',eventCount:'{count} events',atCandle:'{count} ON THIS CANDLE',emptyEvents:'No previous structural events. Move forward to see events when candles close.',jumpTo:'Jump to {time}',replay:'REPLAY',chartAria:'Candlestick chart and market-structure overlays',feedAria:'Replay event notifications',timeframeAria:'Replay timeline',mappingTitle:'Confirm column mapping',mappingReason:'Could not identify the source columns with confidence.',timestamp:'Timestamp',volumeOptional:'Volume (optional)',dateOrder:'Date format',dateAuto:'Auto-detect',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Preview of the first three rows · verify column assignments before applying',cancel:'Cancel',applyMapping:'Apply mapping',noVolume:'(No volume)',chooseColumn:'-- Select a column --',unnamedColumn:'(unnamed)',dateAndTime:'Date + time',dragHint:'Drop a data file to import',loadingDataset:'Loading dataset',metaCandles:'{count} candles',metaGap:'{count} irregular interval(s)',metaMain:'Main',metaInternal:'Internal',metaPending:'pending confirmation',metaUp:'UP',metaDown:'DOWN',metaUnknown:'UNKNOWN',imported:'Imported {name} · {count} candles · {volume} volume.',volumeYes:'with',volumeNo:'without',gapsWarning:'Imported {count} candles. {gaps} irregular time interval(s); no synthetic candles were created.',loadFailed:'Could not open dataset: {message}',uploadFailed:'Could not import {name}: {message}',serverUnavailable:'Cannot connect to the application server: {message}',invalidServer:'The server returned an invalid response.',requestFailed:'The request failed.',invalidCandles:'No valid candles in this dataset.',invalidOHLC:'Invalid normalized OHLC data.',importRemoved:'Imported dataset removed.',confirmRemove:'Remove the selected imported dataset? The original file on your computer will not be affected.',mappingMissing:'Choose Timestamp, Open, High, Low and Close before continuing.',mappingHint:'Confirm the source columns to avoid incorrectly assigning prices.',fileNotRecognized:'Input could not be validated. Check the file, column mapping, timestamp or OHLC values.',errorMapping:'Column mapping is required.',errorDate:'Ambiguous date order. Select DMY or MDY.',errorOHLC:'OHLC values are inconsistent. Check the affected source row.',errorTimes:'Timestamps are duplicated or not in ascending order.',errorLarge:'File exceeds the allowed size or row limit.',errorUnsupported:'Unsupported input format.',errorGeneral:'Unable to process the input. Check source file and format.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'WARM-UP',live_syncing:'SYNCING',returnLive:'Return to live',liveGroup:'Live market data',samplesGroup:'Samples & imports',liveProvider:'Provider',liveSymbol:'Symbol',liveTimeframe:'Timeframe',liveConnect:'Open live',liveCustom:'Live: custom symbol…',live_connecting:'CONNECTING',live_backfilling:'BACKFILLING',live_live:'LIVE',live_reconnecting:'RECONNECTING',live_source_changed:'SOURCE CHANGED',live_gap:'GAP',noticeLoading:'Loading {name}…',noticeRepair:'{gaps} gap(s) in the history: fetching the missing candles. Labels may change once they arrive.',noticeFailed:'Could not open {name}. The chart behind is the previous series and is not updating.',noticeMissing:'{gaps} gap(s): the exchange returned no candles there. Nothing was made up.',live_offline:'OFFLINE',live_error:'ERROR',live_stale:'STALE',liveFormingCandle:'forming (not analysed)',liveSourceChanged:'Data source changed: history reloaded as a new series.',liveFailed:'Live data error: {message}',liveStorage:'Stored in {path}',drawCursor:'Cursor (Esc)',drawTrend:'Trend line (Alt+T)',drawRay:'Ray (Alt+R)',drawHLine:'Horizontal line (Alt+H)',drawVLine:'Vertical line (Alt+V)',drawRect:'Rectangle zone (Alt+B)',drawFib:'Fibonacci retracement (Alt+F)',drawMeasure:'Price range measure (Alt+M)',drawText:'Text note',drawMagnet:'Magnet: snap to Open/High/Low/Close',drawColor:'Drawing colour',drawHide:'Hide / show drawings',drawClear:'Remove all drawings',drawClearConfirm:'Remove all drawings on this chart?',drawTextPrompt:'Type a note, Enter to save',drawBars:'bars',feedHide:'Hide notifications',feedShow:'Show notifications',feedNew:'{count} new'
  },
  vi:{
-  data:'DỮ LIỆU',chooseDataset:'Chọn bộ dữ liệu',connecting:'Đang kết nối…',upload:'Nạp file',uploadTitle:'Nạp CSV, TSV, TXT, JSON hoặc XLSX',removeTitle:'Xóa bộ dữ liệu đã nhập',chartTitle:'Biểu đồ cấu trúc',loading:'Đang tải dữ liệu…',indicators:'CHỈ BÁO',structure:'Cấu trúc',inside:'Inside bar',drawToggle:'Công cụ vẽ',candidates:'Ứng viên',timeline:'Thanh thời gian phát lại',replaySpeed:'TỐC ĐỘ',play:'Phát',pause:'Dừng',firstCandle:'Nến đầu tiên',previousCandle:'Nến trước',nextCandle:'Nến tiếp theo',closed:'NẾN ĐÃ ĐÓNG',notifications:'Thông báo',updatedOnClose:'Cập nhật khi nến đóng',candleClose:'MỐC NẾN ĐÃ ĐÓNG',latestEvents:'SỰ KIỆN GẦN ĐÂY',awaiting:'ĐANG CHỜ DỮ LIỆU',noneCategory:'NẾN ĐÃ ĐÓNG',noneCount:'CHƯA CÓ TÍN HIỆU',noSignal:'Chưa có tín hiệu cấu trúc mới',noSignalDetail:'Nến đã đóng. Không phát sinh Swing hoặc thay đổi cấu trúc mới tại thời điểm này.',closeMeta:'NẾN {time} ĐÃ ĐÓNG',eventCount:'{count} sự kiện',atCandle:'{count} TẠI NẾN NÀY',emptyEvents:'Chưa có sự kiện cấu trúc trước đó. Tiến thêm nến để quan sát diễn biến.',jumpTo:'Chuyển đến {time}',replay:'PHÁT LẠI',chartAria:'Biểu đồ nến và cấu trúc thị trường',feedAria:'Thông báo sự kiện phát lại',timeframeAria:'Thanh thời gian phát lại',mappingTitle:'Xác nhận ánh xạ cột',mappingReason:'Không thể tự nhận diện tên cột một cách chắc chắn.',timestamp:'Thời gian',volumeOptional:'Volume (tùy chọn)',dateOrder:'Thứ tự ngày/tháng',dateAuto:'Tự nhận diện',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Xem trước ba hàng đầu · đối chiếu cột trước khi áp dụng',cancel:'Hủy',applyMapping:'Áp dụng ánh xạ',noVolume:'(Không có Volume)',chooseColumn:'-- Chọn cột --',unnamedColumn:'(không tên)',dateAndTime:'Ngày + giờ',dragHint:'Thả file dữ liệu để nạp',loadingDataset:'Đang tải dữ liệu',metaCandles:'{count} nến',metaGap:'{count} khoảng lệch nhịp',metaMain:'Chính',metaInternal:'Phụ',metaPending:'chờ xác nhận',metaUp:'TĂNG',metaDown:'GIẢM',metaUnknown:'CHƯA RÕ',imported:'Đã nạp {name} · {count} nến · {volume} Volume.',volumeYes:'có',volumeNo:'không có',gapsWarning:'Đã nạp {count} nến. Có {gaps} khoảng lệch nhịp; không tạo nến giả.',loadFailed:'Không thể mở dữ liệu: {message}',uploadFailed:'Không thể nạp {name}: {message}',serverUnavailable:'Không kết nối được máy chủ: {message}',invalidServer:'Máy chủ trả về dữ liệu không hợp lệ.',requestFailed:'Yêu cầu thất bại.',invalidCandles:'Nguồn dữ liệu không có nến hợp lệ.',invalidOHLC:'OHLC không hợp lệ sau chuẩn hóa.',importRemoved:'Đã xóa bộ dữ liệu đã nạp.',confirmRemove:'Xóa bộ dữ liệu đã chọn? File gốc trên máy không bị ảnh hưởng.',mappingMissing:'Cần chọn đủ Timestamp, Open, High, Low và Close.',mappingHint:'Hãy xác nhận ánh xạ cột để tránh chọn nhầm giá.',fileNotRecognized:'Không thể kiểm tra dữ liệu. Hãy kiểm tra file, ánh xạ cột, timestamp hoặc OHLC.',errorMapping:'Cần xác nhận ánh xạ cột.',errorDate:'Ngày tháng không rõ thứ tự. Chọn DMY hoặc MDY.',errorOHLC:'Dữ liệu OHLC không nhất quán. Kiểm tra dòng nguồn.',errorTimes:'Timestamp bị trùng hoặc không tăng.',errorLarge:'File vượt giới hạn dung lượng hoặc số nến.',errorUnsupported:'Định dạng chưa hỗ trợ.',errorGeneral:'Không thể xử lý dữ liệu. Kiểm tra nguồn và định dạng.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'CHƯA ĐỦ LỊCH SỬ',forming:'ĐANG TẠO',live_syncing:'ĐANG ĐỒNG BỘ',returnLive:'Về trực tiếp',liveGroup:'Dữ liệu thị trường trực tiếp',samplesGroup:'Dữ liệu mẫu & file nạp',liveProvider:'Nguồn',liveSymbol:'Mã',liveTimeframe:'Khung',liveConnect:'Mở trực tiếp',liveCustom:'Trực tiếp: mã tự chọn…',live_connecting:'ĐANG KẾT NỐI',live_backfilling:'ĐANG BÙ DỮ LIỆU',live_live:'TRỰC TIẾP',live_reconnecting:'ĐANG KẾT NỐI LẠI',live_source_changed:'ĐỔI NGUỒN',live_gap:'THIẾU NẾN',noticeLoading:'Đang tải {name}…',noticeRepair:'Lịch sử thiếu {gaps} đoạn nến: đang tải bù. Nhãn có thể thay đổi khi đủ nến.',noticeFailed:'Không mở được {name}. Chart phía sau là chuỗi cũ và không cập nhật.',noticeMissing:'Thiếu {gaps} đoạn nến: sàn không trả về dữ liệu ở đó. Không tạo nến giả.',live_offline:'NGOẠI TUYẾN',live_error:'LỖI',live_stale:'CHẬM',liveFormingCandle:'đang hình thành (không phân tích)',liveSourceChanged:'Đã đổi nguồn dữ liệu: tải lại lịch sử như chuỗi mới.',liveFailed:'Lỗi dữ liệu trực tiếp: {message}',liveStorage:'Lưu tại {path}',drawCursor:'Con trỏ (Esc)',drawTrend:'Đường xu hướng (Alt+T)',drawRay:'Tia (Alt+R)',drawHLine:'Đường ngang (Alt+H)',drawVLine:'Đường dọc (Alt+V)',drawRect:'Vùng chữ nhật (Alt+B)',drawFib:'Fibonacci thoái lui (Alt+F)',drawMeasure:'Đo khoảng giá (Alt+M)',drawText:'Ghi chú chữ',drawMagnet:'Nam châm: bắt vào Open/High/Low/Close',drawColor:'Màu nét vẽ',drawHide:'Ẩn / hiện hình vẽ',drawClear:'Xóa tất cả hình vẽ',drawClearConfirm:'Xóa tất cả hình vẽ trên biểu đồ này?',drawTextPrompt:'Nhập ghi chú, Enter để lưu',drawBars:'nến',feedHide:'Ẩn thông báo',feedShow:'Hiện thông báo',feedNew:'{count} mới'
+  data:'DỮ LIỆU',chooseDataset:'Chọn bộ dữ liệu',connecting:'Đang kết nối…',upload:'Nạp file',uploadTitle:'Nạp CSV, TSV, TXT, JSON hoặc XLSX',removeTitle:'Xóa bộ dữ liệu đã nhập',chartTitle:'Biểu đồ cấu trúc',loading:'Đang tải dữ liệu…',indicators:'CHỈ BÁO',structure:'Cấu trúc',inside:'Inside bar',drawToggle:'Công cụ vẽ',candidates:'Ứng viên',timeline:'Thanh thời gian phát lại',replaySpeed:'TỐC ĐỘ',play:'Phát',pause:'Dừng',firstCandle:'Nến đầu tiên',previousCandle:'Nến trước',nextCandle:'Nến tiếp theo',closed:'NẾN ĐÃ ĐÓNG',notifications:'Thông báo',updatedOnClose:'Cập nhật khi nến đóng',candleClose:'MỐC NẾN ĐÃ ĐÓNG',latestEvents:'SỰ KIỆN GẦN ĐÂY',awaiting:'ĐANG CHỜ DỮ LIỆU',noneCategory:'NẾN ĐÃ ĐÓNG',noneCount:'CHƯA CÓ TÍN HIỆU',noSignal:'Chưa có tín hiệu cấu trúc mới',noSignalDetail:'Nến đã đóng. Không phát sinh Swing hoặc thay đổi cấu trúc mới tại thời điểm này.',closeMeta:'NẾN {time} ĐÃ ĐÓNG',eventCount:'{count} sự kiện',atCandle:'{count} TẠI NẾN NÀY',emptyEvents:'Chưa có sự kiện cấu trúc trước đó. Tiến thêm nến để quan sát diễn biến.',jumpTo:'Chuyển đến {time}',replay:'PHÁT LẠI',chartAria:'Biểu đồ nến và cấu trúc thị trường',feedAria:'Thông báo sự kiện phát lại',timeframeAria:'Thanh thời gian phát lại',mappingTitle:'Xác nhận ánh xạ cột',mappingReason:'Không thể tự nhận diện tên cột một cách chắc chắn.',timestamp:'Thời gian',volumeOptional:'Volume (tùy chọn)',dateOrder:'Thứ tự ngày/tháng',dateAuto:'Tự nhận diện',dateDMY:'DD/MM/YYYY',dateMDY:'MM/DD/YYYY',mappingPreview:'Xem trước ba hàng đầu · đối chiếu cột trước khi áp dụng',cancel:'Hủy',applyMapping:'Áp dụng ánh xạ',noVolume:'(Không có Volume)',chooseColumn:'-- Chọn cột --',unnamedColumn:'(không tên)',dateAndTime:'Ngày + giờ',dragHint:'Thả file dữ liệu để nạp',loadingDataset:'Đang tải dữ liệu',metaCandles:'{count} nến',metaGap:'{count} khoảng lệch nhịp',metaMain:'Chính',metaInternal:'Phụ',metaPending:'chờ xác nhận',metaUp:'TĂNG',metaDown:'GIẢM',metaUnknown:'CHƯA RÕ',imported:'Đã nạp {name} · {count} nến · {volume} Volume.',volumeYes:'có',volumeNo:'không có',gapsWarning:'Đã nạp {count} nến. Có {gaps} khoảng lệch nhịp; không tạo nến giả.',loadFailed:'Không thể mở dữ liệu: {message}',uploadFailed:'Không thể nạp {name}: {message}',serverUnavailable:'Không kết nối được máy chủ: {message}',invalidServer:'Máy chủ trả về dữ liệu không hợp lệ.',requestFailed:'Yêu cầu thất bại.',invalidCandles:'Nguồn dữ liệu không có nến hợp lệ.',invalidOHLC:'OHLC không hợp lệ sau chuẩn hóa.',importRemoved:'Đã xóa bộ dữ liệu đã nạp.',confirmRemove:'Xóa bộ dữ liệu đã chọn? File gốc trên máy không bị ảnh hưởng.',mappingMissing:'Cần chọn đủ Timestamp, Open, High, Low và Close.',mappingHint:'Hãy xác nhận ánh xạ cột để tránh chọn nhầm giá.',fileNotRecognized:'Không thể kiểm tra dữ liệu. Hãy kiểm tra file, ánh xạ cột, timestamp hoặc OHLC.',errorMapping:'Cần xác nhận ánh xạ cột.',errorDate:'Ngày tháng không rõ thứ tự. Chọn DMY hoặc MDY.',errorOHLC:'Dữ liệu OHLC không nhất quán. Kiểm tra dòng nguồn.',errorTimes:'Timestamp bị trùng hoặc không tăng.',errorLarge:'File vượt giới hạn dung lượng hoặc số nến.',errorUnsupported:'Định dạng chưa hỗ trợ.',errorGeneral:'Không thể xử lý dữ liệu. Kiểm tra nguồn và định dạng.',tooltipOpen:'Open',tooltipHigh:'High',tooltipLow:'Low',tooltipClose:'Close',tooltipVolume:'Volume',warmup:'CHƯA ĐỦ LỊCH SỬ',live_syncing:'ĐANG ĐỒNG BỘ',returnLive:'Về trực tiếp',liveGroup:'Dữ liệu thị trường trực tiếp',samplesGroup:'Dữ liệu mẫu & file nạp',liveProvider:'Nguồn',liveSymbol:'Mã',liveTimeframe:'Khung',liveConnect:'Mở trực tiếp',liveCustom:'Trực tiếp: mã tự chọn…',live_connecting:'ĐANG KẾT NỐI',live_backfilling:'ĐANG BÙ DỮ LIỆU',live_live:'TRỰC TIẾP',live_reconnecting:'ĐANG KẾT NỐI LẠI',live_source_changed:'ĐỔI NGUỒN',live_gap:'THIẾU NẾN',noticeLoading:'Đang tải {name}…',noticeRepair:'Lịch sử thiếu {gaps} đoạn nến: đang tải bù. Nhãn có thể thay đổi khi đủ nến.',noticeFailed:'Không mở được {name}. Chart phía sau là chuỗi cũ và không cập nhật.',noticeMissing:'Thiếu {gaps} đoạn nến: sàn không trả về dữ liệu ở đó. Không tạo nến giả.',live_offline:'NGOẠI TUYẾN',live_error:'LỖI',live_stale:'CHẬM',liveFormingCandle:'đang hình thành (không phân tích)',liveSourceChanged:'Đã đổi nguồn dữ liệu: tải lại lịch sử như chuỗi mới.',liveFailed:'Lỗi dữ liệu trực tiếp: {message}',liveStorage:'Lưu tại {path}',drawCursor:'Con trỏ (Esc)',drawTrend:'Đường xu hướng (Alt+T)',drawRay:'Tia (Alt+R)',drawHLine:'Đường ngang (Alt+H)',drawVLine:'Đường dọc (Alt+V)',drawRect:'Vùng chữ nhật (Alt+B)',drawFib:'Fibonacci thoái lui (Alt+F)',drawMeasure:'Đo khoảng giá (Alt+M)',drawText:'Ghi chú chữ',drawMagnet:'Nam châm: bắt vào Open/High/Low/Close',drawColor:'Màu nét vẽ',drawHide:'Ẩn / hiện hình vẽ',drawClear:'Xóa tất cả hình vẽ',drawClearConfirm:'Xóa tất cả hình vẽ trên biểu đồ này?',drawTextPrompt:'Nhập ghi chú, Enter để lưu',drawBars:'nến',feedHide:'Ẩn thông báo',feedShow:'Hiện thông báo',feedNew:'{count} mới'
  }
 };
 // Current-state labels live outside the event translator, so a candle without
@@ -1271,11 +1281,10 @@ Object.assign(UI.en,{
  zoneUnknown:'time zone unknown',zoneShort:'no time zone',srcZone:'Time zone of the data',zoneRow:'Time zone of this file',zoneNone:'Not set',
  zoneNote:'This file states no time zone, so its times are shown as written. Name the zone it was written in to see New York time and sessions. New York means that the written clock is New York wall time.',
  gSessions:'Sessions',lySessions:'Session highs and lows',sessColor:'Line colour',
- sess_asia:'Asia',sess_london:'London',sess_nyam:'NY AM',sess_nypm:'NY PM',
  sessRow_asia:'Asia · 20:00-00:00',sessRow_london:'London · 02:00-05:00',sessRow_nyam:'New York AM · 09:30-11:00',sessRow_nypm:'New York PM · 13:30-16:00',
- sessDays:'Days shown',sessLabels:'Names on the lines',sessStop:'End a line when the same session starts again',sessReset:'Default sessions',
+ sessDays:'Days shown',sessStop:'End a line when the same session starts again',sessReset:'Default sessions',
  sessNote:'New York time. A line starts at the candle that made the high or the low and ends at the first closed candle that touches it after the session.',
- sessWhy_tf:'Not drawn: the indicator works on timeframes up to H4.',sessWhy_zone:'Not drawn: the time zone of this file is unknown. Set it under Data source & instrument.',
+ sessWhy_tf:'Not drawn: the sessions are shown on timeframes of 30 minutes or less.',sessWhy_step:'Not drawn: the timeframe of this data is unknown.',sessWhy_zone:'Not drawn: the time zone of this file is unknown. Set it under Data source & instrument.',
  sessWhy_base:'Not drawn: exact session boundaries need candles of 30 minutes or less that divide half an hour.',
  sessWhy_loading:'Loading M15 candles of this instrument.',sessWhy_failed:'M15 candles of this instrument are not available now; trying again.',
  sessWhy_late:'The M15 candles are not up to date; trying again. The last good ones are shown.',sessWhy_short:'The M15 history of this instrument does not reach back far enough for every session.'
@@ -1284,11 +1293,10 @@ Object.assign(UI.vi,{
  zoneUnknown:'chưa rõ múi giờ',zoneShort:'chưa rõ múi',srcZone:'Múi giờ của dữ liệu',zoneRow:'Múi giờ của file này',zoneNone:'Chưa đặt',
  zoneNote:'File này không ghi múi giờ nên giờ được hiển thị đúng như trong file. Hãy chọn múi giờ của file để xem giờ New York và các phiên. New York nghĩa là giờ ghi trong file chính là giờ New York.',
  gSessions:'Phiên giao dịch',lySessions:'Đỉnh và đáy của phiên',sessColor:'Màu đường',
- sess_asia:'Á',sess_london:'London',sess_nyam:'NY sáng',sess_nypm:'NY chiều',
  sessRow_asia:'Phiên Á · 20:00-00:00',sessRow_london:'London · 02:00-05:00',sessRow_nyam:'New York sáng · 09:30-11:00',sessRow_nypm:'New York chiều · 13:30-16:00',
- sessDays:'Số ngày hiển thị',sessLabels:'Tên trên đường',sessStop:'Kết thúc đường khi cùng phiên đó bắt đầu lại',sessReset:'Phiên mặc định',
+ sessDays:'Số ngày hiển thị',sessStop:'Kết thúc đường khi cùng phiên đó bắt đầu lại',sessReset:'Phiên mặc định',
  sessNote:'Theo giờ New York. Đường bắt đầu tại nến tạo đỉnh hoặc đáy và kết thúc tại nến đã đóng đầu tiên chạm vào mức đó sau khi phiên kết thúc.',
- sessWhy_tf:'Không vẽ: chỉ báo hoạt động trên khung thời gian tới H4.',sessWhy_zone:'Không vẽ: chưa rõ múi giờ của file này. Hãy đặt trong mục Nguồn dữ liệu & mã.',
+ sessWhy_tf:'Không vẽ: phiên chỉ hiển thị trên khung thời gian từ 30 phút trở xuống.',sessWhy_step:'Không vẽ: chưa rõ khung thời gian của dữ liệu này.',sessWhy_zone:'Không vẽ: chưa rõ múi giờ của file này. Hãy đặt trong mục Nguồn dữ liệu & mã.',
  sessWhy_base:'Không vẽ: ranh giới phiên chính xác cần nến từ 30 phút trở xuống và chia hết nửa giờ.',
  sessWhy_loading:'Đang tải nến M15 của mã này.',sessWhy_failed:'Hiện chưa lấy được nến M15 của mã này; đang thử lại.',
  sessWhy_late:'Nến M15 chưa cập nhật; đang thử lại. Đang hiển thị dữ liệu tốt gần nhất.',sessWhy_short:'Lịch sử M15 của mã này không đủ xa cho mọi phiên.'
@@ -2567,11 +2575,11 @@ return {VERSION,DEFAULT_POLICY,legOf,metricsOf,projectVisibleFvgs,newlyEligible}
 });
 
 </script><script data-module="chart_labels.js">
-/* Gutter badge stacking for the chart (feedback UI-05, acceptance T29). Pure, dependency-free, presentation only.
+/* Badge stacking on the price axis (feedback UI-05, acceptance T29). Pure, dependency-free, presentation only.
  *
- * A level LINE is drawn at its exact price and is never moved. Its BADGE (the label in the right gutter) normally sits on the line;
+ * A level LINE is drawn at its exact price and is never moved. Its BADGE (the label on the price axis) normally sits on the line;
  * when badges would overlap each other (or an obstacle) the lower-priority badge steps up or down and is joined to its line by a
- * short oblique leader. If the gutter has no room left, the lowest-priority badges are dropped and REPORTED in `hidden` (the caller
+ * short oblique leader. If the axis has no room left, the lowest-priority badges are dropped and REPORTED in `hidden` (the caller
  * documents that policy); nothing is ever drawn overlapping or outside the plot.
  *
  * stackBadges(items, {top, bottom, h?, gap?, avoid?})
@@ -2624,7 +2632,7 @@ function stackBadges(items,opts){
     placed.push({id:it.id,cy:best.c,h:it.h,anchorY:items.find(x=>x.id===it.id).y,leader:Math.abs(best.c-it.want)>=.5,prio:it.prio});
     taken.push({y0:best.c-it.h/2,y1:best.c+it.h/2});
   }
-  if(hidden.length){   // the nearest-first pass can fragment a tight gutter: try an order-preserving pack before dropping anything
+  if(hidden.length){   // the nearest-first pass can fragment a tight axis: try an order-preserving pack before dropping anything
     let keep=order.slice();
     while(keep.length>placed.length){
       const rows=pack(keep,top,bottom,gap,avoid,clamp);
@@ -2905,7 +2913,8 @@ return {KEY,ZONES,changes,offset,abbr,wall,instant,format,zone,clock,parse,zones
 });
 
 </script><script data-module="sessions.js">
-/* Sessions indicator (Feedback 5, F4b): highest High and lowest Low of the Asia, London, New York AM and New York PM sessions as dashed lines.
+/* Sessions indicator (Feedback 5, F4b; Feedback 6, C): highest High and lowest Low of the Asia, London, New York AM and New York PM sessions as plain solid
+ * lines, on candles of 30 minutes or less only.
  *
  * Presentation only: never an engine input, never part of an export. `compute` is pure: its answer depends only on the candles that closed at or before
  * `until` (the cursor), never on the order in which cursors were visited. studio.js calls render() once per drawn frame, below the candles and inside the
@@ -2926,6 +2935,8 @@ const MIN=60000,HOUR=60*MIN,DAY=24*HOUR,M15=15*MIN,KEY='msas.sessions.v1',MAX_DA
 const SESSIONS=Object.freeze([{id:'asia',from:1200,to:1440,color:'#df6b92'},{id:'london',from:120,to:300,color:'#55b9d1'},
  {id:'nyam',from:570,to:660,color:'#762326'},{id:'nypm',from:810,to:960,color:'#3861f6'}]);
 const atLeast=(list,x)=>R.lastAtOrBefore(list,x-1)+1;                       // first index with list[i] >= x (whole ms)
+/** Feedback 6: the one rule for the timeframes that show the indicator: a known interval of 30 minutes or less. */
+const shows=(step,daily)=>Number.isFinite(step)&&step>0&&step<=30*MIN&&!daily;
 /** Can candles of this interval be told apart at the session boundaries? */
 const exact=(step,t)=>step>0&&30*MIN%step===0&&t.open.length>0&&t.open[0]%step===0;
 /**
@@ -2971,23 +2982,23 @@ function join(a,b,until){
 }
 /** Which 8-day block of M15 candles holds the sessions before a cursor in the past: its end, on a 3-day grid (server: COMPANION_GRID). */
 const blockEnd=until=>Math.ceil(until/(3*DAY))*3*DAY;
-const defaults=()=>({days:2,labels:false,stop:false,...Object.fromEntries(SESSIONS.map(s=>[s.id,{on:true,color:s.color}]))});
+const defaults=()=>({days:2,stop:false,...Object.fromEntries(SESSIONS.map(s=>[s.id,{on:true,color:s.color}]))});
 /** Stored or received settings -> valid ones, field by field. */
 function normalize(x){
  const d=defaults();if(!x||typeof x!=='object')return d;
  if(Number.isInteger(x.days)&&x.days>=1&&x.days<=MAX_DAYS)d.days=x.days;
- for(const k of ['labels','stop'])if(typeof x[k]==='boolean')d[k]=x[k];
+ if(typeof x.stop==='boolean')d.stop=x.stop;                                   // (a stored `labels` of 1.1.0 is ignored: lines carry no names)
  for(const s of SESSIONS){const v=x[s.id];if(!v||typeof v!=='object')continue;if(typeof v.on==='boolean')d[s.id].on=v.on;if(/^#[0-9a-f]{6}$/i.test(v.color))d[s.id].color=v.color.toLowerCase();}
  return d;
 }
 const parse=raw=>{try{return normalize(JSON.parse(raw));}catch(_){return defaults();}};
-return {KEY,SESSIONS,MAX_DAYS,SPACE,M15,DAY,HOUR,exact,compute,join,blockEnd,defaults,normalize,parse};
+return {KEY,SESSIONS,MAX_DAYS,SPACE,M15,DAY,shows,exact,compute,join,blockEnd,defaults,normalize,parse};
 });
 
 (function(){
 'use strict';
 if(typeof document==='undefined')return;     // Node: only MSASSessionsCore is wanted
-const C=window.MSASSessionsCore,R=window.MSASResample,I=window.MSASI18N,{SESSIONS,M15,DAY,HOUR}=C;
+const C=window.MSASSessionsCore,R=window.MSASResample,I=window.MSASI18N,{SESSIONS,M15,DAY}=C;
 const t=(k,p)=>I.text(k,document.documentElement.lang==='vi'?'vi':'en',p);
 let cfg=C.defaults(),memo=null,reason='',drawn=[];const listeners=[],syncs=[];
 try{cfg=C.parse(localStorage.getItem(C.KEY));}catch(_){}
@@ -3048,8 +3059,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&parked){p
 function source(q){
  reason='';
  const own=q.clock.times(q.candles,q.step);
- if(q.step>4*HOUR||q.clock.daily)reason='tf';else if(!own)reason='zone';
- if(reason){rest();return null;}
+ if(!own){reason='zone';rest();return null;}
  const until=own.close[q.current];
  if(!q.live){
   rest();const step=R.stepOf(q.base),c=q.base.candles,b=q.clock.times(c,step);
@@ -3090,22 +3100,20 @@ function levels(q){
  }
  memo={key,list};status();return list;
 }
-const DASH=[6,7],PERIOD=13;   // another period than MH/ML (7+4): on one level each shows through the other's gaps
-/** studio.js draw(): below the candles, already clipped to the plot. q: see the call. */
+/** studio.js draw(): below the structure lines and the candles, already clipped to the plot. q: see the call. */
 function render(ctx,g,q){
  drawn=[];
- if(!q.on||q.hidden){rest();memo=null;reason=q.on?reason:'off';status();return;}
+ const fits=C.shows(q.step,q.clock.daily);
+ if(!q.on||q.hidden||!fits){rest();memo=null;reason=!q.on?'off':fits?reason:q.step>0?'tf':'step';status();return;}   // nothing is computed or asked for
  const dpr=ctx.getTransform().a||1,right=g.left+g.innerW;
- ctx.save();ctx.lineWidth=1;ctx.setLineDash(DASH);ctx.font='9px ui-monospace,monospace';ctx.textAlign='left';
+ ctx.save();ctx.lineWidth=1;ctx.setLineDash([]);
  for(const l of levels(q)){
   const y=(Math.round((g.yAt(l.level)-.5)*dpr))/dpr+.5,from=l.a<0?g.left:g.xAt(l.a);
   const x2=Math.min(right,l.b===null?g.xAt(q.current+C.SPACE):Math.max(g.xAt(l.b),from+g.step/2));
-  const x1=from<g.left?from+Math.ceil((g.left-from)/PERIOD)*PERIOD-PERIOD:from;            // off-screen starts keep the phase of their dashes
-  if(y<g.top||y>g.bottom||x2<=g.left||x1>=x2)continue;
-  const color=cfg[l.session].color,text=cfg.labels?t('sess_'+l.session)+' '+(l.side==='high'?'H':'L'):'';
+  const x1=Math.max(g.left,from),color=cfg[l.session].color;
+  if(y<g.top||y>g.bottom||x1>=x2)continue;
   ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x1,y);ctx.lineTo(x2,y);ctx.stroke();
-  if(text){ctx.fillStyle=color;ctx.fillText(text,Math.max(g.left,x1)+3,l.side==='high'?y-4:y+10);}
-  drawn.push({session:l.session,side:l.side,level:l.level,state:l.state,made:l.made,ended:l.ended,a:l.a,b:l.b,x1:Math.max(g.left,x1),x2,y,color,text});
+  drawn.push({session:l.session,side:l.side,level:l.level,state:l.state,made:l.made,ended:l.ended,a:l.a,b:l.b,x1,x2,y,color});
  }
  ctx.restore();
 }
@@ -3131,12 +3139,12 @@ function settings(sec){
  });
  const days=el('select',{id:'sessDays'},...Array.from({length:C.MAX_DAYS},(_,i)=>new Option(String(i+1),String(i+1))));
  days.addEventListener('change',()=>set({days:Number(days.value)}));
- const labels=toggle('sessLabels',v=>set({labels:v})),stop=toggle('sessStop',v=>set({stop:v}));
+ const stop=toggle('sessStop',v=>set({stop:v}));
  const reset=el('button',{type:'button',id:'sessReset',className:'upload-btn',textContent:t('sessReset')});reset.dataset.i18n='sessReset';
  reset.addEventListener('click',()=>set(C.defaults()));
- syncs.push(()=>{days.value=String(cfg.days);labels.checked=cfg.labels;stop.checked=cfg.stop;});
+ syncs.push(()=>{days.value=String(cfg.days);stop.checked=cfg.stop;});
  const row=(k,i)=>el('label',{className:'set-row'},word(k),i),note=word('sessNote');note.className='set-note';
- sec.append(line,...rows,row('sessDays',days),row('sessLabels',labels),row('sessStop',stop),note,reset);
+ sec.append(line,...rows,row('sessDays',days),row('sessStop',stop),note,reset);
  for(const f of syncs)f();
  shown=null;status();
 }
@@ -3973,7 +3981,7 @@ window.MSASLive={enabled:()=>!!cfg?.enabled,add,frames,view,ready,open,close,dec
 const COLORS=['#1f4e8c','#c0392b','#1e8449','#b9770e','#6c3483','#111111'];
 const FIELDS=['open','high','low','close'];
 const POINTS=new Map([['trend',2],['ray',2],['hline',1],['vline',1],['rect',2],['fib',2],['measure',2],['text',1]]);
-const DASHES=['solid','dashed','dotted'];
+const DASHES=['solid','dashed','dotted'],SIDES=['left','center','right'],HEIGHTS=['top','middle','bottom'];
 const LIMITS={items:1000,text:200,lines:6,levels:24,levelText:40,presets:100,name:40};
 const MOUSE={enter:12,leave:18},TOUCH={enter:22,leave:32};   // screen pixels
 const SWITCH=4;                                              // px a new target must be nearer than the held one (less when both are close together)
@@ -4006,11 +4014,14 @@ function normalizeLook(type,raw){
  if(line){style.width=num(s.width,.5,10,type==='fib'?1:1.6);style.dash=oneOf(s.dash,DASHES,'solid');style.opacity=num(s.opacity,0,1,1);}
  if(box||!line){style.fill=bool(s.fill,true);style.fillOpacity=num(s.fillOpacity,0,1,type==='rect'?.14:type==='fib'?.1:type==='measure'?.16:.75);}
  if(type==='rect'||!line)style.fillColor=hex(s.fillColor,type==='text'?'#ffffff':'');
- if(type==='fib'){style.levels=normalizeLevels(s.levels);style.showValue=bool(s.showValue,true);style.showPrice=bool(s.showPrice,true);}
+ if(type==='fib'){
+  style.levels=normalizeLevels(s.levels);style.showValue=bool(s.showValue,true);style.showPrice=bool(s.showPrice,true);
+  for(const k of ['fibLabel','fibText']){style[k+'H']=oneOf(s[k+'H'],SIDES,'left');style[k+'V']=oneOf(s[k+'V'],HEIGHTS,'top');}   // Feedback 6, E: value and price / the level's own words
+ }
  if(type!=='measure'){style.textSize=Math.round(num(s.textSize,8,48,12));style.textColor=hex(s.textColor,'');}
  if(line&&type!=='measure'){
-  style.textH=oneOf(s.textH,['left','center','right'],type==='vline'?'right':'center');
-  style.textV=oneOf(s.textV,['top','middle','bottom'],type==='rect'?'middle':'top');
+  style.textH=oneOf(s.textH,SIDES,type==='vline'?'right':'center');
+  style.textV=oneOf(s.textV,HEIGHTS,type==='rect'?'middle':'top');
  }
  return {color:hex(r.color,COLORS[0]),style};
 }
@@ -4125,6 +4136,43 @@ function fibLabel(l,style,fmt){
  return [l.text,style.showValue?n:'',price&&(style.showValue?`(${price})`:price)].filter(Boolean).join(' ');
 }
 
+/* Where the words of the levels stand (Feedback 6, E). Value + price and the level's own text have a place each, relative to the part of the lines that
+ * is on screen; on one place they are one row, as before. Nothing leaves the plot: a row that would is moved in, and then the text is cut before the value.
+ * A row that would lie on another one is left out (values first, the two ends of the range before the levels between them): the hover title of the line and
+ * the settings have the full words. The prices of the levels are never touched.
+ * q = {L,R,T,B (plot), x1,x2 (ends of the lines), yAt, width(text), size (px), line (px), fmt} -> [{text,x,y,w,v,color,part,middle}], x = left edge, y = baseline */
+function fibLayout(item,q){
+ const s=item.style,a=Math.max(q.x1,q.L),b=Math.min(q.x2,q.R),out=[],used=[],lo=q.L+2,hi=q.R-2;
+ if(b<=a||hi<=lo)return out;
+ const one=s.fibLabelH===s.fibTextH&&s.fibLabelV===s.fibTextV,ends=l=>l.v===0||l.v===1?0:1;
+ const clear=!one&&[s.fibLabelV,s.fibTextV].includes('middle')?q.size:0;                  // the words above and below stand clear of the ones on the line
+ const list=fibLevels(item).map(l=>({l,py:q.yAt(l.price)})).filter(r=>r.py>=q.T&&r.py<=q.B).sort((m,n)=>ends(m.l)-ends(n.l)||m.l.v-n.l.v);
+ const cut=(text,room)=>{
+  if(q.width(text)<=room)return text;
+  const c=[...text];while(c.length&&q.width(c.join('').trimEnd()+'…')>room)c.pop();
+  return c.length?c.join('').trimEnd()+'…':'';
+ };
+ const put=(r,part,text,h,v,from=lo,to=hi)=>{
+  if(!text)return null;
+  const w=q.width(text),x=Math.max(from,Math.min(to-w,h==='left'?a+3:h==='right'?b-3-w:(a+b-w)/2)),half=q.line/2;
+  const y=Math.max(q.T+q.size*.8,Math.min(q.B-q.size*.2,v==='top'?r.py-Math.max(3,half+2,clear*.65+1):v==='bottom'?r.py+Math.max(half+2,clear*.55+1)+q.size*.8:r.py+q.size*.35));
+  const box={x1:x,x2:x+w,y1:y-q.size*.8,y2:y+q.size*.2};
+  if(used.some(u=>u.x1<box.x2&&box.x1<u.x2&&u.y1<box.y2-.5&&box.y1<u.y2-.5))return null;
+  used.push(box);const row={text,x,y,w,v:r.l.v,color:r.l.color,part,middle:v==='middle'};out.push(row);return row;
+ };
+ for(const r of list){
+  const value=fibLabel({...r.l,text:''},s,q.fmt),words=one&&r.l.text?cut(r.l.text,hi-lo-(value?q.width(' '+value):0)):'';
+  r.row=put(r,'value',[words,value].filter(Boolean).join(' ')&&cut([words,value].filter(Boolean).join(' '),hi-lo),s.fibLabelH,s.fibLabelV);
+ }
+ if(!one)for(const r of list){
+  if(!r.l.text)continue;
+  const side=SIDES.indexOf(s.fibTextH)-SIDES.indexOf(s.fibLabelH),beside=r.row&&s.fibTextV===s.fibLabelV;     // on one height the text takes the room its side of the value leaves
+  const from=beside&&side>0?r.row.x+r.row.w+6:lo,to=beside&&side<0?r.row.x-6:hi;
+  put(r,'text',to>from?cut(r.l.text,to-from):'',s.fibTextH,s.fibTextV,from,to);
+ }
+ return out;
+}
+
 /* ---- history ---------------------------------------------------------- */
 function diff(before,after){
  const out=[],a=new Map(before.map((d,i)=>[d.id,i])),b=new Map(after.map((d,i)=>[d.id,i]));
@@ -4178,36 +4226,67 @@ function applyChanges(list,changes,side,mineOnly=false){
  return out;
 }
 
-/* ---- presets and last-used looks -------------------------------------- */
+/* ---- templates ("presets" in the store) and last-used looks ------------
+ * A template = a name, a look and, only when the user asked for it, a text; never anchors, ids or a dataset. Names are compared in one Unicode form. */
 function normalizePresets(raw){
- const out=[],seen=new Set(),def=new Set(),ids=new Set(),list=isObj(raw)&&Array.isArray(raw.presets)?raw.presets:[];
+ const out=[],def=new Set(),ids=new Set(),list=isObj(raw)&&Array.isArray(raw.presets)?raw.presets:[];
  for(let i=0;i<list.length&&out.length<LIMITS.presets;i++){
   const r=list[i];if(!isObj(r)||!POINTS.has(r.tool))continue;
-  const name=cleanText(r.name,LIMITS.name),key=r.tool+'\n'+name;if(!name||seen.has(key))continue;
+  const name=cleanText(r.name,LIMITS.name);if(!name)continue;                 // two old ones with one name both stay: the user decides
   const id=uniqueId(isId(r.id)?r.id:'p'+i,ids);
   const isDef=r.def===true&&!def.has(r.tool);if(isDef)def.add(r.tool);
-  seen.add(key);out.push({id,tool:r.tool,name,def:isDef,...normalizeLook(r.tool,r)});
+  out.push({id,tool:r.tool,name,def:isDef,...normalizeLook(r.tool,r),...presetText(r.tool,r.text)});
  }
  return {v:1,presets:out};
 }
-// Every operation returns {store, id?, error?} and leaves its input unchanged.
-function savePreset(store,tool,rawName,look,newId){
- const name=cleanText(rawName,LIMITS.name);
- if(!POINTS.has(tool)||!name)return {store,error:'name'};
- const old=store.presets.find(p=>p.tool===tool&&p.name===name),l=normalizeLook(tool,look);
- if(old)return {store:{v:1,presets:store.presets.map(p=>p===old?{...p,...l}:p)},id:old.id};
- if(store.presets.length>=LIMITS.presets)return {store,error:'full'};
- return {store:{v:1,presets:[...store.presets,{id:newId,tool,name,def:false,...l}]},id:newId};
+const presetText=(tool,text)=>{const s=tool==='measure'?'':cleanText(text,LIMITS.text,LIMITS.lines);return s?{text:s}:{};};
+/** A name as typed -> {name}, or {error:'name'|'long'}: too long is said, never cut. */
+function presetName(raw){
+ const name=cleanText(raw,1e4).normalize('NFC');
+ return !name?{error:'name'}:[...name].length>LIMITS.name?{error:'long'}:{name};
 }
-function renamePreset(store,id,rawName){
- const name=cleanText(rawName,LIMITS.name),p=store.presets.find(x=>x.id===id);
- if(!p||!name)return {store,error:'name'};
- if(store.presets.some(x=>x!==p&&x.tool===p.tool&&x.name===name))return {store,error:'exists'};
+const named=(store,tool,name)=>store.presets.find(p=>p.tool===tool&&p.name.normalize('NFC')===name);
+function freeName(store,tool,name){
+ for(let n=2,out=name;;n++){if(!named(store,tool,out))return out;const tail=' ('+n+')';out=[...name].slice(0,LIMITS.name-tail.length).join('').trimEnd()+tail;}
+}
+// `seen` = the template as the user saw it when he chose the action. Another window may have changed (another default does not count) or removed it since:
+// then nothing is written and the user is told.
+const version=p=>JSON.stringify({...p,def:0});
+const stale=(p,seen)=>!p?'gone':seen&&version(p)!==version(seen)?'changed':null;
+// Every operation returns {store, id?, error?} and leaves its input unchanged.
+/** opts.text: the text to keep too; opts.replace: the template (as seen) the user agreed to replace: it keeps its id, name and default. A taken name is an
+ *  error otherwise. opts.again: a save that waited for storage: a conflict must not lose it or anything else, so it takes a free name. */
+function savePreset(store,tool,rawName,look,newId,{text='',replace=null,again=false}={}){
+ let {name,error}=presetName(rawName);
+ if(!POINTS.has(tool)||error)return {store,error:error||'name'};
+ const old=named(store,tool,name),body={...normalizeLook(tool,look),...presetText(tool,text)};
+ if(old){
+  if(replace&&old.id===replace.id&&!stale(old,replace))return {store:{v:1,presets:store.presets.map(p=>p===old?{id:p.id,tool,name:p.name,def:p.def,...body}:p)},id:old.id};
+  if(!again)return {store,error:replace?'changed':'exists',id:old.id};
+  name=freeName(store,tool,name);
+ }
+ if(store.presets.length>=LIMITS.presets)return {store,error:'full'};
+ return {store:{v:1,presets:[...store.presets,{id:newId,tool,name,def:false,...body}]},id:newId};
+}
+function renamePreset(store,id,rawName,seen){
+ const p=store.presets.find(x=>x.id===id),{name,error}=presetName(rawName),bad=stale(p,seen)||error;
+ if(bad)return {store,error:bad};
+ if(store.presets.some(x=>x!==p&&x.tool===p.tool&&x.name.normalize('NFC')===name))return {store,error:'exists'};
  return {store:{v:1,presets:store.presets.map(x=>x===p?{...p,name}:x)},id};
 }
-function deletePreset(store,id){return {store:{v:1,presets:store.presets.filter(p=>p.id!==id)}};}
+function deletePreset(store,id,seen){
+ const error=stale(store.presets.find(x=>x.id===id),seen);
+ return error?{store,error}:{store:{v:1,presets:store.presets.filter(p=>p.id!==id)}};
+}
+/** Undo of a deletion: the same template at its place; its name or default may be taken by now. */
+function restorePreset(store,p,at){
+ if(store.presets.some(x=>x.id===p.id))return {store,id:p.id};
+ if(store.presets.length>=LIMITS.presets)return {store,error:'full'};
+ const list=store.presets.slice();list.splice(at,0,{...p,name:freeName(store,p.tool,p.name),def:p.def&&!defaultPreset(store,p.tool)});
+ return {store:{v:1,presets:list},id:p.id};
+}
 function setDefaultPreset(store,id,on){
- const p=store.presets.find(x=>x.id===id);if(!p)return {store};
+ const p=store.presets.find(x=>x.id===id);if(!p)return {store,error:'gone'};
  return {store:{v:1,presets:store.presets.map(x=>x.tool===p.tool?{...x,def:!!on&&x===p}:x)},id};
 }
 const defaultPreset=(store,tool)=>store.presets.find(p=>p.tool===tool&&p.def)||null;
@@ -4227,8 +4306,8 @@ function barPosition(box,w,h,area,dock,gap=14){
  return {x:dock.x,y:dock.y};
 }
 return {COLORS,FIELDS,POINTS,DASHES,LIMITS,MOUSE,TOUCH,LEVELS,hex,cleanText,normalizeLook,defaultLook,sameLook,normalizeItem,normalizeItems,parse,
- freePoint,snapTarget,axisLock,resolvePoint,shiftPoint,fibLevels,fibLabel,diff,merge,applyChanges,
- normalizePresets,savePreset,renamePreset,deletePreset,setDefaultPreset,defaultPreset,normalizePrefs,barPosition};
+ freePoint,snapTarget,axisLock,resolvePoint,shiftPoint,fibLevels,fibLabel,fibLayout,diff,merge,applyChanges,
+ normalizePresets,presetName,savePreset,renamePreset,deletePreset,restorePreset,setDefaultPreset,defaultPreset,normalizePrefs,barPosition};
 });
 
 </script><script data-module="drawings.js">
@@ -4253,11 +4332,13 @@ return {COLORS,FIELDS,POINTS,DASHES,LIMITS,MOUSE,TOUCH,LEVELS,hex,cleanText,norm
 const I=window.MSASI18N,C=window.MSASDrawingCore;
 const $=id=>document.getElementById(id);
 const lang=()=>($('languageSelect')?.value==='vi'?'vi':'en');
-const t=k=>I.text(k,lang());
+const t=(k,p)=>I.text(k,lang(),p);
 Object.assign(I.UI.en,{
- drawBar:'Drawing options',drawUndo:'Undo (Ctrl+Z)',drawRedo:'Redo (Ctrl+Y)',drawPreset:'Preset',drawPresetNone:'Preset…',drawPresetManage:'Save and manage presets',
- drawPresetName:'Preset name',drawPresetSave:'Save',drawPresetSaveTip:'Save the current look under this name (an existing name is overwritten)',drawPresetRename:'Rename',drawPresetDelete:'Delete',
- drawPresetDefault:'Use for every new drawing of this tool',drawPresetNeedName:'Type a preset name first.',drawPresetExists:'This tool already has a preset with that name.',drawPresetFull:'Too many presets. Delete one first.',drawPresetSaved:'Preset saved.',
+ drawBar:'Drawing options',drawUndo:'Undo (Ctrl+Z)',drawRedo:'Redo (Ctrl+Y)',drawTpl:'Templates',drawTplTip:'Templates of this tool: save, apply, set the default',drawTplSaveAs:'Save as…',drawTplApplyDefault:'Apply default',drawTplEmpty:'No templates for this tool yet.',
+ drawTplName:'Template name',drawTplSave:'Save',drawTplCancel:'Cancel',drawTplReplace:'Replace it',drawTplRename:'Rename',drawTplDelete:'Delete',drawTplDefault:'Default for new drawings of this tool',drawTplText:'Also save the text',drawTplPreview:'Preview',
+ drawTpl_name:'Type a name.',drawTpl_long:'The name is too long: at most 40 characters.',drawTpl_exists:'This tool already has a template with this name. Choose another name or replace it.',drawTpl_full:'100 templates are saved. Delete one first.',
+ drawTpl_changed:'This template was changed in another window. Look at it again, then repeat.',drawTpl_gone:'This template was deleted in another window.',drawTplSaved:'Saved: {name}',drawTplDeleted:'Deleted: {name}',drawTplUndo:'Undo',
+ drawTplUnsaved:'Only kept in this session: the browser did not store it.',drawTplRetry:'Retry saving',drawFibLabelPos:'Value and price position',drawFibTextPos:'Level text position',
  drawLineColor:'Line colour',drawFillColor:'Background colour',drawWidth:'Line width',drawDash:'Line style',drawSolid:'Solid',drawDashed:'Dashed',drawDotted:'Dotted',drawEditText:'Text on the drawing',drawSettings:'Settings',
  drawLock:'Lock',drawUnlock:'Unlock',drawDuplicate:'Duplicate (Ctrl+D)',drawDelete:'Delete (Del)',drawTabStyle:'Style',drawTabText:'Text',drawTabLevels:'Levels',drawBorder:'Border colour',drawOpacity:'Opacity',drawBorderOpacity:'Border opacity',
  drawFill:'Background',drawFillOpacity:'Background opacity',drawTextLabel:'Text',drawTextHint:'Up to 200 characters. Shown on the drawing.',drawTextSize:'Text size',drawTextColor:'Text colour',drawTextPos:'Text position',
@@ -4265,9 +4346,11 @@ Object.assign(I.UI.en,{
  drawLevelAdd:'Add level',drawLevelRemove:'Remove level',drawOneColor:'One colour for all levels',drawReset:'Reset',drawCancel:'Cancel',drawOk:'OK',drawClose:'Close',drawLimit:'Too many drawings on this chart. Delete some first.',
  drawSaveFailed:'Drawings could not be saved in this browser. They stay only until the page is closed.',drawNew:'new drawings'});
 Object.assign(I.UI.vi,{
- drawBar:'Tùy chọn hình vẽ',drawUndo:'Hoàn tác (Ctrl+Z)',drawRedo:'Làm lại (Ctrl+Y)',drawPreset:'Mẫu',drawPresetNone:'Mẫu…',drawPresetManage:'Lưu và quản lý mẫu',
- drawPresetName:'Tên mẫu',drawPresetSave:'Lưu',drawPresetSaveTip:'Lưu kiểu hiện tại với tên này (trùng tên thì ghi đè)',drawPresetRename:'Đổi tên',drawPresetDelete:'Xóa',
- drawPresetDefault:'Dùng cho mọi hình vẽ mới của công cụ này',drawPresetNeedName:'Hãy nhập tên mẫu trước.',drawPresetExists:'Công cụ này đã có mẫu trùng tên.',drawPresetFull:'Quá nhiều mẫu. Hãy xóa bớt.',drawPresetSaved:'Đã lưu mẫu.',
+ drawBar:'Tùy chọn hình vẽ',drawUndo:'Hoàn tác (Ctrl+Z)',drawRedo:'Làm lại (Ctrl+Y)',drawTpl:'Mẫu',drawTplTip:'Mẫu của công cụ này: lưu, áp dụng, đặt mặc định',drawTplSaveAs:'Lưu thành…',drawTplApplyDefault:'Áp dụng mặc định',drawTplEmpty:'Công cụ này chưa có mẫu.',
+ drawTplName:'Tên mẫu',drawTplSave:'Lưu',drawTplCancel:'Hủy',drawTplReplace:'Thay thế',drawTplRename:'Đổi tên',drawTplDelete:'Xóa',drawTplDefault:'Mặc định cho hình vẽ mới của công cụ này',drawTplText:'Lưu cả nội dung chữ',drawTplPreview:'Xem trước',
+ drawTpl_name:'Hãy nhập tên.',drawTpl_long:'Tên quá dài: tối đa 40 ký tự.',drawTpl_exists:'Công cụ này đã có mẫu trùng tên. Hãy chọn tên khác hoặc thay thế mẫu đó.',drawTpl_full:'Đã có 100 mẫu. Hãy xóa bớt một mẫu.',
+ drawTpl_changed:'Mẫu này vừa được sửa ở cửa sổ khác. Hãy xem lại rồi thao tác lại.',drawTpl_gone:'Mẫu này đã bị xóa ở cửa sổ khác.',drawTplSaved:'Đã lưu: {name}',drawTplDeleted:'Đã xóa: {name}',drawTplUndo:'Hoàn tác',
+ drawTplUnsaved:'Chỉ giữ trong phiên này: trình duyệt chưa lưu được.',drawTplRetry:'Thử lưu lại',drawFibLabelPos:'Vị trí giá trị và giá',drawFibTextPos:'Vị trí chữ của mức',
  drawLineColor:'Màu đường',drawFillColor:'Màu nền',drawWidth:'Độ dày nét',drawDash:'Kiểu nét',drawSolid:'Liền',drawDashed:'Gạch',drawDotted:'Chấm',drawEditText:'Chữ trên hình vẽ',drawSettings:'Cài đặt',
  drawLock:'Khóa',drawUnlock:'Mở khóa',drawDuplicate:'Nhân bản (Ctrl+D)',drawDelete:'Xóa (Del)',drawTabStyle:'Kiểu',drawTabText:'Chữ',drawTabLevels:'Mức',drawBorder:'Màu viền',drawOpacity:'Độ đậm',drawBorderOpacity:'Độ đậm viền',
  drawFill:'Nền',drawFillOpacity:'Độ đậm nền',drawTextLabel:'Nội dung chữ',drawTextHint:'Tối đa 200 ký tự. Hiển thị trên hình vẽ.',drawTextSize:'Cỡ chữ',drawTextColor:'Màu chữ',drawTextPos:'Vị trí chữ',
@@ -4289,7 +4372,8 @@ const TOOLS=[
  ['text','drawText','M5 5h14M12 5v14M9 19h6'],
 ];
 const ICON={undo:'M9 7H4V2m0 5a9 9 0 1 1-1 7',redo:'M15 7h5V2m0 5a9 9 0 1 0 1 7',more:'M6 9l6 6 6-6',text:'M5 5h14M12 5v14M9 19h6',
- gear:'M4 7h10m4 0h2M4 17h2m4 0h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',copy:'M9 9h11v11H9zM15 9V4H4v11h5',trash:'M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',x:'M6 6l12 12M18 6 6 18'};
+ gear:'M4 7h10m4 0h2M4 17h2m4 0h10M14 7a2 2 0 1 0 4 0 2 2 0 0 0-4 0zM6 17a2 2 0 1 0 4 0 2 2 0 0 0-4 0z',lock:'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',copy:'M9 9h11v11H9zM15 9V4H4v11h5',trash:'M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13',x:'M6 6l12 12M18 6 6 18',star:'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z',pen:'M4 20l1-4L16 5l3 3L8 19z'};
+const composing=e=>e.isComposing||e.keyCode===229;             // Enter / Esc that belong to an input method (Vietnamese, Chinese ...)
 const clone=v=>JSON.parse(JSON.stringify(v));
 const newId=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let tool='cursor',items=[],base=[],key=null,selected=null,draft=null,drag=null,consume=false,swallow=false,pressed=null;
@@ -4365,13 +4449,22 @@ function readPrefs(){prefs=readStore(PREFS,C.normalizePrefs);}
 function readPresets(){presets=readStore(PRESETS,C.normalizePresets);}
 function setPrefs(fn){prefs=updateStore(PREFS,C.normalizePrefs,p=>{fn(p);return p;});}
 const lookOf=d=>({color:d.color,style:clone(d.style)});
-const lookFor=type=>{const p=C.defaultPreset(presets,type);return p?lookOf(p):prefs.last[type]?lookOf(prefs.last[type]):C.defaultLook(type);};
+const lookFor=type=>{const p=C.defaultPreset(presets,type);return p?{...lookOf(p),text:p.text||''}:prefs.last[type]?lookOf(prefs.last[type]):C.defaultLook(type);};
 const rememberLook=d=>{const look=lookOf(d);setPrefs(p=>{p.last[d.type]=clone(look);});};
-function changePresets(fn,done){
- readPresets();const r=fn(presets);
- if(r.error){notice({name:'drawPresetNeedName',exists:'drawPresetExists',full:'drawPresetFull'}[r.error]);syncToolbar();return;}
- presets=updateStore(PRESETS,C.normalizePresets,s=>fn(s).store);done?.(r);syncToolbar();
+// What a read would drop (another version, damaged text) is kept once, as it was, before the first write over it.
+function keepOriginal(){
+ try{
+  const raw=localStorage.getItem(PRESETS),was=C.parse(raw,v=>v)?.presets;
+  if(raw!==null&&localStorage.getItem(PRESETS+'.backup')===null&&(!Array.isArray(was)||C.parse(raw,C.normalizePresets).presets.length<was.length))localStorage.setItem(PRESETS+'.backup',raw);
+ }catch(_){}
 }
+/** fn(store) -> {store, id?, error?}, checked against the store of this moment; `late` = the same change when it has to wait for storage. */
+function changePresets(fn,late=fn){
+ readPresets();const r=fn(presets);if(r.error)return r;
+ keepOriginal();presets=updateStore(PRESETS,C.normalizePresets,s=>late(s).store);return r;
+}
+/** Write everything that waits for storage again. */
+function retrySaving(){for(const k of [...waiting.keys()])updateStore(k,k===PRESETS?C.normalizePresets:k===PREFS?C.normalizePrefs:C.normalizeItems,v=>v);}
 function onStorage(e){
  if(e.key===PREFS||e.key===null)readPrefs();
  if(e.key===PRESETS||e.key===null)readPresets();
@@ -4388,6 +4481,7 @@ function onStorage(e){
   if(selected&&!item(selected))selected=null;
   refresh();
  }else syncToolbar();
+ if(tpl&&(e.key===PRESETS||e.key===null)&&tpl.mode==='list'&&!tpl.renaming)renderTemplates();
 }
 
 /* ---- geometry / hit testing ----------------------------------------- */
@@ -4430,10 +4524,19 @@ const fmt=(v,at=v,min=0)=>v.toLocaleString('en-US',{minimumFractionDigits:min,ma
 function rgba(hex,a){const n=parseInt(hex.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
 function setDash(ctx,s,w){ctx.setLineDash(s==='dashed'?[Math.max(5,w*4),Math.max(4,w*2.5)]:s==='dotted'?[Math.max(1.5,w),Math.max(3,w*2)]:[]);}
 const segment=(ctx,x1,y1,x2,y2)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
-function axisPill(ctx,y,label,col){
- ctx.save();ctx.font='bold 10px ui-monospace,monospace';ctx.fillStyle=col;
- const x=geo.left+geo.innerW+3,w=Math.max(40,ctx.measureText(label).width+10);
- ctx.beginPath();ctx.roundRect(x,y-9,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(label,x+5,y+3.5);ctx.restore();
+// Prices of horizontal lines stand on the axis around the labels of the chart (geo.taken: last price, MSS, MH / ML ...) and never on one of them; the
+// newest line is placed first. Without room for a label the line stays (its price is in the tooltip of the line and in the settings).
+function axisLabels(ctx,list){
+ const items=list.filter(d=>d.type==='hline').map(d=>({d,id:d.id,y:geo.yAt(d.pts[0].p),h:17,prio:0})).filter(x=>x.y>=geo.top&&x.y<=geo.bottom);
+ if(!items.length)return;
+ const res=window.MsasChartLabels.stackBadges(items,{top:geo.top,bottom:geo.bottom,gap:2,avoid:geo.taken});
+ ctx.save();ctx.setLineDash([]);ctx.globalAlpha=1;
+ for(const p of res.placed){
+  const {d}=items.find(x=>x.id===p.id);
+  if(p.leader){ctx.strokeStyle=d.color;ctx.lineWidth=1;segment(ctx,geo.left+geo.innerW,p.anchorY,geo.axis.x,p.cy);}
+  geo.pill(ctx,p.cy,[[fmt(d.pts[0].p)]],d.color);
+ }
+ ctx.restore();
 }
 // Text of a line or box. Lines: along the line, above / on / below it. Boxes: left / centre / right, above / inside / below.
 function paintText(ctx,d,ps){
@@ -4458,7 +4561,7 @@ function paintText(ctx,d,ps){
  ctx.restore();
 }
 function paint(ctx,d,isSel){
- const ps=points(d);if(!ps)return;const [a,b]=ps,col=d.color,s=d.style,w=(s.width||1)+(isSel?.6:0);
+ const ps=points(d);if(!ps)return;const [a,b]=ps,col=d.color,s=d.style,w=(s.width||1)+(isSel&&d.type!=='fib'?.6:0);   // a selected Fibonacci is marked by its handles only
  ctx.save();ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=w;ctx.globalAlpha=s.opacity??1;setDash(ctx,s.dash,w);
  const L=geo.left,R=geo.left+geo.innerW;
  if(d.type==='trend'||d.type==='ray'){const e=d.type==='ray'?rayEnd(a,b):b;segment(ctx,a.x,a.y,e.x,e.y);}
@@ -4470,13 +4573,20 @@ function paint(ctx,d,isSel){
   ctx.strokeRect(r.x1,r.y1,r.x2-r.x1,r.y2-r.y1);
  }
  else if(d.type==='fib'){
-  const {x1,x2}=span(a,b);let yp=null;
-  ctx.font=`${Math.max(8,s.textSize-2)}px ui-monospace,monospace`;ctx.textAlign='left';
-  C.fibLevels(d).forEach((l,n)=>{const y=geo.yAt(l.price);
-   if(n&&s.fill){ctx.save();ctx.globalAlpha=1;ctx.fillStyle=rgba(l.color,Math.min(1,s.fillOpacity*(n%2?.7:1.2)));ctx.fillRect(x1,Math.min(y,yp),x2-x1,Math.abs(y-yp));ctx.restore();}
-   ctx.strokeStyle=l.color;ctx.lineWidth=l.v===.5||l.v===.618?w*1.6:w;segment(ctx,x1,y,x2,y);
-   ctx.fillStyle=l.color;ctx.fillText(C.fibLabel(l,s,fmt),x1+3,y-3);yp=y;});
-  if(isSel){ctx.strokeStyle=rgba(col,.45);ctx.lineWidth=1;ctx.setLineDash([3,4]);segment(ctx,a.x,a.y,b.x,b.y);}
+  // Feedback 6, E: the bands, then every level once with one width, then the words. Lines lie on whole device pixels, so all look equally strong.
+  const {x1,x2}=span(a,b),dpr=ctx.getTransform().a||1,dev=Math.max(1,Math.round(w*dpr)),line=dev/dpr,snapY=y=>(Math.round(y*dpr-dev/2)+dev/2)/dpr;
+  const rows=C.fibLevels(d).map(l=>({l,y:geo.yAt(l.price)})),size=Math.max(8,s.textSize-2);
+  if(s.fill){
+   ctx.save();ctx.globalAlpha=1;
+   rows.forEach(({l,y},n)=>{if(!n)return;const yp=rows[n-1].y;ctx.fillStyle=rgba(l.color,Math.min(1,s.fillOpacity*(n%2?.7:1.2)));ctx.fillRect(x1,Math.min(y,yp),x2-x1,Math.abs(y-yp));});
+   ctx.restore();
+  }
+  ctx.lineWidth=line;for(const {l,y} of rows){ctx.strokeStyle=l.color;segment(ctx,x1,snapY(y),x2,snapY(y));}
+  ctx.font=`${size}px ui-monospace,monospace`;ctx.textAlign='left';ctx.setLineDash([]);ctx.lineJoin='round';
+  for(const r of C.fibLayout(d,{L:geo.left,R:geo.left+geo.innerW,T:geo.top,B:geo.bottom,x1,x2,yAt:geo.yAt,width:text=>ctx.measureText(text).width,size,line,fmt})){
+   if(r.middle){ctx.strokeStyle='rgba(198,210,223,.95)';ctx.lineWidth=5;ctx.strokeText(r.text,r.x,r.y);}   // on the line: the ground shows around the words
+   ctx.fillStyle=r.color;ctx.fillText(r.text,r.x,r.y);
+  }
  }
  else if(d.type==='measure'){
   const dp=d.pts[1].p-d.pts[0].p,pct=d.pts[0].p?dp/d.pts[0].p*100:0,bars=Math.round((indexOfTime(d.pts[1].t)+d.pts[1].d)-(indexOfTime(d.pts[0].t)+d.pts[0].d));
@@ -4502,9 +4612,7 @@ function paintAll(ctx,list){
  ctx.save();ctx.beginPath();ctx.rect(geo.left,geo.top,geo.innerW,geo.innerH);ctx.clip();
  for(const d of list)paint(ctx,d,d===draft||d.id===selected);
  ctx.restore();
- for(const d of list){   // price labels on the axis for horizontal levels
-  if(d.type!=='hline')continue;const p=toPx(d.pts[0]);if(p&&p.y>=geo.top&&p.y<=geo.bottom)axisPill(ctx,p.y,fmt(d.pts[0].p),d.color);
- }
+ axisLabels(ctx,list);
 }
 // Magnet marker: a ring on the exact value and a tag with its name and price (shown before the click, A2).
 function paintMarker(ctx){
@@ -4540,13 +4648,13 @@ function render(ctx,g,ctxInfo){
 }
 
 /* ---- interaction ---------------------------------------------------- */
-function newDrawing(pt){return {id:newId(),type:armed.type,pts:TWO(armed.type)?[pt,{...pt}]:[pt],...lookOf(armed),text:'',locked:false};}
+function newDrawing(pt){return {id:newId(),type:armed.type,pts:TWO(armed.type)?[pt,{...pt}]:[pt],...lookOf(armed),text:armed.text,locked:false};}
 function disarm(){tool='cursor';armed=null;snap=axis=null;document.body.classList.remove('drawing-active');}
 function setTool(next){
  if(next!=='cursor'&&!C.POINTS.has(next))return;
  closeSettings(true);closeEditor();togglePresets(false);
  disarm();draft=null;drag=null;
- if(next!=='cursor'){tool=lastType=next;selected=null;armed={type:next,...lookFor(next),text:''};hidden=false;document.body.classList.add('drawing-active');document.body.classList.remove('draw-hover');}
+ if(next!=='cursor'){tool=lastType=next;selected=null;armed={type:next,text:'',...lookFor(next)};hidden=false;document.body.classList.add('drawing-active');document.body.classList.remove('draw-hover');}
  refresh();paintLayer();
 }
 function add(d){
@@ -4563,7 +4671,7 @@ function openEditor(pt,existing){
  closeEditor();const p=toPx(pt);if(!p)return;
  const id=existing?.id,box=document.createElement('input');
  editor=box;box.id='drawTextInput';box.className='draw-text-input draw-ui';box.maxLength=C.LIMITS.text;
- box.placeholder=t('drawTextPrompt');box.setAttribute('aria-label',t('drawTextPrompt'));box.value=existing?.text||'';
+ box.placeholder=t('drawTextPrompt');box.setAttribute('aria-label',t('drawTextPrompt'));box.value=(existing||armed)?.text||'';
  box.style.left=Math.round(p.x)+'px';box.style.top=Math.round(p.y-16)+'px';
  $('chartBox').appendChild(box);box.focus();
  box.done=ok=>{
@@ -4575,7 +4683,7 @@ function openEditor(pt,existing){
    commit();
   }else refresh();
  };
- box.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')box.done(true);else if(e.key==='Escape')box.done(false);});
+ box.addEventListener('keydown',e=>{e.stopPropagation();if(composing(e))return;if(e.key==='Enter')box.done(true);else if(e.key==='Escape')box.done(false);});
  box.addEventListener('blur',()=>box.done(true));
 }
 function closeEditor(){const e=editor;editor=null;e?.remove();}
@@ -4637,6 +4745,13 @@ function update(){
  else snap=null;
  paintLayer();
 }
+// The words of a level that had no room, and the price of a horizontal line, as the title of the chart while the pointer is on it.
+function hoverTitle(){
+ const d=pointer?.over&&!drag&&tool==='cursor'&&inPlot(pointer)?topmost(pointer):null;let s='';
+ if(d?.type==='fib'){const near=C.fibLevels(d).map(l=>({l,off:Math.abs(geo.yAt(l.price)-pointer.y)})).sort((m,n)=>m.off-n.off)[0];if(near?.off<6)s=C.fibLabel(near.l,d.style,fmt);}
+ else if(d?.type==='hline')s=fmt(d.pts[0].p);
+ if($('chart').title!==s)$('chart').title=s;
+}
 function onMove(evt){
  if(!geo||!info||evt.isPrimary===false)return;
  track(evt);
@@ -4646,6 +4761,7 @@ function onMove(evt){
  if(tool==='cursor'&&!drag)document.body.classList.toggle('draw-hover',!!pointer.over&&!evt.buttons&&inPlot(pointer)&&!!topmost(pointer));
  if(tool!=='cursor'||drag||snap)update();
  if(selected)syncTip();
+ hoverTitle();
 }
 function onUp(){
  const was=drag;drag=null;if(!was)return;
@@ -4712,6 +4828,7 @@ function el(tag,props={},...kids){
 function iconButton(id,labelKey,path,fn,cls='draw-btn'){const b=el('button',{type:'button',className:cls,innerHTML:icon(path),data:{label:labelKey},on:{click:fn}});if(id)b.id=id;return b;}
 const options=(sel,list,value)=>{sel.replaceChildren(...list.map(([v,text])=>el('option',{value:v,textContent:text})));sel.value=value;};
 const DASH_LABEL=()=>[['solid','── '+t('drawSolid')],['dashed','╌╌ '+t('drawDashed')],['dotted','┈┈ '+t('drawDotted')]];
+const SIDE_NAMES=()=>[['left',t('drawLeft')],['center',t('drawCenter')],['right',t('drawRight')]],HEIGHT_NAMES=()=>[['top',t('drawTop')],['middle',t('drawMiddle')],['bottom',t('drawBottom')]];
 const widths=w=>[...new Set([1,2,3,4,5,6,w])].sort((a,b)=>a-b).map(v=>[String(v),v+' px']);
 
 /* ---- floating toolbar next to the drawing (A11) and presets (A8) -------- */
@@ -4719,8 +4836,7 @@ let bar=null,ui=null;
 function buildBar(){
  const live=(fn)=>({input:e=>changeLook(l=>fn(l,e.target.value),false),change:e=>changeLook(l=>fn(l,e.target.value))});
  ui={
-  preset:el('select',{id:'drawPresetSelect',data:{label:'drawPreset'},on:{change:e=>pickPreset(e.target.value)}}),
-  manage:iconButton('drawPresetManage','drawPresetManage',ICON.more,()=>togglePresets()),
+  manage:el('button',{type:'button',id:'drawPresetManage',className:'draw-tpl',data:{label:'drawTplTip'},on:{click:()=>togglePresets('drawPresetManage')}},el('span'),el('i',{innerHTML:icon(ICON.more)})),
   color:el('input',{type:'color',id:'drawLineColor',data:{label:'drawLineColor'},on:live((l,v)=>{l.color=v;})}),
   fill:el('input',{type:'color',id:'drawFillColor',data:{label:'drawFillColor'},on:live((l,v)=>{l.style.fillColor=v;l.style.fill=true;})}),
   width:el('select',{id:'drawWidth',data:{label:'drawWidth'},on:{change:e=>changeLook(l=>{l.style.width=Number(e.target.value);})}}),
@@ -4730,47 +4846,144 @@ function buildBar(){
   lock:iconButton('drawLock','drawLock',ICON.lock,()=>{const d=chosenItem();if(d){d.locked=!d.locked;commit();}}),
   copy:iconButton('drawDuplicate','drawDuplicate',ICON.copy,duplicate),
   del:iconButton('drawDelete','drawDelete',ICON.trash,removeSelected),
-  name:el('input',{id:'drawPresetName',type:'text',maxLength:C.LIMITS.name,data:{label:'drawPresetName'}}),
-  save:el('button',{type:'button',id:'drawPresetSave',data:{text:'drawPresetSave',label:'drawPresetSaveTip'},on:{click:()=>storePreset()}}),
-  rename:el('button',{type:'button',id:'drawPresetRename',data:{text:'drawPresetRename'},on:{click:()=>{const id=panelId,name=ui.name.value;changePresets(s=>C.renamePreset(s,id,name));}}}),
-  remove:el('button',{type:'button',id:'drawPresetDelete',data:{text:'drawPresetDelete'},on:{click:()=>{const id=panelId;changePresets(s=>C.deletePreset(s,id),()=>{chosen.delete(target()?.type);panelId=null;ui.name.value='';});}}}),
-  def:el('input',{type:'checkbox',id:'drawPresetDefault',on:{change:e=>{const id=panelId,on=e.target.checked;changePresets(s=>C.setDefaultPreset(s,id,on));}}}),
  };
- ui.name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();storePreset();}});
- ui.panel=el('div',{id:'drawPresetPanel',className:'draw-preset-panel',hidden:true},
-  el('div',{className:'draw-row'},ui.name,ui.save),el('div',{className:'draw-row'},ui.rename,ui.remove),
-  el('label',{className:'draw-check'},ui.def,el('span',{data:{text:'drawPresetDefault'}})));
- bar=el('div',{id:'drawBar',className:'draw-bar draw-ui',hidden:true,data:{label:'drawBar'}},ui.preset,ui.manage,ui.color,ui.fill,ui.width,ui.dash,ui.text,ui.settings,ui.lock,ui.copy,ui.del,ui.panel);
+ ui.manage.setAttribute('aria-haspopup','dialog');ui.manage.setAttribute('aria-expanded','false');
+ buildTemplates();
+ bar=el('div',{id:'drawBar',className:'draw-bar draw-ui',hidden:true,data:{label:'drawBar'}},ui.manage,ui.color,ui.fill,ui.width,ui.dash,ui.text,ui.settings,ui.lock,ui.copy,ui.del);
  bar.setAttribute('role','toolbar');
- bar.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!ui.panel.hidden){e.stopPropagation();togglePresets(false);ui.manage.focus();}
-  else if(e.target===ui.name)e.stopPropagation();
- });
  return bar;
 }
 // The preset the look matches (the last picked one first); '' = a look of its own.
-function matching(d){const own=presets.presets.filter(p=>p.tool===d.type),last=own.find(p=>p.id===chosen.get(d.type));return last&&C.sameLook(last,d)?last:own.find(p=>C.sameLook(p,d));}
-const presetId=()=>{const d=shown(target());return d&&(matching(d)?.id||chosen.get(d.type));};
-// The open panel stays on the preset it was opened for (or that was picked or saved in it), never on another one with the same look.
-let panelId=null;
-const presetNow=()=>presets.presets.find(p=>p.id===panelId);
-function pickPreset(id){
- const p=presets.presets.find(x=>x.id===id),d=target();if(!p||!d||p.tool!==d.type){syncBar();return;}
- chosen.set(d.type,id);panelId=id;ui.name.value=p.name;changeLook(l=>Object.assign(l,lookOf(p)));
+function matching(d){
+ const same=p=>C.sameLook(p,d)&&(!p.text||p.text===d.text),own=presets.presets.filter(p=>p.tool===d.type),last=own.find(p=>p.id===chosen.get(d.type));
+ return last&&same(last)?last:own.find(same);
 }
-function storePreset(){const d=shown(target()),name=ui.name.value,id='p'+newId();if(d)changePresets(s=>C.savePreset(s,d.type,name,lookOf(d),id),r=>{chosen.set(d.type,r.id);panelId=r.id;notice('drawPresetSaved','success');});}
-function togglePresets(open=ui.panel.hidden){
- if(open===!ui.panel.hidden)return;
- ui.panel.hidden=!open;ui.manage.setAttribute('aria-expanded',String(open));
- if(open){panelId=presetId();ui.name.value=presetNow()?.name||'';syncBar();placeBar();ui.name.focus();}
+/** One undo step; the drawing gets copies, so a later change of the template never reaches it. The text is replaced only by a template that has one. */
+function applyLook(look){
+ const d=target();if(!d)return;const text=look.text||null,copy=lookOf(look);
+ if(dlg){editPreview(l=>Object.assign(l,copy,text?{text}:{}));renderSettings();return;}
+ if(text){d.text=text;if(draft&&armed)armed.text=text;}
+ changeLook(l=>Object.assign(l,copy));
+}
+
+/* ---- templates: one menu, opened from the floating toolbar and from the settings (Feedback 6, B) ----
+ * mode 'list' = apply / default / rename / delete, 'save' = "Save as". The menu belongs to the drawing (or tool) it was opened for: it closes when another
+ * one is selected. What is saved is what is on screen at that moment, also while the settings are open. */
+let tpl=null;                                              // {opener, of, mode, name, text, note:{text,bad,undo}, taken, renaming}
+const tplOf=()=>{const d=target();return d?(d.id&&!draft?d.id:'new')+' '+d.type:'';};
+const tplNow=id=>presets.presets.find(p=>p.id===id);
+const TPL_ERROR=e=>t('drawTpl_'+e);
+function buildTemplates(){
+ ui.panel=el('div',{id:'drawPresetPanel',className:'draw-preset-panel draw-ui',hidden:true});
+ ui.panel.setAttribute('role','dialog');
+ ui.panel.addEventListener('keydown',e=>{
+  e.stopPropagation();                                     // chart and drawing keys never act through the menu
+  if(e.key!=='Escape'||composing(e))return;
+  e.preventDefault();
+  if(tpl.renaming)renderTemplates({renaming:null},`[data-id="${tpl.renaming}"] [data-act=rename]`);
+  else if(tpl.mode==='save')renderTemplates({mode:'list',taken:null,note:null},'#drawPresetSaveAs');
+  else closeTemplates(true);
+ });
+ document.body.append(ui.panel);
+ document.addEventListener('pointerdown',e=>{if(tpl&&!ui.panel.contains(e.target)&&!$(tpl.opener)?.contains(e.target))closeTemplates();},true);
+ window.addEventListener('resize',()=>{if(tpl)placeTemplates();});
+}
+function togglePresets(opener){                             // false = close
+ const again=tpl?.opener===opener;closeTemplates();
+ if(!opener||again||!target())return;
+ readPresets();tpl={opener,of:tplOf(),mode:'list',name:'',text:false,note:null,taken:null,renaming:null};
+ $(opener).setAttribute('aria-expanded','true');ui.panel.hidden=false;renderTemplates({},'button:not(:disabled)');
+}
+function closeTemplates(focus=false){
+ if(!tpl)return;
+ const b=$(tpl.opener);tpl=null;ui.panel.hidden=true;ui.panel.replaceChildren();b?.setAttribute('aria-expanded','false');if(focus)b?.focus();
+}
+function placeTemplates(){
+ const b=$(tpl.opener);if(!b)return closeTemplates();
+ const r=b.getBoundingClientRect(),w=ui.panel.offsetWidth,h=ui.panel.offsetHeight,below=r.bottom+5;
+ ui.panel.style.left=Math.round(Math.max(8,Math.min(innerWidth-w-8,r.left)))+'px';
+ ui.panel.style.top=Math.round(Math.max(8,below+h+8<=innerHeight?below:r.top-h-5>=8?r.top-h-5:innerHeight-h-8))+'px';
+}
+/** Run a change of the store; on failure say why in the menu. */
+function tplChange(fn,note,late){
+ const r=changePresets(fn,late);
+ if(r.error)renderTemplates({note:{text:TPL_ERROR(r.error),bad:true},renaming:['gone','changed'].includes(r.error)?null:tpl.renaming});
+ else{syncBar();renderTemplates({renaming:null,note:note||null});}
+ return r;
+}
+function saveTemplate(replace=null){
+ const d=shown(target()),id='p'+newId(),opts={text:tpl.text?d.text:'',replace},look=lookOf(d),{name}=tpl;
+ const r=changePresets(s=>C.savePreset(s,d.type,name,look,id,opts),s=>C.savePreset(s,d.type,name,look,id,{...opts,again:true}));
+ if(r.error){
+  renderTemplates({note:{text:TPL_ERROR(r.error),bad:true},taken:['exists','changed'].includes(r.error)?tplNow(r.id):null},'#drawPresetName');return;
+ }
+ chosen.set(d.type,r.id);syncBar();renderTemplates({mode:'list',taken:null,note:{text:t('drawTplSaved',{name:tplNow(r.id)?.name||name})}},`[data-id="${r.id}"] [data-act=apply]`);
+}
+function renderTemplates(change={},focus=null){
+ if(!tpl)return;Object.assign(tpl,change);
+ const d=shown(target()),name=t(TOOLS.find(x=>x[0]===d.type)[1]).replace(/\s*\(.*\)$/,''),own=presets.presets.filter(p=>p.tool===d.type),active=matching(d)?.id,rows=[];
+ const button=(id,key,fn,props={})=>el('button',{type:'button',id,textContent:t(key),on:{click:fn},...props});
+ const act=(p,key,path,fn,extra={})=>el('button',{type:'button',className:'draw-btn',innerHTML:icon(path),label:t(key)+': '+p.name,data:{act:extra.act},on:{click:fn}});
+ const field=(id,value,submit,input)=>el('input',{type:'text',id,value,label:t('drawTplName'),placeholder:t('drawTplName'),autocomplete:'off',spellcheck:false,on:{input:e=>input(e.target.value),
+  keydown:e=>{if(e.key==='Enter'&&!composing(e)){e.preventDefault();if(!e.repeat)submit();}}}});
+ if(tpl.mode==='save'){
+  const count=el('output',{className:'draw-count'}),counted=()=>{const n=[...tpl.name.trim().normalize('NFC')].length;count.textContent=n+' / '+C.LIMITS.name;count.classList.toggle('bad',n>C.LIMITS.name);};counted();
+  const input=field('drawPresetName',tpl.name,()=>saveTemplate(),v=>{tpl.name=v;counted();if(tpl.taken||tpl.note){tpl.taken=tpl.note=null;ui.panel.querySelector('#drawPresetReplace')?.remove();ui.panel.querySelector('#drawPresetState').hidden=true;}});
+  const can=el('canvas',{id:'drawPresetPreview',label:t('drawTplPreview')});can.setAttribute('role','img');
+  rows.push(el('div',{className:'draw-row'},input,count),
+   d.type!=='measure'&&d.text?el('label',{className:'draw-check'},el('input',{type:'checkbox',id:'drawPresetText',checked:tpl.text,on:{change:e=>{tpl.text=e.target.checked;preview(can,shown(target()));}}}),el('span',{textContent:t('drawTplText')})):null,can,state(),
+   el('div',{className:'draw-row end'},tpl.taken?button('drawPresetReplace','drawTplReplace',()=>saveTemplate(tpl.taken)):null,button('drawPresetCancel','drawTplCancel',()=>renderTemplates({mode:'list',taken:null,note:null},'#drawPresetSaveAs')),button('drawPresetSave','drawTplSave',()=>saveTemplate(),{className:'ok'})));
+  ui.panel.replaceChildren(head(t('drawTplSaveAs')+' '+name),...rows.filter(Boolean));preview(can,d);
+ }else{
+  const list=el('ul',{id:'drawPresetList'},...own.map(p=>{
+   const li=el('li',{data:{id:p.id}});
+   if(tpl.renaming===p.id){
+    let v=p.name;const go=()=>tplChange(s=>C.renamePreset(s,p.id,v,p));
+    li.append(field('drawPresetRename',v,go,x=>{v=x;}),button('drawPresetRenameOk','drawOk',go,{className:'ok'}));return li;
+   }
+   const use=el('button',{type:'button',className:'draw-tpl-name',textContent:p.name,title:p.name,data:{act:'apply'},on:{click:()=>{chosen.set(d.type,p.id);applyLook(p);closeTemplates(true);}}});use.setAttribute('aria-pressed',String(p.id===active));
+   const star=act(p,'drawTplDefault',ICON.star,()=>{tplChange(s=>C.setDefaultPreset(s,p.id,!p.def));ui.panel.querySelector(`[data-id="${p.id}"] [data-act=default]`)?.focus();},{act:'default'});star.setAttribute('aria-pressed',String(p.def));
+   li.append(use,star,act(p,'drawTplRename',ICON.pen,()=>renderTemplates({renaming:p.id,note:null},'#drawPresetRename'),{act:'rename'}),
+    act(p,'drawTplDelete',ICON.trash,()=>{const at=presets.presets.findIndex(x=>x.id===p.id);tplChange(s=>C.deletePreset(s,p.id,p),{text:t('drawTplDeleted',{name:p.name}),undo:()=>tplChange(s=>C.restorePreset(s,p,at))});ui.panel.querySelector('#drawPresetUndo,button')?.focus();},{act:'delete'}));
+   return li;
+  }));
+  rows.push(button('drawPresetSaveAs','drawTplSaveAs',()=>renderTemplates({mode:'save',name:'',text:false,note:null,taken:null},'#drawPresetName')),
+   button('drawPresetApplyDefault','drawTplApplyDefault',()=>{const p=C.defaultPreset(presets,d.type);applyLook(p||C.defaultLook(d.type));if(p)chosen.set(d.type,p.id);closeTemplates(true);}),
+   own.length?list:el('p',{className:'draw-hint',textContent:t('drawTplEmpty')}),state());
+  ui.panel.replaceChildren(head(t('drawTpl')+' · '+name),...rows);
+ }
+ placeTemplates();
+ if(focus)ui.panel.querySelector(focus)?.focus();
+ function head(text){ui.panel.setAttribute('aria-label',text);return el('h4',{textContent:text});}
+ function state(){   // what just happened, and as long as it is true that the browser has not stored it
+  const lost=waiting.has(PRESETS),n=tpl.note,box=el('div',{id:'drawPresetState',className:'draw-state',hidden:!n&&!lost});box.setAttribute('role','status');box.classList.toggle('bad',!!n?.bad||lost);
+  if(n&&!(lost&&!n.bad&&!n.undo))box.append(el('span',{textContent:n.text}));
+  if(n?.undo)box.append(button('drawPresetUndo','drawTplUndo',n.undo));
+  if(lost)box.append(el('span',{textContent:t('drawTplUnsaved')}),button('drawPresetRetry','drawTplRetry',()=>{retrySaving();readPresets();syncBar();renderTemplates({note:null},'#drawPresetRetry,button');}));
+  return box;
+ }
+}
+/** The drawing itself, scaled into the picture; a tool without a drawing yet shows its look on a plain sample, without prices. */
+function preview(can,d){
+ const W=236,H=92,dpr=Math.min(devicePixelRatio||1,2),kept=[geo,info,map,mapFor];can.width=W*dpr;can.height=H*dpr;can.style.width=W+'px';can.style.height=H+'px';
+ const ctx=can.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#c6d2df';ctx.fillRect(0,0,W,H);
+ const real=!!d.pts,it={...clone(d),id:'preview',text:tpl.text||d.type==='text'?d.text||t('drawText').replace(/\s*\(.*\)$/,''):''};
+ if(!real){it.pts=[{t:'a',d:0,p:1},{t:'b',d:0,p:0}].slice(0,C.POINTS.get(d.type));if(it.style.showPrice)it.style.showPrice=false;info={candles:[{time:'a',high:1,low:0,close:1},{time:'b',high:1,low:0,close:0}],current:1};}
+ try{
+  const at=it.pts.map(p=>indexOfTime(p.t)+p.d),ps=[...it.pts.map(p=>p.p),...(it.type==='fib'?C.fibLevels(it).map(l=>l.price):[])];
+  if(at.every(Number.isFinite)){
+   const i0=Math.min(...at),i1=Math.max(...at),lo=Math.min(...ps),hi=Math.max(...ps),one=it.pts.length<2,f=(v,a,b,x,y)=>b!==a?x+(v-a)/(b-a)*(y-x):(x+y)/2;
+   geo={left:0,top:0,innerW:W,innerH:H,w:W,h:H,right:0,bottom:H,step:8,xAt:i=>one&&it.type==='text'?16:f(i,i0,i1,16,W-16),yAt:p=>f(p,hi,lo,20,H-14)};
+   paint(ctx,it,false);
+  }
+ }finally{[geo,info,map,mapFor]=kept;textBox.delete('preview');}
 }
 const setValue=(n,v)=>{if(n.value!==v)n.value=v;};
 function syncBar(){
  const d=shown(target()),it=draft?undefined:chosenItem();
- if(!d||d.type===undefined){bar.hidden=true;ui.panel.hidden=true;return;}
- const own=presets.presets.filter(p=>p.tool===d.type),sig=[lang(),d.type,...own.map(p=>p.id+p.name+p.def)].join('\n');
- if(ui.preset.dataset.sig!==sig){ui.preset.dataset.sig=sig;options(ui.preset,[['',t('drawPresetNone')],...own.map(p=>[p.id,(p.def?'★ ':'')+p.name])],'');}
- setValue(ui.preset,matching(d)?.id||'');
+ if(tpl&&tpl.of!==tplOf())closeTemplates();
+ if(!d||d.type===undefined){bar.hidden=true;return;}
+ const name=matching(d)?.name||t('drawTpl'),word=ui.manage.firstChild;if(word.textContent!==name)word.textContent=name;
  setValue(ui.color,d.color);ui.color.hidden=d.type==='measure';
  ui.fill.hidden=d.type!=='rect';if(d.type==='rect')setValue(ui.fill,d.style.fillColor||d.color);
  ui.width.hidden=ui.dash.hidden=d.type==='text';
@@ -4778,10 +4991,7 @@ function syncBar(){
  ui.text.hidden=d.type==='measure'||!it;
  ui.lock.hidden=ui.copy.hidden=ui.del.hidden=!it;
  if(it){ui.lock.setAttribute('aria-pressed',String(it.locked));ui.lock.dataset.label=it.locked?'drawUnlock':'drawLock';ui.del.disabled=it.locked;}
- const p=presetNow();ui.rename.disabled=ui.remove.disabled=ui.def.disabled=!p;ui.def.checked=!!p?.def;
  for(const n of [bar,...bar.querySelectorAll('[data-label]')]){const s=t(n.dataset.label);if(n.getAttribute('aria-label')!==s){n.setAttribute('aria-label',s);if(n!==bar)n.title=s;}}
- for(const n of bar.querySelectorAll('[data-text]'))n.textContent=t(n.dataset.text);
- ui.name.placeholder=t('drawPresetName');
 }
 function bounds(d){
  const ps=points(d);if(!ps)return null;const [a,b=a]=ps,r=span(a,b);
@@ -4811,7 +5021,6 @@ function placeBar(){
  const seen=box&&box.x2>=area.left&&box.x1<=area.right&&box.y2>=area.top&&box.y1<=area.bottom,p=seen?C.barPosition(box,w,h,area,dock):dock;
  const x=Math.round(Math.max(0,Math.min(p.x,geo.w-w-2)))+'px',y=Math.round(p.y)+'px';
  if(bar.style.left!==x)bar.style.left=x;if(bar.style.top!==y)bar.style.top=y;
- bar.classList.toggle('up',p.y>geo.h/2);
  barBox={x:parseFloat(x),y:parseFloat(y),w,h};syncTip();
 }
 
@@ -4844,6 +5053,7 @@ function editPreview(fn){
 }
 function closeSettings(ok){
  if(!dlg)return;
+ if(tpl?.opener==='drawSettingsTemplates')closeTemplates();
  const d=dlgTarget(),edited=ok&&d?shown(d):null,{box}=dlg,inside=box.contains(document.activeElement);dlg=null;box.close();box.remove();
  if(edited){
   if(d.type==='text'&&!edited.text)edited.text=d.text;   // an empty note would be invisible
@@ -4873,8 +5083,8 @@ function renderSettings(){
    page.push(area,el('p',{className:'draw-hint',textContent:t('drawTextHint')}));}
   page.push(row('drawTextSize',select('drawTextSize',[...new Set([8,10,12,14,16,20,24,28,36,48,s.textSize])].sort((a,b)=>a-b).map(v=>[String(v),v+' px']),String(s.textSize),(l,v)=>{l.style.textSize=Number(v);}),
    colour('drawTextColor',s.textColor||d.color,(l,v)=>{if(d.type==='text'){l.color=v;l.style.textColor='';}else l.style.textColor=v;})));
-  if(s.textH)page.push(row('drawTextPos',select('drawTextPos',[['left',t('drawLeft')],['center',t('drawCenter')],['right',t('drawRight')]],s.textH,(l,v)=>{l.style.textH=v;}),
-   select('drawTextPos',[['top',t('drawTop')],['middle',t('drawMiddle')],['bottom',t('drawBottom')]],s.textV,(l,v)=>{l.style.textV=v;})));
+  if(s.textH)page.push(row('drawTextPos',select('drawTextPos',SIDE_NAMES(),s.textH,(l,v)=>{l.style.textH=v;}),
+   select('drawTextPos',HEIGHT_NAMES(),s.textV,(l,v)=>{l.style.textV=v;})));
   if(d.type==='text')page.push(el('div',{className:'draw-field'},check('drawFill',s.fill,(l,v)=>{l.style.fill=v;}),el('div',{className:'draw-row'},colour('drawFillColor',s.fillColor,(l,v)=>{l.style.fillColor=v;}),...percent('drawFillOpacity',s.fillOpacity,(l,v)=>{l.style.fillOpacity=v;}))));
  }else{
   const table=el('div',{className:'draw-levels'});
@@ -4888,7 +5098,8 @@ function renderSettings(){
   page.push(table,el('div',{className:'draw-row'},
    el('button',{type:'button',id:'drawLevelAdd',textContent:'+ '+t('drawLevelAdd'),disabled:s.levels.length>=C.LIMITS.levels,on:{click:()=>{edit(l=>{l.style.levels.push({id:'l'+newId(),v:1.414,on:true,color:'',text:''});});renderSettings();const rows=box.querySelectorAll('.draw-level'),f=rows[rows.length-1].querySelector('input.mono');f.focus();f.select();}}}),
    el('button',{type:'button',id:'drawOneColor',textContent:t('drawOneColor'),on:{click:()=>{edit(l=>l.style.levels.forEach(x=>{x.color='';}));renderSettings();}}})),
-   check('drawShowValue',s.showValue,(l,v)=>{l.style.showValue=v;}),check('drawShowPrice',s.showPrice,(l,v)=>{l.style.showPrice=v;}));
+   check('drawShowValue',s.showValue,(l,v)=>{l.style.showValue=v;}),check('drawShowPrice',s.showPrice,(l,v)=>{l.style.showPrice=v;}),
+   ...['fibLabel','fibText'].map(k=>{const label=k==='fibLabel'?'drawFibLabelPos':'drawFibTextPos';return row(label,select(label,SIDE_NAMES(),s[k+'H'],(l,v)=>{l.style[k+'H']=v;}),select(label,HEIGHT_NAMES(),s[k+'V'],(l,v)=>{l.style[k+'V']=v;}));}));
  }
  const tabs=(d.type==='text'?[['text','drawTabText']]:[['style','drawTabStyle'],...(d.type==='fib'?[['levels','drawTabLevels']]:[]),...(d.type==='measure'?[]:[['text','drawTabText']])]).map(([id,k])=>{
   const b=el('button',{type:'button',textContent:t(k),tabIndex:id===dlg.tab?0:-1,data:{tab:id},on:{click:()=>{dlg.tab=id;renderSettings();box.querySelector(`[data-tab="${id}"]`).focus();}}});b.setAttribute('role','tab');b.setAttribute('aria-selected',String(id===dlg.tab));return b;});
@@ -4900,7 +5111,8 @@ function renderSettings(){
  const list=el('div',{className:'draw-tabs'},...tabs);list.setAttribute('role','tablist');
  const panel=el('div',{className:'draw-page'},...page);panel.setAttribute('role','tabpanel');
  const form=el('form',{on:{submit:e=>{e.preventDefault();closeSettings(true);}}},head,list,panel,el('footer',{},
-  el('button',{type:'button',id:'drawReset',textContent:t('drawReset'),on:{click:()=>{edit(l=>Object.assign(l,C.defaultLook(d.type)));renderSettings();}}}),el('span'),
+  el('button',{type:'button',id:'drawReset',textContent:t('drawReset'),on:{click:()=>{edit(l=>Object.assign(l,C.defaultLook(d.type)));renderSettings();}}}),
+  el('button',{type:'button',id:'drawSettingsTemplates',textContent:t('drawTpl'),title:t('drawTplTip'),on:{click:()=>togglePresets('drawSettingsTemplates')}}),el('span'),
   el('button',{type:'button',id:'drawSettingsCancel',textContent:t('drawCancel'),on:{click:()=>closeSettings(false)}}),
   el('button',{type:'submit',id:'drawSettingsOk',className:'ok',textContent:t('drawOk')})));
  box.replaceChildren(form);
@@ -4941,7 +5153,7 @@ function buildToolbar(){
  window.addEventListener('resize',()=>{if(dlg)moveBox(dlg.box,dlg.box.offsetLeft,dlg.box.offsetTop);});
  window.addEventListener('storage',onStorage);
  document.addEventListener('keydown',onKey);
- $('languageSelect')?.addEventListener('change',()=>{syncToolbar();if(dlg)renderSettings();});
+ $('languageSelect')?.addEventListener('change',()=>{syncToolbar();if(dlg)renderSettings();renderTemplates();});
  syncToolbar();
 }
 // The switch in the overlays row (settings.js loads after this file, so it is wired once the page is complete).
@@ -4962,7 +5174,8 @@ function syncToolbar(){
  tools.dataset.count=String(items.length);
  syncBar();placeBar();
 }
-const gutter=w=>w<480?34:42;
+// Where the plot may begin: right of the toolbar as it is laid out now (0 while it is switched off).
+const gutter=()=>{const b=$('drawTools');return b?b.offsetLeft+b.offsetWidth:0;};
 
 window.MSASDraw={render,gutter,
  // Narrow read-only surface for tests and diagnostics.
@@ -6407,9 +6620,9 @@ function updateChip(){
  const same=events.filter(x=>x.at===e.at),ids=same.map(x=>x.id).join(','),name=(same.length>1?same.length+'× ':'')+e.title;
  if(open?.chip&&chip.dataset.eventIds!==ids)close();   // never describe a release the chip no longer names
  chip.hidden=false;chip.dataset.eventIds=ids;
- const left=geo.left+geo.innerW+3;
- chip.style.left=left+'px';chip.style.top=(geo.bottom+8)+'px';chip.style.maxWidth=Math.max(60,geo.w-left-3)+'px';
- chip.classList.toggle('narrow',geo.w-left<150);      // no room for a readable name: the countdown only, the name stays in the tooltip
+ // In the free strip under the times, at the right edge: it covers neither a time nor the name of the clock.
+ chip.style.right='4px';chip.style.top=(geo.h-23)+'px';chip.style.maxWidth=Math.min(220,geo.w/2)+'px';
+ chip.classList.toggle('narrow',geo.w<480);           // no room for a readable name: the countdown only, the name stays in the tooltip
  const d=duration(e.at-Date.now());
  setText(chip.firstChild,name);setText(chip.lastChild,duration(e.at-Date.now(),'s'));
  chip.classList.toggle('soon',e.at-Date.now()<900000);
@@ -6529,15 +6742,14 @@ const THEME=window.MSASChartTheme;
 const PROJ=window.MsasReversalProjection;   // ONE active Major reversal (feedback LOG-01): static/reversal_projection.js
 const FVGP=window.MsasFvgProjection;        // FVG display eligibility (Feedback 2 slide 5): static/fvg_projection.js
 const MT=window.MSASMarketTime;               // New York clock (Feedback 5 F4a): static/market_time.js. Display only: candles keep their source time
-const LBL=window.MsasChartLabels;           // gutter badge stacking (feedback UI-05 / T29): static/chart_labels.js
+const LBL=window.MsasChartLabels;           // badge stacking on the price axis (feedback UI-05 / T29): static/chart_labels.js
 if(!I||!THEME||!PROJ||!FVGP||!LBL||!MT)throw Error('Missing MSAS UI localization, chart theme, reversal/FVG projection, label or market time module.');
 const $=id=>document.getElementById(id);
 // Data is imported using the local MSAS API; offline standalone installs a same-origin browser adapter.
 let datasetId='btcusd-sample', datasetDetails=null, fileWaiting=null;
 // toLocaleString looks the locale up on every call; one kept formatter gives the same text about 50 times faster.
 const fixedFormat=(min,max)=>{const f=new Intl.NumberFormat('en-US',{minimumFractionDigits:min,maximumFractionDigits:max});return n=>f.format(Number(n));};
-const number=fixedFormat(2,2),pivotPrice=fixedFormat(2,6),compactFormat=fixedFormat(0,3);
-const compact=n=>compactFormat(Math.round(n));
+const volumeText=fixedFormat(2,2),pivotPrice=fixedFormat(2,8);
 // Write a text only when it changed: an unchanged element costs no style, layout or screen-reader work.
 const putText=(id,text)=>{const el=$(id);if(el.textContent!==text)el.textContent=text;};
 // Every time on the page goes through the clock of the dataset: New York time, or the date of a daily candle, or the written clock when the zone is unknown.
@@ -6597,7 +6809,6 @@ const PAUSE_ICON='<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="1
 const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 let candles=[],analysis=null,current=0,playing=false,source='',speed=1,acc=0,lastFrame=0,request=null;
 let cache=new Map(),hover=null,geo=null,transition=null,fvgDrawn=[];
-const GUTTER=104;                 // px of badge gutter right of the candle area (UI-05); 0 below 760 px canvas width
 let ann=null,lastBadges=null;     // what the last frame drew for the active reversal / the badge stack (diagnostics + tests)
 // Display preferences live in static/settings.js (localStorage msas.prefs.v1). They only change drawing.
 // Fallback keeps the page working if settings.js is not shipped (e.g. an older staged payload).
@@ -6613,7 +6824,7 @@ let yManual=null,yContext='';
 const pointers=new Map();
 let feedSignature='',sourceMetaLine='';
 // Live mode: `candles` holds CLOSED candles only (engine input). The forming
-// candle lives in `livePartial` and is drawn as a ghost; it is never analysed.
+// candle lives in `livePartial` and is drawn like any other; it is never analysed.
 let liveMode=false,livePartial=null,revisions=0;   // revisions: corrected candles so far (a candle was replaced in place)
 const ease=x=>1-Math.pow(1-Math.max(0,Math.min(1,x)),3);
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -6705,6 +6916,10 @@ function warmReplay(own){
   if(own.size()<candles.length)warmReplay(own);
  });
 }
+// A running candle is taken only when it is whole and newer than the newest closed one, and never older than the one on screen: a late packet moves nothing
+// back. The same open time again is an update. Instants are compared, not texts.
+const instant=c=>RS.parseTime(c.time)?.ms??NaN;
+const runs=(c,shown)=>instant(c)>instant(candles.at(-1))&&!(shown&&instant(c)<instant(shown))&&['open','high','low','close'].every(k=>Number.isFinite(c[k]));
 function setError(message){$('errorbox').textContent=message||'';$('errorbox').classList.toggle('show',!!message);}
 function inferFrame(){return datasetDetails?.meta?.timeframe||'OHLC';}
 // The visible window: a constant number of slots (fixed candle width per zoom level), right edge = the newest
@@ -6733,7 +6948,7 @@ function rangeFor(index){
  let lo=Infinity,hi=-Infinity;
  for(let i=from;i<=sp.rightIndex;i++){lo=Math.min(lo,candles[i].low);hi=Math.max(hi,candles[i].high);}
  if(sp.ghost){lo=Math.min(lo,livePartial.low);hi=Math.max(hi,livePartial.high);}
- const s=Math.max(1,hi-lo);return {min:lo-s*.14,max:hi+s*.14};
+ const s=hi>lo?hi-lo:Math.abs(hi)*.001||1;return {min:lo-s*.14,max:hi+s*.14};   // the span of the prices themselves: a pair quoted at 0.00001 fills the plot too
 }
 function scaleAt(now){if(yManual)return yManual;if(!transition)return rangeFor(current);const f=reduced?1:ease((now-transition.started)/transition.duration);return {min:lerp(transition.from.min,transition.to.min,f),max:lerp(transition.from.max,transition.to.max,f)};}
 // `dirty`: something on the canvas changed. While a replay waits for its next candle only the scan line moves, and that is an element.
@@ -6826,7 +7041,7 @@ function updateStructureSnapshot(){
 // The O/H/L/C readout: the candle under the pointer, else the cursor candle. With the crosshair it is all a pointer move updates.
 function updateInspected(){
  const inspected=candleOf(pointer?hover:synced)||candles[current];
- for(const [id,k] of [['openVal','open'],['highVal','high'],['lowVal','low'],['closeVal','close']])putText(id,number(inspected[k]));
+ for(const [id,k] of [['openVal','open'],['highVal','high'],['lowVal','low'],['closeVal','close']])putText(id,dataPrice(inspected[k]));
 }
 function updateTop(){
  const replay=current<candles.length-1;
@@ -6834,7 +7049,7 @@ function updateTop(){
  putText('modeBadge',liveMode?[(provider==='simulated'?'SIMULATED FEED':provider),replay?t('replay'):(window.MSASSettings?.liveLabel?.()||t('live_'+(window.MSASLive?.status().status||'offline')))].join(' · '):'OFFLINE REPLAY');
  window.MSASLive?.view(liveMode&&replay);
  const c=candles[current],delta=c.close-c.open,pct=c.open?delta/c.open*100:0;
- putText('lastClose',number(c.close));putText('lastDelta',(pct>=0?'+':'')+pct.toFixed(2)+'%');$('lastDelta').classList.toggle('negative',pct<0);
+ putText('lastClose',dataPrice(c.close));putText('lastDelta',(pct>=0?'+':'')+pct.toFixed(2)+'%');$('lastDelta').classList.toggle('negative',pct<0);
  updateInspected();
  const sourceLine=t('metaCandles',{count:candles.length.toLocaleString('en-US')})+' · '+inferFrame()+' · '+(clock().known?'New York · '+MT.abbr(clock().instant(c.time)):t('zoneUnknown'))+(datasetDetails?.meta?.gaps?' · '+t('metaGap',{count:datasetDetails.meta.gaps}):'');
  putText('dataDetails',sourceLine);
@@ -7017,7 +7232,7 @@ function lastQuote(){
  const c=candles[current];
  let price=c.close,positive=c.close>=c.open,stale=null;
  if(liveMode&&current===candles.length-1){
-  if(livePartial&&livePartial.time>c.time&&Number.isFinite(livePartial.close)){price=livePartial.close;positive=livePartial.close>=livePartial.open;}
+  if(livePartial){price=livePartial.close;positive=livePartial.close>=livePartial.open;}
   const info=P.liveInfo?.();
   if(info){
    if(info.state==='error')return null;
@@ -7026,11 +7241,12 @@ function lastQuote(){
  }
  return {price,positive,stale};
 }
-const decimalsOf=v=>{const n=String(Number(Number(v).toPrecision(12)));if(/e/i.test(n))return 6;const i=n.indexOf('.');return i<0?0:Math.min(6,n.length-i-1);};
-// Label precision follows the data (at least 2 decimals, at most 6): 107.36 is never shown as 107.4.
+const decimalsOf=v=>{const [n,e=0]=String(Number(Number(v).toPrecision(12))).split('e'),i=n.indexOf('.');return Math.max(0,Math.min(8,(i<0?0:n.length-i-1)-e));};
+// Label precision follows the data (at least 2 decimals, at most 8): 107.36 is never shown as 107.4, nor 0.00001234 as 0.00.
 const priceFormats={};
 function closeDecimals(){let d=2;for(let i=Math.max(0,current-49);i<=current;i++)d=Math.max(d,decimalsOf(candles[i].close));return d;}
-function priceLabel(price,d=Math.max(decimalsOf(price),closeDecimals())){return (priceFormats[d]||=fixedFormat(d,d))(price);}
+function priceLabel(price,d=Math.max(decimalsOf(price),axisDecimals)){return (priceFormats[d]||=fixedFormat(d,d))(price);}
+const dataPrice=price=>priceLabel(price,Math.max(2,decimalsOf(price)));
 // Candle geometry in DEVICE pixels: integer body width (same parity as the wick), a gap of at least one device pixel
 // once a slot is wide enough, and a wick that is the same on every candle at one zoom level (stable width and spacing).
 function candleGrid(step,dpr){
@@ -7063,45 +7279,68 @@ function clipPlot(ctx,left,top,innerW,innerH,dpr){
  const a=Math.round(left*dpr)/dpr,b=Math.round(top*dpr)/dpr,c=Math.round((left+innerW)*dpr)/dpr,d=Math.round((top+innerH)*dpr)/dpr;
  ctx.beginPath();ctx.rect(a,b,c-a,d-b);ctx.clip();
 }
-// Gutter badges: priority-first stacking (static/chart_labels.js). The LINE of a level is never moved; only its badge steps aside, joined to the
-// line by an oblique leader (>= 5 px of gap). If the gutter cannot hold every badge the lowest priorities are dropped (reported in lastBadges.hidden).
-function drawBadges(ctx,badges,{left,top,bottom,innerW,gut}){
- lastBadges={placed:[],hidden:[]};
- if(!badges.length)return;
- ctx.save();ctx.font='bold 10px ui-monospace, monospace';ctx.textAlign='left';
- const maxW=gut?gut-8:Infinity,H1=18,H2=30,rect={};
- const items=badges.map(b=>{
-  const tw=ctx.measureText(b.text).width,sw=b.sub?ctx.measureText(b.sub).width:0;
-  return {...b,tw,w:Math.min(maxW,Math.ceil(Math.max(tw,sw)+12)),h:b.sub?H2:H1};
- });
- const res=LBL.stackBadges(items.map(b=>({id:b.id,y:b.y,h:b.h,prio:b.prio})),{top,bottom,gap:5});
- lastBadges.hidden=res.hidden;
- const lineEnd=left+innerW;
+/* ---- the price axis (Feedback 6, A) ----------------------------------------------------------------------------------------------------------------
+ * ONE rule for every width and for both charts: the plot ends where the axis begins, and the axis is exactly as wide as the longest text it shows (there
+ * is no badge strip and no width breakpoint). Texts are measured before the geometry of the frame is built, and there is always room for ten characters
+ * (100,000.00): two charts of one size have equal axes, and no pan, tick or feed state moves the plot unless a price really is longer. Columns: gap 6 (leaders) | pad 4 | text | pad 4 | end 4. */
+const MONO='ui-monospace, monospace',AXIS={gap:6,pad:4,end:4},LINE_H=12;
+const axisFont=(ctx,size=11,bold=true)=>{ctx.font=(bold?'bold ':'')+size+'px '+MONO;},AXIS_FONT='bold 11px '+MONO,TIME_FONT='10px '+MONO;
+const textWidths={};   // digits of a monospace font are equally wide: one measurement per font and shape (0000.00), not one per frame
+const textW=(ctx,s,font=AXIS_FONT)=>{const shape=s.replace(/\d/g,'0');return textWidths[font+shape]??=(ctx.font=font,ctx.measureText(shape).width);};
+function axisWidth(ctx,texts){
+ let w=0;
+ for(const s of texts)w=Math.max(w,textW(ctx,s));
+ return Math.ceil(w)+AXIS.gap+2*AXIS.pad+AXIS.end;
+}
+/** The state of a late quote in rows that fit the axis as it is: a feed that goes stale and recovers must not move the plot. */
+function wrapState(ctx,label,age,room){
+ const rows=[];
+ for(const word of label.split(' ')){const last=rows.at(-1),both=last&&last+' '+word;if(both&&textW(ctx,both)<=room)rows[rows.length-1]=both;else rows.push(word);}
+ if(age)rows.push(age);
+ return rows.map(r=>[r,'left',textW(ctx,r)<=room?11:9]);
+}
+/** One label on the axis: `lines` = [text, side?, size?] top down; prices stand right, words left. */
+function axisPill(ctx,cy,lines,color,radius=4){
+ const {x,w}=geo.axis,h=pillHeight(lines.length),y=cy-h/2;
+ ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(radius,h/2));ctx.fill();
+ ctx.fillStyle='#ffffff';
+ lines.forEach(([text,side='right',size=11],i)=>{axisFont(ctx,size);ctx.textAlign=side;ctx.fillText(text,side==='left'?x+AXIS.pad:x+w-AXIS.pad,y+13+i*LINE_H);});
+ return {x,y,w,h};
+}
+const pillHeight=n=>5+n*LINE_H;
+const badgeLines=b=>[[b.head,'left'],...(b.price?[[b.price]]:[]),...(b.sub?[[b.sub,'left']]:[])];
+// Badges: priority-first stacking (static/chart_labels.js) around the last-price label. The LINE of a level is never moved; only its badge steps aside,
+// joined to the line by an oblique leader. Where not every badge fits, levels show their name only; if that is not enough the lowest priorities are
+// dropped (reported in lastBadges.hidden; the panel below the chart names every level).
+function placeBadges(badges,avoid){
+ const {top,bottom}=geo,stack=()=>LBL.stackBadges(badges.map(b=>({id:b.id,y:b.y,h:pillHeight(badgeLines(b).length),prio:b.prio})),{top,bottom,gap:5,avoid});
+ let res=stack();
+ if(res.hidden.length){for(const b of badges)if(b.kind==='level')b.price='';res=stack();}
+ return res;
+}
+function drawBadges(ctx,badges,res){
+ lastBadges={placed:[],hidden:res.hidden};
+ const lineEnd=geo.left+geo.innerW;
+ ctx.save();
  for(const p of res.placed){
-  const b=items.find(x=>x.id===p.id),x=gut?lineEnd+6:lineEnd-b.w-4,y=p.cy-b.h/2;
-  rect[p.id]={x,y,w:b.w,h:b.h};
-  if(p.leader&&!b.pinned){   // oblique leader from the (unmoved) line end to the badge; the badge is >= 5 px right of the line end
-   ctx.save();ctx.strokeStyle=b.color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(lineEnd+(gut?1:0),p.anchorY);ctx.lineTo(gut?x:x+b.w,p.cy);ctx.stroke();ctx.restore();
-  }
-  ctx.fillStyle=b.color;ctx.beginPath();ctx.roundRect(x,y,b.w,b.h,Math.min(b.radius,b.h/2));ctx.fill();
-  ctx.fillStyle='#ffffff';ctx.fillText(b.text,x+6,y+(b.sub?12:12.5),b.w-8);
-  if(b.sub){ctx.font='bold 9px ui-monospace, monospace';ctx.fillText(b.sub,x+6,y+24,b.w-8);ctx.font='bold 10px ui-monospace, monospace';}
-  lastBadges.placed.push({id:p.id,kind:b.kind,text:b.text,sub:b.sub||'',x,y,w:b.w,h:b.h,cy:p.cy,anchorY:p.anchorY,leader:p.leader&&!b.pinned,pinned:!!b.pinned});
- }
- if(ann){
-  const r=lastBadges.placed.find(x=>x.id==='REV');
-  if(r){ann.badge={...r};ann.leader=r.leader?{x1:lineEnd+(gut?1:0),y1:r.anchorY,x2:gut?r.x:r.x+r.w,y2:r.cy}:null;}
-  else if(ann.state==='drawn'){ann.state='hidden';ann.reason='no_room_in_gutter';}
+  const b=badges.find(x=>x.id===p.id),leader=p.leader&&!b.pinned;
+  if(leader){ctx.strokeStyle=b.color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(lineEnd,p.anchorY);ctx.lineTo(geo.axis.x,p.cy);ctx.stroke();}
+  const r=axisPill(ctx,p.cy,badgeLines(b),b.color,b.radius);
+  lastBadges.placed.push({id:p.id,kind:b.kind,text:b.head+(b.price?' '+b.price:''),sub:b.sub||'',...r,cy:p.cy,anchorY:p.anchorY,leader,pinned:!!b.pinned});
  }
  ctx.restore();
+ if(!ann)return;
+ const r=lastBadges.placed.find(x=>x.id==='REV');
+ if(r){ann.badge={...r};ann.leader=r.leader?{x1:lineEnd,y1:r.anchorY,x2:r.x,y2:r.cy}:null;}
+ else if(ann.state==='drawn'){ann.state='hidden';ann.reason='no_room_on_axis';}
 }
 // The crosshair is a few elements above the canvas, so a pointer move never redraws a candle (Feedback 4, D2): a vertical line through the slot
 // and a horizontal line at the pointer's height, with the price on the price axis and the candle's time on the time axis.
 const overlay=(id,css)=>{const e=document.createElement('div');e.id=id;e.hidden=true;e.setAttribute('aria-hidden','true');e.style.cssText='position:absolute;left:0;top:0;pointer-events:none;'+css;$('chartBox').appendChild(e);return e;};
-const TAG='z-index:7;height:18px;box-sizing:border-box;border:1px solid #9fb6c6;border-radius:4px;background:#14222e;color:#fff;font:bold 10px/16px ui-monospace,monospace;white-space:nowrap;overflow:hidden;';
+const TAG='z-index:7;height:18px;box-sizing:border-box;border:1px solid #9fb6c6;border-radius:4px;background:#14222e;color:#fff;font:bold 11px/16px ui-monospace,monospace;white-space:nowrap;overflow:hidden;';
 const crosshair=overlay('crosshair','width:1px;z-index:1;opacity:.8;background:repeating-linear-gradient(#506b7f 0 3px,transparent 3px 8px)');
 const crossLine=overlay('crossLine','height:1px;z-index:1;opacity:.8;background:repeating-linear-gradient(90deg,#506b7f 0 3px,transparent 3px 8px)');
-const crossPrice=overlay('crossPrice',TAG+'padding:0 4px'),crossTime=overlay('crossTime',TAG+'padding:0 5px');
+const crossPrice=overlay('crossPrice',TAG+'padding:0 3px;text-align:right'),crossTime=overlay('crossTime',TAG+'padding:0 5px');
 const setStyle=(e,k,v)=>{if(e.style[k]!==v)e.style[k]=v;},moveTo=(e,x,y)=>setStyle(e,'transform','translate('+x+'px,'+y+'px)'),show=(e,on)=>{if(e.hidden===on)e.hidden=!on;};
 let pointer=null,axisDecimals=2;   // pointer = where the mouse rests on the canvas ({x,y}), null = no crosshair
 // The time a slot stands for, as a source time text for `time` / `stamp`; for an empty future slot the timeframe's own next opens ('' = unknown).
@@ -7115,10 +7354,10 @@ function paintCrosshair(){
  let at='';
  const g=geo,p=pointer,on=!!g&&!!p&&crosshairOn&&!document.documentElement.dataset.cover&&p.x>=g.left&&p.x<g.left+g.innerW&&p.y>=g.top&&p.y<=g.bottom;
  if(on){
-  const slot=Math.min(g.count-1,Math.floor((p.x-g.left)/g.step)),x=Math.round(g.left+(slot+.5)*g.step-.5),y=Math.round(p.y-.5),axis=g.left+g.innerW+g.gutter;
+  const slot=Math.min(g.count-1,Math.floor((p.x-g.left)/g.step)),x=Math.round(g.left+(slot+.5)*g.step-.5),y=Math.round(p.y-.5);
   setStyle(crosshair,'height',g.innerH+'px');moveTo(crosshair,x,g.top);
   setStyle(crossLine,'width',g.innerW+'px');moveTo(crossLine,g.left,y);
-  setStyle(crossPrice,'width',g.w-axis-8+'px');moveTo(crossPrice,axis+3,y-8);
+  setStyle(crossPrice,'width',g.axis.w+'px');moveTo(crossPrice,g.axis.x,y-8);
   const price=priceLabel(g.max-(p.y-g.top)/g.innerH*(g.max-g.min),axisDecimals);if(crossPrice.textContent!==price)crossPrice.textContent=price;
   at=g.first+slot<=current?hover===null?'':candles[hover].time:slotTime(g.first+slot);
   if(at){
@@ -7130,22 +7369,36 @@ function paintCrosshair(){
 }
 function draw(now=performance.now()){
  if(!candles.length||!analysis)return;
- const {ctx,w,h,dpr}=measure();if(w<80||h<100)return;
- // `gut` = the badge gutter between the candle area and the price axis (UI-05): level and reversal badges live there, never over candles.
- // Below 760 px the gutter is dropped and the badges overlay the right end of the plot (documented in docs/v7/UX_SETTINGS.md).
- const gut=w>=760?GUTTER:0;
- const left=(w<480?17:27)+(window.MSASDraw?.gutter(w)||0),right=(w<480?74:92)+gut,top=37,bottom=h-52,innerW=w-left-right,innerH=bottom-top;
+ const {ctx,w,h,dpr}=measure();if(w<80)return;
+ if(h<60){ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);return;}   // no room for a chart: never the stretched picture of another size
+ const {min,max}=scaleAt(now),quote=lastQuote(),priceShown=layers.priceLabels&&quote,seen=v=>v>=min&&v<=max;
+ axisDecimals=closeDecimals();
+ // What the axis will say: every text that can stand on it decides its width.
+ const ex=analysis.advanced?.external,inn=analysis.advanced?.internal,priceText=v=>layers.priceLabels?pivotPrice(v):'';
+ const marked=!ex?[]:[
+  ...(layers.mhml?[{p:ex.majorHigh,label:'MH',color:'#1c529a',dash:[7,4],alpha:.95,major:true},
+   {p:ex.majorLow,label:'ML',color:'#00745a',dash:[7,4],alpha:.95,major:true}]:[]),
+  ...(layers.internal?[{p:inn.protectedHigh||inn.internalHigh,label:'iSH',color:'#926029',dash:[3,7],alpha:.69},
+   {p:inn.protectedLow||inn.internalLow,label:'iSL',color:'#926029',dash:[3,7],alpha:.69}]:[])
+ ].filter(m=>m.p&&seen(m.p.price));
+ const proj=layers.reversal?reversalProjection():null,rev=proj?.anchor,revHead=rev?reversalText(rev,{withPrice:false,fvg:false}):'',revFvg=!!rev&&layers.fvg&&!!currentFvg(rev);
+ const zoneText=clock().daily?'':clock().known?'NY · '+clock().abbr(candles[current].time):t('zoneShort');
+ const right=axisWidth(ctx,['0'.repeat(layers.priceLabels?10:8),...(layers.priceLabels?[priceLabel(min,axisDecimals),priceLabel(max,axisDecimals)]:[]),...(priceShown?[priceLabel(quote.price)]:[]),
+  ...marked.flatMap(m=>[m.label,priceText(m.p.price)]),...(rev?['▲ '+revHead,rev.level===null?'':priceText(rev.level),revFvg?'· FVG+':'']:[])]);
+ const left=12+(window.MSASDraw?.gutter()||0),top=Math.max(8,Math.min(37,h*.2)),bottom=h-Math.max(34,Math.min(52,h*.28)),   // a low chart keeps its plot
+  innerW=w-left-right,innerH=bottom-top;
  const badges=[];
  // The slot count only depends on the zoom level: the candle width never changes while history grows or is short.
  const {count,ghost,first}=viewSpan(current);
  const step=innerW/count,cg=candleGrid(step,dpr),barWidth=cg.bodyDev/dpr;
  const xAt=i=>left+(i-first+.5)*step;
- const {min,max}=scaleAt(now),yAt=v=>top+(max-v)/(max-min)*innerH;
+ const yAt=v=>top+(max-v)/(max-min)*innerH;
  const tr=transition,p=tr?Math.max(0,Math.min(1,(now-tr.started)/tr.duration)):1,k=ease(p);
- geo={left,right,top,bottom,w,h,innerW,innerH,gutter:gut,step,first,count,xAt,yAt,min,max,tip:tipAt};
+ geo={left,right,top,bottom,w,h,innerW,innerH,step,first,count,xAt,yAt,min,max,tip:tipAt,axis:{x:w-right+AXIS.gap,w:right-AXIS.gap-AXIS.end},pill:axisPill,taken:[]};
  ctx.fillStyle=THEME.background;ctx.fillRect(0,0,w,h);
  const ticks=Math.max(1,Math.ceil(85/Math.max(step,1)));
- ctx.font='10px ui-monospace, monospace';
+ ctx.font=TIME_FONT;
+ const zoneW=textW(ctx,zoneText,TIME_FONT);
  const lastShown=viewRight===null&&(ahead||current===candles.length-1)?first+count-1:current;
  for(let i=first;i<first+count&&i<=lastShown;i+=ticks){
   // Empty future slots carry the timeframe's own clock, in the clock of the candle labels.
@@ -7153,14 +7406,11 @@ function draw(now=performance.now()){
   if(!label)break;
   ctx.fillStyle=i<=current?'#385064':'#6d8191';ctx.textAlign='center';
   const day=clock().daily||i===first||ticks*RS.stepOf(datasetDetails)<432e5?'':stamp(label).slice(5,10),was=day&&slotTime(i-ticks);   // labels half a day apart or more repeat their hours: a new day is named
-  ctx.fillText((was&&stamp(was).slice(5,10)!==day?day+' ':'')+time(label),xAt(i),h-27);
+  const text=(was&&stamp(was).slice(5,10)!==day?day+' ':'')+time(label),half=textW(ctx,text,TIME_FONT)/2,x=Math.max(half+2,xAt(i));
+  if(x+half+6<w-AXIS.end-AXIS.pad-zoneW)ctx.fillText(text,x,h-27);          // never into the name of the clock
  }
  // The corner under the price axis names the clock of the axis at every window size.
- if(!clock().daily){ctx.textAlign='left';ctx.fillStyle='#385064';ctx.fillText(clock().known?'NY · '+clock().abbr(candles[current].time):t('zoneShort'),left+innerW+gut+9,h-27,right-gut-12);}
- for(let i=0;i<=5;i++){
-  const y=top+(bottom-top)*i/5,value=max-(max-min)*i/5;
-  if(layers.priceLabels){ctx.textAlign='left';ctx.fillStyle='#425669';ctx.fillText(compact(value),left+innerW+gut+9,y+3);}
- }
+ if(zoneText){ctx.textAlign='right';ctx.fillStyle='#385064';ctx.fillText(zoneText,w-AXIS.end-AXIS.pad,h-27);}
  if(current<candles.length-1){
   const nextX=Math.min(left+innerW,xAt(current)+step*.5),remain=Math.max(0,left+innerW-nextX);
   if(remain>0){
@@ -7205,35 +7455,11 @@ function draw(now=performance.now()){
   }
  }
  ctx.restore();
- // Structural levels become visible only when the current CLOSED prefix knows them.
- // A horizontal segment starts at its historical pivot, not the chart's left edge.
- if((layers.mhml||layers.internal)&&analysis.advanced){
-  const {external:ex,internal:inn}=analysis.advanced;
-  const marked=[
-   ...(layers.mhml?[{p:ex.majorHigh,label:'MH',color:'#1c529a',dash:[7,4],alpha:.95,major:true},
-   {p:ex.majorLow,label:'ML',color:'#00745a',dash:[7,4],alpha:.95,major:true}]:[]),
-   ...(layers.internal?[{p:inn.protectedHigh||inn.internalHigh,label:'iSH',color:'#926029',dash:[3,7],alpha:.69},
-   {p:inn.protectedLow||inn.internalLow,label:'iSL',color:'#926029',dash:[3,7],alpha:.69}]:[])
-  ];
-  const usedY=[];
-  for(const m of marked){
-   if(!m.p)continue;
-   const yy=yAt(m.p.price);
-   if(yy<top||yy>bottom)continue;
-   if(!m.major&&usedY.some(v=>Math.abs(v-yy)<13))continue;
-   usedY.push(yy);
-   ctx.save();ctx.globalAlpha=m.alpha;ctx.strokeStyle=m.color;ctx.lineWidth=m.major?1.65:1;
-   ctx.setLineDash(m.dash);ctx.beginPath();ctx.moveTo(Math.max(left,xAt(m.p.index)),yy);ctx.lineTo(left+innerW,yy);ctx.stroke();ctx.setLineDash([]);
-   ctx.restore();
-   badges.push({id:m.label,kind:'level',y:yy,text:layers.priceLabels?m.label+' '+pivotPrice(m.p.price):m.label,color:m.color,prio:m.major?2:1,radius:4});
-  }
- }
  // ---- the ONE active Major reversal (UI-05 / LOG-01): a thin line at EXACTLY the anchor level (data-to-pixel y, never offset), from its
- // start candle (clamped to the left edge) to the end of the candle area; its badge joins the gutter stack below. Nothing if none is active.
+ // start candle (clamped to the left edge) to the end of the candle area; its badge joins the stack on the axis below. Nothing if none is active.
  ann=null;
- const proj=layers.reversal?reversalProjection():null;
- if(proj?.anchor){
-  const a=proj.anchor,ls=Number.isInteger(a.lineStartIndex)?a.lineStartIndex:a.at,col=REV_COLOR[a.direction];
+ if(rev){
+  const a=rev,ls=Number.isInteger(a.lineStartIndex)?a.lineStartIndex:a.at,col=REV_COLOR[a.direction];
   ann={id:proj.active.id,kind:proj.active.kind,label:a.label,direction:a.direction,at:a.at,level:a.level,lineStartIndex:ls,color:col,state:'drawn',reason:'',
        y:null,x1:null,x2:left+innerW,clampedLeft:false,pinned:false,badge:null,leader:null};
   if(a.level===null){ann.state='hidden';ann.reason='no_level';}
@@ -7247,21 +7473,38 @@ function draw(now=performance.now()){
     if(!ann.clampedLeft){ctx.fillStyle='#ffffff';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(ann.x1,y,3.2,0,Math.PI*2);ctx.fill();ctx.stroke();}
     ctx.restore();
    }
-   const f=layers.fvg?currentFvg(a):null;
-   badges.push({id:'REV',kind:'reversal',y,pinned:!on,text:(on?'':y<top?'▲ ':'▼ ')+reversalText(a,{fvg:false}),sub:f?'· FVG+':'',color:col,prio:3,radius:a.label==='S+'?4:9});
+   badges.push({id:'REV',kind:'reversal',y,pinned:!on,head:(on?'':y<top?'▲ ':'▼ ')+revHead,price:priceText(a.level),sub:revFvg?'· FVG+':'',color:col,prio:3,radius:a.label==='S+'?4:9});
+  }
+ }
+ // Session lines (Feedback 6, C: solid, 1 px) go over the reversal line (2 px) and under the dashes of MH/ML: on one price each stays visible.
+ ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
+ window.MSASSessions?.render(ctx,geo,{on:layers.sessions,hidden:early!==null,candles,current,step:RS.stepOf(datasetDetails),clock:clock(),base:basePayload,
+  live:liveMode,head:liveMode&&!held&&current===candles.length-1,id:datasetId,meta:datasetDetails.meta,rev:revisions});
+ ctx.restore();
+ // Structural levels become visible only when the current CLOSED prefix knows them.
+ // A horizontal segment starts at its historical pivot, not the chart's left edge.
+ {
+  const usedY=[];
+  for(const m of marked){
+   const yy=yAt(m.p.price);
+   if(!m.major&&usedY.some(v=>Math.abs(v-yy)<13))continue;
+   usedY.push(yy);
+   ctx.save();ctx.globalAlpha=m.alpha;ctx.strokeStyle=m.color;ctx.lineWidth=m.major?1.65:1;
+   ctx.setLineDash(m.dash);ctx.beginPath();ctx.moveTo(Math.max(left,xAt(m.p.index)),yy);ctx.lineTo(left+innerW,yy);ctx.stroke();ctx.setLineDash([]);
+   ctx.restore();
+   badges.push({id:m.label,kind:'level',y:yy,head:m.label,price:priceText(m.p.price),color:m.color,prio:m.major?2:1,radius:4});
   }
  }
  ctx.save();clipPlot(ctx,left,top,innerW,innerH,dpr);
- // After the structure lines: a session high or low is often MH/ML too, and both stay visible.
- window.MSASSessions?.render(ctx,geo,{on:layers.sessions,hidden:early!==null,candles,current,step:RS.stepOf(datasetDetails),clock:clock(),base:basePayload,
-  live:liveMode,head:liveMode&&!held&&current===candles.length-1,id:datasetId,meta:datasetDetails.meta,rev:revisions});
+ const candle=(c,x)=>drawCandle(ctx,dpr,cg,x,yAt(c.high),yAt(Math.max(c.open,c.close)),yAt(Math.min(c.open,c.close)),yAt(c.low),c.close>=c.open?THEME.candles.up:THEME.candles.down);
  for(let i=first;i<=Math.min(current,first+count-1);i++){
-  const c=candles[i],x=xAt(i),up=c.close>=c.open,style=up?THEME.candles.up:THEME.candles.down;
   const newest=tr&&i===tr.newest&&tr.previous!==tr.newest;
   ctx.save();if(newest){ctx.globalAlpha=.18+.82*k;ctx.translate(0,(1-k)*4);}
-  drawCandle(ctx,dpr,cg,x,yAt(c.high),yAt(Math.max(c.open,c.close)),yAt(Math.min(c.open,c.close)),yAt(c.low),style);
+  candle(candles[i],xAt(i));
   ctx.restore();
  }
+ // The candle of the running interval looks like every other one (Feedback 6, D). It is display only: never in `candles`, never analysed or exported.
+ if(ghost)candle(livePartial,xAt(current+1));
  ctx.restore();
  if(layers.raw){
   for(const s of analysis.swings){if(s.index<first||s.index>=first+count)continue;
@@ -7272,24 +7515,43 @@ function draw(now=performance.now()){
  // Anchor labels exactly at the currently active Major pivot candles. A marker
  // can only appear after that pivot has become an accepted Major in this prefix.
  if(layers.mhml&&analysis.advanced){
-  const ex=analysis.advanced.external;
-  for(const item of [{p:ex.majorHigh,label:'MH',color:'#1c529a',above:true},
-                     {p:ex.majorLow,label:'ML',color:'#00745a',above:false}]){
+  for(const item of [{p:ex.majorHigh,color:'#1c529a'},{p:ex.majorLow,color:'#00745a'}]){
    if(!item.p||item.p.index<first||item.p.index>=first+count)continue;
    const xx=xAt(item.p.index),yy=yAt(item.p.price);
    if(yy<top||yy>bottom)continue;
    ctx.save();ctx.lineWidth=2.25;ctx.strokeStyle=item.color;ctx.fillStyle='#fff';
-   ctx.beginPath();ctx.arc(xx,yy,5.4,0,Math.PI*2);ctx.fill();ctx.stroke();
-   ctx.font='bold 10px ui-monospace,monospace';ctx.textAlign='center';
-   if(gut>0){ctx.restore();continue;}   // the gutter badge already names this level: ring only, no second label (G5 F1)
-   const label=layers.priceLabels?item.label+' · '+pivotPrice(item.p.price):item.label,width=ctx.measureText(label).width+15;
-   const bx=Math.max(left+width/2,Math.min(left+innerW-width/2,xx));
-   const by=Math.max(top+3,Math.min(bottom-25,yy+(item.above?-36:14)));
-   ctx.fillStyle=item.color;ctx.beginPath();ctx.roundRect(bx-width/2,by,width,22,5);ctx.fill();
-   ctx.fillStyle='#fff';ctx.fillText(label,bx,by+15);ctx.restore();
+   ctx.beginPath();ctx.arc(xx,yy,5.4,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore();   // the badge on the axis names the level: ring only (G5 F1)
   }
  }
- drawBadges(ctx,badges,{left,top,bottom,innerW,gut});
+ // The axis: the last price keeps its place, the badges stand around it, the scale fills what is left. Quote and dotted line come from one value (UI-02).
+ const last=candles[current],bands=geo.taken,stale=priceShown&&quote.stale?wrapState(ctx,quote.stale.label,quote.stale.age,geo.axis.w-2*AXIS.pad):[],free=y=>bands.every(b=>y+7<=b.y0||y-7>=b.y1),keep=(cy,n)=>bands.push({y0:cy-pillHeight(n)/2,y1:cy+pillHeight(n)/2});
+ let pillY=0,tagY=0,pill=null;
+ if(priceShown){
+  const y=yAt(quote.price),on=y>=top&&y<=bottom;
+  pill=[...(on?[]:[[y<top?'▲':'▼']]),[priceLabel(quote.price)]];
+  const half=pillHeight(pill.length)/2;
+  pillY=Math.max(top+half,Math.min(bottom-half,y));keep(pillY,pill.length);
+  if(stale.length){const away=half+pillHeight(stale.length)/2+1;tagY=pillY+(pillY+away+pillHeight(stale.length)/2>bottom?-away:away);keep(tagY,stale.length);}
+  if(on){
+   const ys=(Math.round(y*dpr-.5)+.5)/dpr;
+   ctx.save();ctx.strokeStyle=quote.stale?'#9a6d2a':quote.positive?'#285c85':'#2c7b3f';ctx.lineWidth=1.5;ctx.lineCap='round';ctx.setLineDash([.01,4]);   // round dots, one path up to the label
+   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(geo.axis.x,ys);ctx.stroke();ctx.restore();
+  }
+ }
+ const stacked=placeBadges(badges,bands.slice());
+ for(const p of stacked.placed)bands.push({y0:p.cy-p.h/2,y1:p.cy+p.h/2});
+ if(layers.priceLabels){
+  const n=Math.max(1,Math.min(5,Math.floor(innerH/18))),size=(max-min)/n,d=Math.max(0,Math.min(8,1-Math.floor(Math.log10(size))));
+  ctx.save();axisFont(ctx,11,false);ctx.textAlign='right';ctx.fillStyle='#425669';
+  for(let i=0;i<=n;i++){const y=top+innerH*i/n;if(free(y))ctx.fillText(priceLabel(max-size*i,Math.min(d,axisDecimals)),w-AXIS.end-AXIS.pad,y+4);}
+  ctx.restore();
+ }
+ drawBadges(ctx,badges,stacked);
+ if(pill){
+  ctx.save();axisPill(ctx,pillY,pill,quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40');
+  if(stale.length)axisPill(ctx,tagY,stale,'#7b5a21');   // not colour alone: the state and the age of the quote are written next to the price
+  ctx.restore();
+ }
  // Connect the live event to its actual historical pivot; this is a visual pulse only.
  if(tr&&tr.flash&&p<1){
   const ev=currentEventList()[0];
@@ -7300,45 +7562,12 @@ function draw(now=performance.now()){
     ctx.beginPath();ctx.arc(xAt(focus.index),yAt(focus.price),9+k*22,0,Math.PI*2);ctx.stroke();ctx.restore();}
   }
  }
- // Forming live candle: outlined ghost, visibly separate from analysed candles.
- if(ghost){
-  const g=livePartial,gx=xAt(current+1),up=g.close>=g.open;
-  ctx.save();ctx.globalAlpha=.55;ctx.strokeStyle='#1f2d38';ctx.lineWidth=1;
-  ctx.beginPath();ctx.moveTo(gx,yAt(g.high));ctx.lineTo(gx,yAt(g.low));ctx.stroke();
-  const gt=yAt(Math.max(g.open,g.close)),gb=yAt(Math.min(g.open,g.close));
-  ctx.fillStyle=up?'rgba(255,255,255,.6)':'rgba(102,187,106,.45)';ctx.fillRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));
-  ctx.setLineDash([3,3]);ctx.strokeRect(gx-barWidth/2,gt,barWidth,Math.max(1.8,gb-gt));ctx.setLineDash([]);
-  ctx.globalAlpha=.85;ctx.fillStyle='#24465e';ctx.font='bold 9px ui-monospace,monospace';ctx.textAlign='center';
-  ctx.fillText(t('forming'),Math.min(gx,left+innerW-22),Math.max(top+9,yAt(g.high)-6));ctx.restore();
- }
- const last=candles[current],quote=lastQuote();
- if(layers.priceLabels&&quote){
-  // ONE dashed line across the whole plot to the right axis + a price pill on the axis (UI-02). The price is display only.
-  const valueY=yAt(quote.price),on=valueY>=top&&valueY<=bottom,col=quote.stale?'#9a6d2a':quote.positive?'#285c85':'#2c7b3f';
-  if(on){
-   const ys=(Math.round(valueY*dpr-.5)+.5)/dpr;
-   ctx.save();ctx.strokeStyle=col;ctx.lineWidth=1/dpr;ctx.setLineDash(quote.stale?[2,4]:[4,5]);
-   ctx.beginPath();ctx.moveTo(left,ys);ctx.lineTo(left+innerW,ys);ctx.stroke();
-   if(gut){ctx.beginPath();ctx.moveTo(left+innerW,ys);ctx.lineTo(left+innerW+gut,ys);ctx.stroke();}   // the same line continues behind the badge gutter to the axis
-   ctx.restore();
-  }
-  const pillY=Math.max(top+10,Math.min(bottom-11,valueY));
-  ctx.fillStyle=quote.stale?'#7b5a21':quote.positive?'#245779':'#2f7b40';ctx.beginPath();ctx.roundRect(left+innerW+gut+3,pillY-12,right-gut-8,24,5);ctx.fill();
-  ctx.textAlign='left';ctx.fillStyle='#ffffff';ctx.font='bold 10px ui-monospace,monospace';
-  ctx.fillText((on?'':valueY<top?'▲ ':'▼ ')+priceLabel(quote.price),left+innerW+gut+8,pillY+4,right-gut-14);
-  if(quote.stale){   // not colour alone: the state and the age of the quote are written next to the price
-   const tagY=pillY>bottom-44?pillY-17:pillY+25;
-   ctx.fillStyle='#7b5a21';ctx.beginPath();ctx.roundRect(left+innerW+gut+3,tagY-11,right-gut-8,15,4);ctx.fill();
-   ctx.fillStyle='#ffffff';ctx.font='bold 9px ui-monospace,monospace';
-   ctx.fillText(quote.stale.label+(quote.stale.age?' · '+quote.stale.age:''),left+innerW+gut+8,tagY,right-gut-14);
-  }
- }
  if(tr&&tr.flash&&tr.previous!==tr.newest){
   const xnow=xAt(current),glow=1-k;
   ctx.strokeStyle='rgba(26,111,87,'+(glow*.55)+')';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(xnow,yAt(last.close),7+(1-glow)*17,0,Math.PI*2);ctx.stroke();
  }
  paintScan();
- axisDecimals=closeDecimals();refreshHover();window.MSASLayout?.hovered(hover);paintCrosshair();
+ refreshHover();window.MSASLayout?.hovered(hover);paintCrosshair();
  // User annotations (static/drawings.js): presentation only, drawn last, never analysed.
  window.MSASDraw?.render(ctx,geo,{candles,current,key:datasetId});   // the series on screen, not the one the list already names while it loads
  syncFollow();
@@ -7385,9 +7614,10 @@ function loadDataset(payload, initialIndex=null, moment=null, hold=false){
  if(!Array.isArray(data)||!data.length)throw Error(t('invalidCandles'));
  for(const c of data){for(const k of ['open','high','low','close']){if(!Number.isFinite(c[k]))throw Error(t('invalidOHLC'));}}
  stop();candles=data;datasetDetails=payload;datasetId=payload.dataset.id;source=payload.dataset.filename;
- liveMode=!!payload.dataset.live;document.body.classList.toggle('is-live',liveMode);livePartial=liveMode?(payload.live?.partial||null):null;
+ liveMode=!!payload.dataset.live;document.body.classList.toggle('is-live',liveMode);livePartial=null;
  // D09: a manual price range lives only inside one data context (dataset, timeframe, symbol, provider, live or replay).
  {const key=contextKey();if(key!==yContext){yContext=key;yManual=null;}}
+ {const c=payload.live?.partial;if(liveMode&&c&&runs(c,null))livePartial=c;}
  viewRight=null;ahead=0;rebuildHead();resetLists();
  if(!liveMode)window.MSASLive?.close();
  initialIndex??=liveMode?data.length-1:0;
@@ -7499,12 +7729,12 @@ function leaveChart(){hover=pointer=null;$('tooltip').classList.add('hidden');}
 function refreshHover(){
  if(!pointer||!geo)return;
  const i=candleUnder(pointer);
- if(i!==hover){hover=i;updateInspected();}
+ hover=i;updateInspected();                    // also for the same candle: the running one changes with every tick
  updateTooltip();
 }
 function fillTooltip(i){
  const c=candleOf(i),tip=$('tooltip');
- if(tipShown?.c!==c||tipShown.lang!==lang||tipShown.k!==clock()){tipShown={c,lang,k:clock()};tip.innerHTML='<header class="mono">'+escaped(stamp(c.time))+(c===livePartial?' · '+escaped(t('forming')):'')+'</header><div class="tip-rows"><span>'+escaped(t('tooltipOpen'))+'</span><b class="mono">'+number(c.open)+'</b><span>'+escaped(t('tooltipHigh'))+'</span><b class="mono">'+number(c.high)+'</b><span>'+escaped(t('tooltipLow'))+'</span><b class="mono">'+number(c.low)+'</b><span>'+escaped(t('tooltipClose'))+'</span><b class="mono">'+number(c.close)+'</b>'+(c.volume===null||c.volume===undefined?'':'<span>'+escaped(t('tooltipVolume'))+'</span><b class="mono">'+number(c.volume)+'</b>')+'</div>';}
+ if(tipShown?.c!==c||tipShown.lang!==lang||tipShown.k!==clock()){tipShown={c,lang,k:clock()};tip.innerHTML='<header class="mono">'+escaped(stamp(c.time))+'</header><div class="tip-rows"><span>'+escaped(t('tooltipOpen'))+'</span><b class="mono">'+dataPrice(c.open)+'</b><span>'+escaped(t('tooltipHigh'))+'</span><b class="mono">'+dataPrice(c.high)+'</b><span>'+escaped(t('tooltipLow'))+'</span><b class="mono">'+dataPrice(c.low)+'</b><span>'+escaped(t('tooltipClose'))+'</span><b class="mono">'+dataPrice(c.close)+'</b>'+(c.volume===null||c.volume===undefined?'':'<span>'+escaped(t('tooltipVolume'))+'</span><b class="mono">'+volumeText(c.volume)+'</b>')+'</div>';}
 }
 function updateTooltip(){
  const i=pointer?hover:synced;
@@ -7515,11 +7745,11 @@ function updateTooltip(){
  tip.classList.remove('hidden');if(!tipShown.w){setStyle(tip,'left','0px');tipShown.w=tip.offsetWidth;}
  const at=geo.tip(pointer,tipShown.w||180);setStyle(tip,'left',at.x+'px');setStyle(tip,'top',at.y+'px');
 }
-// Where the box of the pointer goes (drawings.js asks too): left of the pointer where it would reach the badges or the price tag; in a chart too
-// narrow for either side, up to the tag.
+// Where the box of the pointer goes (drawings.js asks too): left of the pointer where it would reach the price axis; in a chart too
+// narrow for either side, up to the axis.
 function tipAt(p,w){
  const end=geo.left+geo.innerW,to=p.x+15,back=p.x-15-w;
- return {x:Math.max(8,to+w<=end?to:back>=8?back:Math.min(to,end+geo.gutter-w)),y:Math.max(8,Math.min(geo.h-205,p.y-53))};
+ return {x:Math.max(8,to+w<=end?to:back>=8?back:Math.min(to,end-w)),y:Math.max(8,Math.min(geo.h-205,p.y-53))};
 }
 // The synced box stands beside its candle; in a chart too narrow for that, above or below it. Never outside the chart.
 function placeSynced(tip,i){
@@ -7650,7 +7880,7 @@ $('chart').addEventListener('wheel',evt=>{
 // chart to a MANUAL price range that survives live ticks, closed bars, overlay re-renders and resizes. Auto Scale / R / double-click on
 // the axis restore the automatic scale ONLY; Go to Live / End restore the time window ONLY. No drag ever moves the replay cursor.
 const contextKey=()=>[datasetId,datasetDetails?.meta?.timeframe||'',datasetDetails?.meta?.symbol||'',datasetDetails?.meta?.provider||'',liveMode?'live':'replay'].join('|');
-const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW+geo.gutter&&x<=r.width;};   // the price axis; the badge gutter before it is plot
+const inAxis=evt=>{const r=$('chart').getBoundingClientRect(),x=evt.clientX-r.left;return !!geo&&x>geo.left+geo.innerW&&x<=r.width;};
 const inCandles=x=>!!geo&&x>=geo.left&&x<=geo.left+geo.innerW;
 const autoSpan=()=>{const a=rangeFor(current);return Math.max(1e-9,a.max-a.min);};
 function setYRange(lo,hi,auto){
@@ -7926,7 +8156,7 @@ window.MSASStudio={
   for(const k of ['open','high','low','close'])if(!Number.isFinite(c[k]))return 'resync';
   const follow=current===candles.length-1&&!held;
   candles.push(c);headAnalysis=stream.append(c);
-  if(livePartial&&livePartial.time<=c.time)livePartial=null;
+  if(livePartial&&!runs(livePartial,null))livePartial=null;
   datasetDetails.meta.rows=candles.length;datasetDetails.meta.last_time=c.time;
   $('scrubber').max=String(candles.length-1);$('lastTime').textContent=time(c.time);
   if(follow)stepTo(candles.length-1,{animate:false,flash:true,keepPointer:true});
@@ -7947,8 +8177,7 @@ window.MSASStudio={
   return 'ok';
  },
  setPartial(c){
-  if(!liveMode||c&&(!(c.time>candles.at(-1).time)||!['open','high','low','close'].every(k=>Number.isFinite(c[k]))))return;
-  if(held)return;
+  if(!liveMode||held||c&&!runs(c,livePartial))return;
   livePartial=c;schedule();
  }
 };
@@ -7959,7 +8188,7 @@ if(diagnostics){
  window.MSASStudio.badges=()=>lastBadges?structuredClone(lastBadges):null;
  window.MSASStudio.projection=()=>structuredClone(reversalProjection());
 window.MSASStudio.fvg=()=>structuredClone({projection:fvgProjection(),drawn:fvgDrawn,notices:fvgNoticeCount});   // the FVG zones as the LAST FRAME drew them
- window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,gutter:geo.gutter,w:geo.w,h:geo.h,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
+ window.MSASStudio.viewport=()=>geo?{first:geo.first,count:geo.count,step:geo.step,left:geo.left,gutter:0,w:geo.w,h:geo.h,top:geo.top,bottom:geo.bottom,innerW:geo.innerW,innerH:geo.innerH,min:geo.min,max:geo.max,
   visibleBars,viewRight,ahead,current,head:candles.length-1,rows:candles.length,live:liveMode,following:viewRight===null&&current===candles.length-1,yManual:!!yManual}:null;
  window.MSASStudio.perf=(reset)=>{const out=perf.slice();if(reset)perf.length=0;return out;};
  window.MSASStudio.record=(ev,ingest)=>{
@@ -8087,10 +8316,10 @@ const UI_ARTICLES=[
   {h:'Go to Live',ul:['Go to Live, key End, or the LIVE ▸ / Latest ▸ button return the time window to the newest candle. The price scale is not changed.']},
   {h:'Crosshair and cursor',ul:['The pointer is a crosshair. Hovering a candle shows its O, H, L, C in the top row and in a tooltip. A click or double-click in the plot does nothing: the cursor, the view and the price range stay.']},
   {h:'Time after the newest candle',ul:['With the cursor on the newest candle you can drag further left into empty future time, for example to see upcoming news. No candle or price is ever drawn there. The LIVE ▸ / Latest ▸ button goes back.']},
-  {h:'Drawing tools',ul:['The toolbar on the left has line, ray, horizontal, vertical, rectangle, Fibonacci, measure and text. The magnet pulls every point, the first one included, to the O, H, L or C under the pointer. Hold Shift to keep a line exactly horizontal or vertical.','Select a drawing for its colour, line, text and presets; the gear opens all settings (for Fibonacci: levels, colours, background, labels). A preset keeps a look under a name and can be the default of its tool.','Drawings are yours only: they are saved in this browser and never change the analysis.']},
+  {h:'Drawing tools',ul:['The toolbar on the left has line, ray, horizontal, vertical, rectangle, Fibonacci, measure and text. The magnet pulls every point, the first one included, to the O, H, L or C under the pointer. Hold Shift to keep a line exactly horizontal or vertical.','Select a drawing for its colour, line, text and templates; the gear opens all settings (for Fibonacci: levels, colours, background and, in Levels, a place each for value with price and for the level text). Templates, Save as… keeps a look under a name, with the text only if you tick it; the star makes it the default for new drawings of that tool. A template never changes drawings that already exist.','Drawings are yours only: they are saved in this browser and never change the analysis.']},
   {h:'Two charts',ul:['Chart layout (top bar) puts two charts left and right or top and bottom. Drag the bar between them to resize. Each chart has its own symbol and timeframe.','Four switches link them: Symbol, Interval, Crosshair and Visible range. With Visible range on, neither chart shows a candle that closes after the cursor of the other one.','With Crosshair on, the other chart also shows its own tooltip and O, H, L, C for the candle that contains the pointed time.']},
   {h:'USD news',ul:['Flags on the time axis are high-impact USD releases of the Forex Factory calendar at their exact time. Click one for the forecast, the previous value and a short explanation; the chip at the right end counts down to the next release.','The source publishes the current week only, without the actual value. Older weeks appear once this MSAS has been running in them. Data without a time zone gets no flags. The USD news button switches all of it off. The single-file offline build has no news.']},
-  {h:'New York time and sessions',ul:['All chart times are New York time; the header shows EST (winter) or EDT (summer). Daily candles keep their own date. A file without a time zone keeps its written times; name its zone in Settings, Data source & instrument.','Dashed lines mark the high and the low of the sessions Asia 20:00-00:00, London 02:00-05:00, New York AM 09:30-11:00 and New York PM 13:30-16:00. A line starts at the candle that made the level and ends at the first closed candle that touches it after the session; until then it runs past the newest candle. Settings, Sessions has the switches, colours, days and names. The indicator works up to H4.']},
+  {h:'New York time and sessions',ul:['All chart times are New York time; the header shows EST (winter) or EDT (summer). Daily candles keep their own date. A file without a time zone keeps its written times; name its zone in Settings, Data source & instrument.','Solid lines mark the high and the low of the sessions Asia 20:00-00:00, London 02:00-05:00, New York AM 09:30-11:00 and New York PM 13:30-16:00. A line starts at the candle that made the level and ends at the first closed candle that touches it after the session; until then it runs past the newest candle. Settings, Sessions has the switches, colours and days. The lines are shown on timeframes of 30 minutes or less.']},
   {h:'Keyboard shortcuts',kv:[['← / →','Previous / next candle'],['Space','Play / pause'],['+ / -','Zoom in / out'],['End','Go to Live'],['R','Auto Scale'],['U','Import a file'],['?','Open Help'],['Esc','Close Help'],['Alt+T R H V F M B','Drawing tools (when the drawing toolbar is enabled in Settings): trend, ray, horizontal, vertical, Fibonacci, measure, rectangle'],['Delete / Ctrl+Z / Ctrl+Y','Remove the selected drawing / undo / redo'],['Shift, Ctrl (while drawing)','Shift: keep a line exactly horizontal or vertical. Ctrl: switch the magnet on or off while held'],['Double-click a drawing','Open its settings (style, text, levels); Ctrl+D duplicates it']],
    note:'Chart keys act when the focus is not in a form control.'}]},
  vi:{title:'Điều khiển biểu đồ',subtitle:'Kéo, thu phóng, trục giá, Auto Scale, Go to Live và phím tắt',sections:[
@@ -8100,10 +8329,10 @@ const UI_ARTICLES=[
   {h:'Go to Live',ul:['Go to Live, phím End, hoặc nút LIVE ▸ / Latest ▸ đưa cửa sổ thời gian về nến mới nhất. Thang giá không đổi.']},
   {h:'Đường chữ thập và con trỏ',ul:['Con trỏ là đường chữ thập. Rê lên một nến hiện O, H, L, C ở hàng trên cùng và trong chú giải. Nhấp hoặc nhấp đúp trong vùng vẽ không làm gì: con trỏ phát lại, khung nhìn và khoảng giá giữ nguyên.']},
   {h:'Thời gian sau nến mới nhất',ul:['Khi con trỏ ở nến mới nhất, có thể kéo tiếp sang trái để thấy khoảng thời gian tương lai còn trống, ví dụ để xem tin sắp ra. Không có nến hay giá nào được vẽ ở đó. Nút TRỰC TIẾP ▸ / Mới nhất ▸ đưa về lại.']},
-  {h:'Công cụ vẽ',ul:['Thanh công cụ bên trái có đường xu hướng, tia, ngang, dọc, hình chữ nhật, Fibonacci, đo và chữ. Nam châm hút mọi điểm, kể cả điểm đầu tiên, vào O, H, L hoặc C dưới con trỏ. Giữ Shift để đường ngang hoặc dọc tuyệt đối.','Chọn một hình vẽ để đổi màu, nét, chữ và mẫu; nút cài đặt mở toàn bộ tùy chọn (với Fibonacci: mức, màu, nền, nhãn). Mẫu lưu lại một kiểu theo tên và có thể đặt làm mặc định cho công cụ đó.','Hình vẽ là của riêng bạn: được lưu trong trình duyệt này và không bao giờ làm thay đổi kết quả phân tích.']},
+  {h:'Công cụ vẽ',ul:['Thanh công cụ bên trái có đường xu hướng, tia, ngang, dọc, hình chữ nhật, Fibonacci, đo và chữ. Nam châm hút mọi điểm, kể cả điểm đầu tiên, vào O, H, L hoặc C dưới con trỏ. Giữ Shift để đường ngang hoặc dọc tuyệt đối.','Chọn một hình vẽ để đổi màu, nét, chữ và mẫu; nút cài đặt mở toàn bộ tùy chọn (với Fibonacci: mức, màu, nền và, trong thẻ Mức, vị trí riêng cho giá trị kèm giá và cho chữ của mức). Mẫu, Lưu thành… lưu lại một kiểu theo tên, chỉ kèm nội dung chữ khi bạn chọn; dấu sao đặt mẫu làm mặc định cho hình vẽ mới của công cụ đó. Mẫu không bao giờ làm đổi các hình đã có.','Hình vẽ là của riêng bạn: được lưu trong trình duyệt này và không bao giờ làm thay đổi kết quả phân tích.']},
   {h:'Hai biểu đồ',ul:['Bố cục biểu đồ (thanh trên) đặt hai biểu đồ trái và phải hoặc trên và dưới. Kéo thanh ở giữa để đổi kích thước. Mỗi biểu đồ có mã và khung thời gian riêng.','Bốn công tắc liên kết hai biểu đồ: mã, khung thời gian, đường chữ thập và vùng hiển thị. Khi bật đồng bộ vùng hiển thị, không biểu đồ nào hiện nến đóng sau con trỏ của biểu đồ kia.','Khi bật đường chữ thập, biểu đồ kia cũng hiện chú giải và O, H, L, C của chính nó cho nến chứa thời điểm đang trỏ.']},
   {h:'Tin USD',ul:['Cờ trên trục thời gian là tin USD ảnh hưởng cao theo lịch Forex Factory, đặt đúng thời điểm ra tin. Nhấp vào cờ để xem dự báo, kỳ trước và giải thích ngắn; ô ở cuối trục đếm ngược tới tin kế tiếp.','Nguồn chỉ công bố tuần hiện tại và không có số liệu thực tế. Các tuần cũ chỉ có nếu MSAS này đã chạy trong tuần đó. Dữ liệu không có múi giờ sẽ không có cờ. Nút Tin USD tắt toàn bộ. Bản ngoại tuyến một tệp không có tin.']},
-  {h:'Giờ New York và phiên giao dịch',ul:['Mọi giờ trên biểu đồ là giờ New York; dòng đầu ghi EST (mùa đông) hoặc EDT (mùa hè). Nến ngày giữ nguyên ngày của nó. File không có múi giờ giữ đúng giờ ghi trong file; hãy chọn múi giờ trong Cài đặt, mục Nguồn dữ liệu & mã.','Đường nét đứt đánh dấu đỉnh và đáy của các phiên Á 20:00-00:00, London 02:00-05:00, New York sáng 09:30-11:00 và New York chiều 13:30-16:00. Đường bắt đầu tại nến tạo mức và kết thúc tại nến đã đóng đầu tiên chạm vào mức sau khi phiên kết thúc; trước đó đường chạy qua nến mới nhất. Cài đặt, mục Phiên giao dịch có công tắc, màu, số ngày và tên. Chỉ báo hoạt động tới khung H4.']},
+  {h:'Giờ New York và phiên giao dịch',ul:['Mọi giờ trên biểu đồ là giờ New York; dòng đầu ghi EST (mùa đông) hoặc EDT (mùa hè). Nến ngày giữ nguyên ngày của nó. File không có múi giờ giữ đúng giờ ghi trong file; hãy chọn múi giờ trong Cài đặt, mục Nguồn dữ liệu & mã.','Đường nét liền đánh dấu đỉnh và đáy của các phiên Á 20:00-00:00, London 02:00-05:00, New York sáng 09:30-11:00 và New York chiều 13:30-16:00. Đường bắt đầu tại nến tạo mức và kết thúc tại nến đã đóng đầu tiên chạm vào mức sau khi phiên kết thúc; trước đó đường chạy qua nến mới nhất. Cài đặt, mục Phiên giao dịch có công tắc, màu và số ngày. Đường chỉ hiển thị trên khung thời gian từ 30 phút trở xuống.']},
   {h:'Phím tắt',kv:[['← / →','Nến trước / nến sau'],['Space','Phát / tạm dừng'],['+ / -','Phóng to / thu nhỏ'],['End','Go to Live'],['R','Auto Scale'],['U','Nhập tệp'],['?','Mở Trợ giúp'],['Esc','Đóng Trợ giúp'],['Alt+T R H V F M B','Công cụ vẽ (khi thanh công cụ vẽ được bật trong Cài đặt): đường xu hướng, tia, ngang, dọc, Fibonacci, đo, hình chữ nhật'],['Delete / Ctrl+Z / Ctrl+Y','Xóa hình vẽ đang chọn / hoàn tác / làm lại'],['Shift, Ctrl (khi đang vẽ)','Shift: giữ đường ngang hoặc dọc tuyệt đối. Ctrl: tạm bật / tắt nam châm khi giữ'],['Nhấp đúp vào hình vẽ','Mở cài đặt (kiểu, chữ, mức); Ctrl+D để nhân bản']],
    note:'Phím biểu đồ chỉ hoạt động khi tiêu điểm không nằm trong ô nhập liệu.'}]}}}
 ];

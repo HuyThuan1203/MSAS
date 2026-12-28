@@ -252,7 +252,8 @@ test('A6 Shift + magnet on the free axis has the same enter / leave radius (revi
 test('A8 presets: save, overwrite, rename, delete, one default per tool',()=>{
  let s=C.normalizePresets(null);const red={color:'#ff0000',style:{width:3}},blue={color:'#0000ff',style:{width:1}};
  let r=C.savePreset(s,'trend','  Main\u0000 ',red,'p1');assert.equal(r.id,'p1');s=r.store;assert.equal(s.presets[0].name,'Main');
- r=C.savePreset(s,'trend','Main',blue,'p2');assert.equal(r.id,'p1','same name overwrites');s=r.store;assert.equal(s.presets.length,1);assert.equal(s.presets[0].color,'#0000ff');
+ // Feedback 6 B04: a taken name is a conflict; replacing is an explicit second step that keeps the id (more in tests/test_fb6_core.js).
+ assert.equal(C.savePreset(s,'trend','Main',blue,'p2').error,'exists');r=C.savePreset(s,'trend','Main',blue,'p2',{replace:s.presets[0]});assert.equal(r.id,'p1','a confirmed replacement keeps the id');s=r.store;assert.equal(s.presets.length,1);assert.equal(s.presets[0].color,'#0000ff');
  s=C.savePreset(s,'trend','Other',red,'p3').store;s=C.savePreset(s,'rect','Main',red,'p4').store;assert.equal(s.presets.length,3);
  assert.equal(C.renamePreset(s,'p3','Main').error,'exists');s=C.renamePreset(s,'p3','Second').store;assert.ok(s.presets.some(p=>p.name==='Second'));
  s=C.setDefaultPreset(s,'p1',true).store;s=C.setDefaultPreset(s,'p4',true).store;s=C.setDefaultPreset(s,'p3',true).store;

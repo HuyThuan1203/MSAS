@@ -70,3 +70,7 @@ Read `docs/v7/FEEDBACK4_SPEC.md` first. Pane 2 is the same page in a same-origin
 ## Feedback 5: New York clock, sessions, synced O/H/L/C, alert channels
 
 Read `docs/v7/FEEDBACK5_SPEC.md` and `FEEDBACK5_TRACE.md` first. Format a candle time only with `clock()` / `static/market_time.js`; never slice a time string for display. Run `node tests/test_fb5_market_time.js`, `node tests/test_fb5_sessions.js`, `python -m unittest tests.test_fb5_chart_ux_browser tests.test_fb5_sessions_browser tests.test_fb5_companion tests.test_fb5_notify_channels tests.test_fb5_notify_browser`, then the full gate. Alert channels are tested against local fakes only; a real send needs the owner's accounts and `scripts/notify/channels.py test ... --i-confirm-real-send`.
+
+## Feedback 6: price axis, templates, session lines, running candle, Fibonacci
+
+Read `docs/v7/FEEDBACK6_SPEC.md` and `FEEDBACK6_TRACE.md` first; they replace the badge gutter, dashed session lines, the FORMING ghost and the template controls of older documents. Run `node tests/test_fb6_core.js`, `python -m unittest tests.test_fb6_chart_browser tests.test_fb6_drawings_browser`, then the full gate.
